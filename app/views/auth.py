@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, redirect, url_for, flash, request
 from flask_login import login_user, logout_user, login_required, current_user
 from app.models import User
 from app.extensions import db
+from app.views import safe_redirect_target
 
 bp = Blueprint('auth', __name__)
 
@@ -16,7 +17,7 @@ def login():
         user = User.query.filter_by(email=request.form.get('email')).first()
         if user and user.check_password(request.form.get('password')):
             login_user(user, remember=True)
-            return redirect(next_page or url_for('main.dashboard'))
+            return redirect(safe_redirect_target(next_page, url_for('main.dashboard')))
         flash('Email ou senha inválidos.', 'danger')
     return render_template('login.html')
 
@@ -28,9 +29,16 @@ def signup():
     next_page = request.args.get('next')
 
     if request.method == 'POST':
-        username = request.form.get('username')
-        email = request.form.get('email')
-        password = request.form.get('password')
+        username = (request.form.get('username') or '').strip()
+        email = (request.form.get('email') or '').strip().lower()
+        password = request.form.get('password') or ''
+
+        if not username or not email or len(password) < 8:
+            flash('Informe usuário, email e uma senha com pelo menos 8 caracteres.', 'danger')
+            return redirect(url_for('auth.signup', next=next_page))
+        if len(username) > 80 or len(email) > 120:
+            flash('Usuário ou email muito longo.', 'danger')
+            return redirect(url_for('auth.signup', next=next_page))
 
         if User.query.filter_by(username=username).first():
             flash('Este nome de usuário já existe.', 'danger')
@@ -47,7 +55,7 @@ def signup():
 
         login_user(new_user)
         flash('Conta criada com sucesso!', 'success')
-        return redirect(next_page or url_for('main.dashboard'))
+        return redirect(safe_redirect_target(next_page, url_for('main.dashboard')))
     return render_template('signup.html')
 
 @bp.route('/logout')

@@ -3,7 +3,7 @@ import io
 import base64
 import colorsys
 import urllib.parse
-import random
+import secrets
 import string
 import requests
 import qrcode
@@ -95,8 +95,10 @@ def generate_qr_code_image(qr_data, guest_name, party, output_format='PNG', font
         GUEST_NAME_COLOR = (37, 99, 235)
 
         try:
-            # Use a fonte selecionada para a festa
+            # Use a fonte selecionada para a festa, sempre restrita à allowlist
             selected_font_name = font_override if font_override else (party.invite_font if party.invite_font else 'Montserrat-Regular')
+            if not isinstance(selected_font_name, str) or selected_font_name not in Config.INVITE_FONTS:
+                selected_font_name = 'Montserrat-Regular'
             # Assuming 'static' is in current_app.root_path (app/static)
             font_path = os.path.join(current_app.root_path, 'static', 'fonts', f"{selected_font_name}.ttf")
             
@@ -186,7 +188,8 @@ def generate_qr_code_image(qr_data, guest_name, party, output_format='PNG', font
 
 def generate_unique_code(model, field, length=8, chars=string.ascii_uppercase + string.digits):
     while True:
-        code = ''.join(random.choices(chars, k=length))
+        # secrets.choice usa CSPRNG; tokens são capacidades de segurança
+        code = ''.join(secrets.choice(chars) for _ in range(length))
         if not db.session.query(model).filter(getattr(model, field) == code).first():
             return code
 
@@ -199,8 +202,8 @@ def create_abacatepay_charge(amount, description, customer_info):
         "description": description,
         "customer": customer_info
     }
-    current_app.logger.info(f"Chamando AbacatePay create com payload: {payload}")
-    response = requests.post(url, json=payload, headers=headers)
+    current_app.logger.info("Chamando AbacatePay create para uma cobrança PIX.")
+    response = requests.post(url, json=payload, headers=headers, timeout=10)
     response.raise_for_status()
     data = response.json().get('data', {})
     if not all([data.get('brCodeBase64'), data.get('brCode'), data.get('id')]):
@@ -212,7 +215,7 @@ def check_abacatepay_status(charge_id):
     headers = {"Authorization": f"Bearer {Config.ABACATE_API_KEY}"}
     params = {"id": charge_id}
     current_app.logger.info(f"Chamando AbacatePay check para charge_id: {charge_id}")
-    response = requests.get(url, headers=headers, params=params)
+    response = requests.get(url, headers=headers, params=params, timeout=10)
     response.raise_for_status()
     data = response.json().get('data', {})
     if not data.get('status'):
@@ -252,6 +255,16 @@ def get_party_stats_data(party_id):
 def get_all_guests_for_export(party_id):
     from app.models import Guest
     return Guest.query.filter_by(party_id=party_id).all()
+
+def sanitize_csv_cell(value):
+    """Neutraliza fórmulas de planilha (CSV injection) mantendo o valor legível."""
+    if value is None:
+        return ''
+    text = str(value)
+    # Excel/LibreOffice interpretam células iniciadas por =, +, -, @, TAB ou CR
+    if text[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + text
+    return text
 
 
 class PDF(FPDF):

@@ -1,3 +1,6 @@
+import base64
+import hashlib
+import hmac
 import secrets
 import string
 from datetime import datetime
@@ -5,7 +8,7 @@ from flask import Blueprint, render_template, redirect, url_for, flash, request,
 from flask_login import login_required, current_user
 
 from app.models import Party, Guest, User
-from app.extensions import db
+from app.extensions import db, csrf
 from app.config import Config
 from app.utils import (
     generate_unique_code, create_abacatepay_charge, save_base64_as_png,
@@ -20,13 +23,13 @@ bp = Blueprint('payment', __name__)
 def register_guest_for_payment(party_id):
     party = db.session.get(Party, party_id) or abort(404)
     check_collaboration_permission(party)
-    data = request.get_json()
-    guest_name = data.get('guest_name_for_payment', '').strip()
+    data = request.get_json(silent=True) or {}
+    guest_name = str(data.get('guest_name_for_payment', '')).strip()
 
     if party.ticket_price <= 0:
         return jsonify({'status': 'error','message': 'Defina um preço para o ingresso na seção "Opções da Festa".'}), 400
-    if not guest_name:
-        return jsonify({'status': 'error','message': 'Nome do convidado para pagamento é obrigatório.'}), 400
+    if not guest_name or len(guest_name) > 100:
+        return jsonify({'status': 'error','message': 'Nome do convidado para pagamento é obrigatório (até 100 caracteres).'}), 400
 
     if not current_user.tax_id or not current_user.cellphone:
         next_url = url_for('party.party_manager', party_id=party_id)
@@ -90,6 +93,10 @@ def buy_ticket_owner_invite(purchase_link_id):
             qr_filename = save_base64_as_png(charge_data.get('brCodeBase64'), charge_data['id'])
             if not qr_filename:
                 raise ValueError("Falha ao criar o arquivo PNG do QR Code.")
+
+            # Remove o QR antigo do S3 para não deixar objeto órfão
+            if guest.pix_qr_code_filename:
+                delete_pix_qr_code_file(guest)
 
             guest.payment_charge_id = charge_data['id']
             guest.payment_status = 'pending_owner_invite'
@@ -155,6 +162,13 @@ def buy_ticket_public(party_id):
             flash(f'Você já possui um ingresso pago para {party.name} em seu nome!', 'info')
             return redirect(url_for('payment.show_ticket_payment', payment_charge_id=existing_paid_guest.payment_charge_id))
 
+        # Reaproveita cobrança pendente em vez de criar outra e perder o
+        # vínculo do webhook com a cobrança anterior (pagamento órfão).
+        existing_pending_guest = Guest.query.filter_by(party_id=party_id, purchased_by_user_id=current_user.id, payment_status='pending').first()
+        if existing_pending_guest and existing_pending_guest.payment_charge_id and existing_pending_guest.pix_qr_code_filename:
+            flash('Você já possui uma cobrança pendente para esta festa.', 'info')
+            return redirect(url_for('payment.show_ticket_payment', payment_charge_id=existing_pending_guest.payment_charge_id))
+
         try:
             customer_info = { "name": guest_name, "email": current_user.email, "taxId": current_user.tax_id, "cellphone": current_user.cellphone }
             description = f"Ingresso {party.name} - {guest_name}"
@@ -163,8 +177,6 @@ def buy_ticket_public(party_id):
             if not qr_filename:
                 raise ValueError("Falha ao criar o arquivo PNG do QR Code.")
 
-            existing_pending_guest = Guest.query.filter_by(party_id=party_id, purchased_by_user_id=current_user.id, payment_status='pending').first()
-
             if existing_pending_guest:
                 guest_to_update = existing_pending_guest
                 guest_to_update.name = guest_name
@@ -172,6 +184,9 @@ def buy_ticket_public(party_id):
                 qr_hash = generate_unique_code(Guest, 'qr_hash', 32, string.ascii_letters + string.digits)
                 guest_to_update = Guest(name=guest_name, qr_hash=qr_hash, party_id=party_id, added_by_user_id=current_user.id, purchased_by_user_id=current_user.id)
                 db.session.add(guest_to_update)
+
+            if guest_to_update.pix_qr_code_filename:
+                delete_pix_qr_code_file(guest_to_update)
 
             guest_to_update.payment_charge_id = charge_data['id']
             guest_to_update.payment_status = 'pending'
@@ -249,32 +264,96 @@ def check_payment_status(pix_id):
         current_app.logger.error(f"Erro ao verificar status do pagamento via API: {e}")
         return jsonify({'status': 'error', 'message': 'Erro ao consultar status do pagamento.'}), 500
 
-@bp.route('/webhooks/abacatepay', methods=['POST'])
-def abacatepay_webhook():
-    payload = request.get_json()
-    current_app.logger.info(f"Webhook recebido: {payload}")
+def _secure_equals(left, right):
+    """Compara strings de forma constante, sem explodir com tipos inesperados."""
+    try:
+        return hmac.compare_digest(str(left), str(right))
+    except (TypeError, ValueError):
+        return False
 
-    if not payload or 'event' not in payload or 'data' not in payload:
+
+def _webhook_authenticated():
+    """
+    Valida o webhook do AbacatePay por segredo compartilhado.
+
+    Aceita `?secret=`, headers de segredo ou assinatura HMAC-SHA256 do corpo
+    (`sha256=<hex>` ou base64). Falha fechado se o segredo não estiver configurado.
+    """
+    secret = Config.ABACATE_WEBHOOK_SECRET or ''
+    if not secret:
+        current_app.logger.error("ABACATE_WEBHOOK_SECRET não configurado; webhook rejeitado.")
+        return False
+
+    provided = (request.args.get('secret')
+                or request.headers.get('X-Webhook-Secret')
+                or request.headers.get('X-Abacatepay-Secret')
+                or request.headers.get('X-AbacatePay-Webhook-Secret'))
+    if provided and _secure_equals(provided, secret):
+        return True
+
+    signature = (request.headers.get('X-Webhook-Signature')
+                 or request.headers.get('X-Abacatepay-Signature'))
+    if signature:
+        raw_body = request.get_data(cache=True) or b''
+        digest = hmac.new(secret.encode('utf-8'), raw_body, hashlib.sha256)
+        candidate = signature.strip()
+        if '=' in candidate:
+            candidate = candidate.split('=', 1)[1].strip()
+        if (_secure_equals(candidate.lower(), digest.hexdigest())
+                or _secure_equals(candidate, base64.b64encode(digest.digest()).decode('ascii'))):
+            return True
+
+    return False
+
+
+@bp.route('/webhooks/abacatepay', methods=['POST'])
+@csrf.exempt
+def abacatepay_webhook():
+    if not _webhook_authenticated():
+        current_app.logger.warning("Webhook AbacatePay rejeitado: autenticação inválida.")
+        return jsonify({'status': 'error', 'message': 'Unauthorized'}), 401
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get('data'), dict):
         current_app.logger.warning("Webhook AbacatePay com payload inválido.")
         return jsonify({'status': 'error', 'message': 'Invalid payload'}), 400
 
     event_type = payload.get('event')
-    transaction_id = payload.get('data', {}).get('id')
+    transaction_id = payload['data'].get('id')
 
-    if event_type == 'pix_qr_code.paid' and transaction_id:
-        guest = Guest.query.filter_by(payment_charge_id=transaction_id).first()
-        if guest and guest.payment_status != 'paid':
-            guest.payment_status = 'paid'
-            if guest.purchase_price is None:
-                guest.purchase_price = guest.party.ticket_price
-            db.session.commit()
-            delete_pix_qr_code_file(guest)
-            current_app.logger.info(f"Pagamento de ingresso confirmado via webhook para {guest.name} (Festa: {guest.party.name})")
-            return jsonify({'status': 'success', 'message': 'Guest ticket status updated'}), 200
-        elif guest:
-            current_app.logger.info(f"Pagamento webhook recebido para ingresso já pago: {guest.name}")
-            delete_pix_qr_code_file(guest)
-            return jsonify({'status': 'success', 'message': 'Ticket already paid'}), 200
+    if event_type != 'pix_qr_code.paid' or not isinstance(transaction_id, str) or not transaction_id:
+        return jsonify({'status': 'received', 'message': 'Event not processed'}), 200
 
-    current_app.logger.info(f"Webhook processado (evento não relevante ou ID não encontrado): {event_type}, {transaction_id}")
-    return jsonify({'status': 'received', 'message': 'Event not processed or already handled'}), 200
+    guest = Guest.query.filter_by(payment_charge_id=transaction_id).first()
+    if not guest:
+        return jsonify({'status': 'received', 'message': 'Unknown charge'}), 200
+
+    # Não confia apenas no corpo do webhook: confirma o estado na API do provedor.
+    try:
+        provider_status = check_abacatepay_status(transaction_id)
+    except Exception as e:
+        current_app.logger.warning(f"Falha ao confirmar webhook na AbacatePay: {e}")
+        return jsonify({'status': 'error', 'message': 'Provider verification failed'}), 502
+
+    if provider_status.get('status') != 'PAID':
+        current_app.logger.info(f"Webhook ignorado: cobrança {transaction_id} ainda não está paga.")
+        return jsonify({'status': 'received', 'message': 'Payment not confirmed'}), 202
+
+    expected_cents = int(round(float(guest.purchase_price if guest.purchase_price is not None
+                                    else guest.party.ticket_price or 0) * 100))
+    paid_amount = payload['data'].get('amount')
+    if expected_cents > 0 and isinstance(paid_amount, (int, float)) and int(paid_amount) < expected_cents:
+        current_app.logger.warning(f"Webhook rejeitado: valor pago menor que o esperado para {transaction_id}.")
+        return jsonify({'status': 'error', 'message': 'Amount mismatch'}), 400
+
+    if guest.payment_status != 'paid':
+        guest.payment_status = 'paid'
+        if guest.purchase_price is None:
+            guest.purchase_price = guest.party.ticket_price
+        db.session.commit()
+        delete_pix_qr_code_file(guest)
+        current_app.logger.info(f"Pagamento confirmado via webhook para {guest.name} (Festa: {guest.party.name})")
+        return jsonify({'status': 'success', 'message': 'Guest ticket status updated'}), 200
+
+    delete_pix_qr_code_file(guest)
+    return jsonify({'status': 'success', 'message': 'Ticket already paid'}), 200

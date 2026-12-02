@@ -14,7 +14,7 @@ from app.extensions import db
 from app.config import Config
 from app.utils import (
     generate_unique_code, generate_qr_code_image, get_party_stats_data,
-    PDF, get_all_guests_for_export, delete_pix_qr_code_file
+    PDF, get_all_guests_for_export, delete_pix_qr_code_file, sanitize_csv_cell
 )
 from app.views import check_collaboration_permission
 from app.services.storage import get_storage_service
@@ -27,9 +27,9 @@ def allowed_file(filename):
 @bp.route('/create', methods=['POST'])
 @login_required
 def create_party():
-    party_name = request.form.get('party_name')
-    if not party_name or not party_name.strip():
-        flash('O nome da festa não pode ser vazio.', 'danger')
+    party_name = (request.form.get('party_name') or '').strip()
+    if not party_name or len(party_name) > 120:
+        flash('O nome da festa não pode ser vazio ou ter mais de 120 caracteres.', 'danger')
         return redirect(url_for('main.dashboard'))
 
     new_party = Party(name=party_name, owner=current_user, party_code=generate_unique_code(Party, 'party_code', 6), share_code=generate_unique_code(Party, 'share_code', 8), shareable_link_id=secrets.token_urlsafe(12))
@@ -113,7 +113,12 @@ def upload_logo(party_id):
         
         # Compress image before upload
         filename = secure_filename(file.filename)
-        compressed_stream, new_filename, content_type = compress_image(file.stream, filename)
+        try:
+            compressed_stream, new_filename, content_type = compress_image(file.stream, filename)
+        except ValueError:
+            return jsonify({'success': False, 'message': 'Arquivo de imagem inválido.'}), 400
+        if content_type not in ('image/png', 'image/jpeg'):
+            return jsonify({'success': False, 'message': 'Formato de imagem não suportado.'}), 400
         
         # Add unique ID to filename
         unique_id = uuid.uuid4().hex
@@ -145,15 +150,21 @@ def upload_logo(party_id):
 def update_party_details(party_id):
     party = db.session.get(Party, party_id) or abort(404)
     check_collaboration_permission(party)
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
-    new_party_name = data.get('party_name', '').strip()
-    if not new_party_name:
-        return jsonify({'success': False, 'message': 'O nome da festa não pode ser vazio.'}), 400
+    new_party_name = str(data.get('party_name', '')).strip()
+    if not new_party_name or len(new_party_name) > 120:
+        return jsonify({'success': False, 'message': 'O nome da festa não pode ser vazio ou ter mais de 120 caracteres.'}), 400
     party.name = new_party_name
 
-    party.public_description = data.get('public_description')
-    party.location = data.get('location')
+    public_description = data.get('public_description')
+    location = data.get('location')
+    if public_description is not None and len(str(public_description)) > 5000:
+        return jsonify({'success': False, 'message': 'Descrição muito longa.'}), 400
+    if location is not None and len(str(location)) > 255:
+        return jsonify({'success': False, 'message': 'Local muito longo.'}), 400
+    party.public_description = public_description
+    party.location = location
 
     try:
         ticket_price_str = str(data.get('ticket_price', '0.0')).replace(',', '.')
@@ -249,6 +260,8 @@ def preview_invite(party_id):
     test_guest_name = "Nome do Convidado Teste"
     test_qr_hash = "PREVIEW_QR_HASH"
     font_to_use = request.args.get('font_name', party.invite_font)
+    if font_to_use not in Config.INVITE_FONTS:
+        font_to_use = party.invite_font if party.invite_font in Config.INVITE_FONTS else 'Montserrat-Regular'
 
     img_buffer = generate_qr_code_image(test_qr_hash, test_guest_name, party, font_override=font_to_use)
     if img_buffer:
@@ -257,7 +270,10 @@ def preview_invite(party_id):
         abort(500, description="Falha ao gerar a imagem de pré-visualização do convite.")
 
 @bp.route('/api/<int:party_id>/stats', methods=['GET'])
+@login_required
 def get_stats(party_id):
+    party = db.session.get(Party, party_id) or abort(404)
+    check_collaboration_permission(party)
     return jsonify(get_party_stats_data(party_id))
 
 @bp.route('/api/<int:party_id>/font_selection', methods=['GET', 'POST'])
@@ -270,7 +286,7 @@ def handle_font_selection(party_id):
         return jsonify({'selected_font': party.invite_font})
 
     elif request.method == 'POST':
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         font_name = data.get('font_name')
         if not font_name:
             return jsonify({'message': 'Nome da fonte não fornecido.'}), 400
@@ -290,9 +306,10 @@ def handle_guests(party_id):
     check_collaboration_permission(party)
 
     if request.method == 'POST':
-        data = request.get_json()
-        name = data.get('name', '').strip()
-        if not name: return jsonify({'error': 'O nome do convidado é obrigatório.'}), 400
+        data = request.get_json(silent=True) or {}
+        name = str(data.get('name', '')).strip()
+        if not name or len(name) > 100:
+            return jsonify({'error': 'O nome do convidado é obrigatório e deve ter até 100 caracteres.'}), 400
 
         new_guest = Guest(
             name=name,
@@ -310,7 +327,9 @@ def handle_guests(party_id):
             'added_by': new_guest.adder.username, 'payment_status': new_guest.payment_status
         }), 201
 
-    page, per_page, search_term = request.args.get('page', 1, type=int), request.args.get('per_page', 50, type=int), request.args.get('search')
+    page = max(1, request.args.get('page', 1, type=int))
+    per_page = min(max(1, request.args.get('per_page', 50, type=int)), 100)
+    search_term = request.args.get('search', '')
     sort_by, sort_dir = request.args.get('sort_by', 'name'), request.args.get('sort_dir', 'asc')
     query = Guest.query.filter_by(party_id=party_id)
     if search_term: query = query.filter(Guest.name.ilike(f'%{search_term.strip()}%'))
@@ -346,6 +365,20 @@ def handle_guests(party_id):
 
 @bp.route('/api/<int:party_id>/guests/<qr_hash>/enter', methods=['POST'])
 def mark_entered(party_id, qr_hash):
+    party = db.session.get(Party, party_id) or abort(404)
+
+    # Autoriza o operador do scanner (cookie do código da festa) ou um
+    # colaborador/dono autenticado. Sem isso, qualquer pessoa poderia
+    # marcar presença conhecendo apenas o hash do ingresso.
+    authorized = False
+    if current_user.is_authenticated:
+        authorized = party.user_id == current_user.id or current_user in party.collaborators
+    if not authorized:
+        cookie_code = (request.cookies.get('party_code') or '').upper()
+        authorized = bool(cookie_code) and secrets.compare_digest(cookie_code, party.party_code)
+    if not authorized:
+        return jsonify({'error': 'Não autorizado a validar ingressos desta festa.'}), 401
+
     guest = Guest.query.filter_by(qr_hash=qr_hash, party_id=party_id).first()
     if not guest: return jsonify({'error': 'QR Code inválido para esta festa'}), 404
 
@@ -387,8 +420,10 @@ def get_checkin_data(party_id):
 def edit_guest_name(party_id, qr_hash):
     guest = Guest.query.filter_by(qr_hash=qr_hash, party_id=party_id).first_or_404()
     check_collaboration_permission(guest.party)
-    data = request.get_json()
-    new_name = data.get('name', '').strip()
+    data = request.get_json(silent=True) or {}
+    new_name = str(data.get('name', '')).strip()
+    if not new_name or len(new_name) > 100:
+        return jsonify({'error': 'Nome do convidado inválido.'}), 400
 
     guest.name = new_name
     db.session.commit()
@@ -401,7 +436,7 @@ def toggle_entry_manually(party_id, qr_hash):
     check_collaboration_permission(guest.party)
 
     if not guest.entered and guest.payment_status != 'paid' and guest.party.ticket_price > 0:
-        pass
+        return jsonify({'error': 'Ingresso ainda não foi pago.'}), 403
 
     guest.entered = not guest.entered
     guest.check_in_time = datetime.now(Config.BRASILIA_TZ) if guest.entered else None
@@ -449,7 +484,7 @@ def export_guests_csv(party_id):
         purchased_by_name = guest.purchaser.username if guest.purchaser else 'N/A'
         added_by_name = guest.adder.username if guest.adder else 'N/A'
 
-        cw.writerow([
+        cw.writerow([sanitize_csv_cell(value) for value in [
             guest.name,
             'Sim' if guest.entered else 'Não',
             guest.get_check_in_time_str(),
@@ -457,8 +492,11 @@ def export_guests_csv(party_id):
             purchase_price_export,
             purchased_by_name,
             added_by_name
-        ])
-    return Response(si.getvalue(), mimetype="text/csv", headers={"Content-disposition": f"attachment; filename=lista_{party.name.replace(' ', '_')}.csv"})
+        ]])
+    safe_name = secure_filename(party.name) or 'evento'
+    return Response(si.getvalue(), mimetype="text/csv", headers={
+        "Content-disposition": f"attachment; filename=lista_{safe_name}_{party.id}.csv"
+    })
 
 @bp.route('/api/<int:party_id>/export/pdf')
 @login_required
@@ -489,7 +527,8 @@ def export_guests_pdf(party_id):
         pdf.cell(0, 10, "Nenhum convidado na lista.", 0, 1, 'C')
 
     timestamp = datetime.now(Config.BRASILIA_TZ).strftime("%Y%m%d_%H%M%S")
-    filename = f"relatorio_{party.name.replace(' ', '_')}_{timestamp}.pdf"
+    safe_name = secure_filename(party.name) or 'evento'
+    filename = f"relatorio_{safe_name}_{party.id}_{timestamp}.pdf"
 
     pdf_output = bytes(pdf.output(dest='S'))
 

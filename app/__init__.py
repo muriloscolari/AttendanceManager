@@ -4,7 +4,7 @@ load_dotenv()
 
 from flask import Flask
 from app.config import Config
-from app.extensions import db, login_manager, migrate
+from app.extensions import db, login_manager, migrate, csrf
 from app.utils import generate_google_maps_url
 
 def create_app(config_class=Config):
@@ -14,10 +14,31 @@ def create_app(config_class=Config):
     # Initialize Extensions
     db.init_app(app)
     migrate.init_app(app, db)
+    csrf.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = 'auth.login'
     login_manager.login_message = "Por favor, faça login para acessar esta página."
     login_manager.login_message_category = "info"
+    login_manager.session_protection = 'strong'
+
+    @app.after_request
+    def set_security_headers(response):
+        response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        response.headers.setdefault('X-Frame-Options', 'DENY')
+        response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        response.headers.setdefault('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
+        response.headers.setdefault(
+            'Content-Security-Policy',
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com "
+            "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
+            "img-src 'self' data: blob: https:; "
+            "font-src 'self' data: https://cdnjs.cloudflare.com; "
+            "connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        )
+        return response
 
     # Context Processors
     @app.context_processor

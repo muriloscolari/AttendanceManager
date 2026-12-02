@@ -386,6 +386,7 @@
                     <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center"><i
                             class="fas fa-ticket-alt text-success mr-3"></i>Adicionar Convidado Gratuito</h2>
                     <form id="addGuestForm" class="space-y-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="flex flex-col sm:flex-row gap-4">
                             <div class="flex-1"><input type="text" id="guestName" placeholder="Nome do Convidado"
                                     required
@@ -411,6 +412,7 @@
                             class="fas fa-money-check-alt text-blue-500 mr-3"></i>Convidar para Pagar Ingresso</h2>
                     {% if party.ticket_price > 0 %}
                     <form id="inviteForPaymentForm" class="space-y-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="flex flex-col sm:flex-row gap-4">
                             <div class="flex-1"><input type="text" id="guestNameForPayment"
                                     placeholder="Nome do Convidado para Pagamento" required
@@ -485,6 +487,7 @@
                         <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center"><i
                                 class="fas fa-edit text-primary mr-3"></i>Informações Principais</h2>
                         <form id="updatePartyDetailsForm" data-party-id="{{ party.id }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="space-y-4">
                                 <div><label for="party_name"
                                         class="block text-sm font-medium text-gray-700 dark:text-gray-300">Nome da
@@ -550,6 +553,7 @@
                         <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center"><i
                                 class="fas fa-image text-purple-500 mr-3"></i>Logo & Identidade</h2>
                         <form id="uploadLogoForm" data-party-id="{{ party.id }}" enctype="multipart/form-data">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             {% if party.logo_filename %}<img id="partyLogoImage"
                                 src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + party.logo_filename) }}?v={{ range(1, 1000) | random }}"
                                 alt="Logo atual"
@@ -600,7 +604,7 @@
                         class="glass-card rounded-2xl shadow-inner p-6 border-2 border-transparent dark:border-transparent hover:border-danger dark:hover:border-danger transition-colors">
                         <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center"><i
                                 class="fas fa-exclamation-triangle text-danger mr-3"></i>Zona de Perigo</h2>
-                        <form id="toggleGuestCountForm" data-party-id="{{ party.id }}"><label
+                        <form id="toggleGuestCountForm" data-party-id="{{ party.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label
                                 class="block text-sm font-medium text-gray-700 dark:text-gray-300">Visibilidade da
                                 Contagem de Convidados:</label>
                             <div class="flex items-center justify-between mt-1"><span
@@ -1155,33 +1159,196 @@
         controlsContainer.innerHTML = `<div class="hidden sm:block"><p class="text-sm text-gray-700 dark:text-gray-400">Mostrando de <span class="font-medium">${startItem}</span> a <span class="font-medium">${endItem}</span> de <span class="font-medium">${total_items}</span> resultados</p></div><div class="flex-1 flex justify-between sm:justify-end"><button onclick="changePage(${page - 1})" ${!has_prev ? 'disabled' : ''} class="pagination-btn relative inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700">Anterior</button><button onclick="changePage(${page + 1})" ${!has_next ? 'disabled' : ''} class="pagination-btn ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700">Próximo</button></div>`;
     }
 
+    function buildStatusBadge(entered) {
+        const badge = document.createElement('span');
+        badge.className = entered
+            ? 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200'
+            : 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200';
+        badge.innerHTML = entered ? '<i class="fas fa-check mr-1"></i>Entrou' : '<i class="fas fa-times mr-1"></i>Não Entrou';
+        return badge;
+    }
+
+    function buildPaymentBadge(status) {
+        const badge = document.createElement('span');
+        let html;
+        if (status === 'paid') {
+            badge.className = 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200';
+            html = '<i class="fas fa-dollar-sign mr-1"></i>Pago';
+        } else if (status === 'pending' || status === 'pending_owner_invite') {
+            badge.className = 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-200';
+            html = '<i class="fas fa-hourglass-half mr-1"></i>Aguardando';
+        } else if (status === 'failed') {
+            badge.className = 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200';
+            html = '<i class="fas fa-exclamation-triangle mr-1"></i>Falhou';
+        } else {
+            badge.className = 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300';
+            html = '<i class="fas fa-ticket-alt mr-1"></i>Gratuito';
+        }
+        badge.innerHTML = html;
+        return badge;
+    }
+
+    function buildQrButton(guest) {
+        if (guest.payment_status === 'pending' || guest.payment_status === 'pending_owner_invite') {
+            if (guest.purchase_link_id) {
+                const link = document.createElement('a');
+                link.href = `/buy_ticket/owner_invite/${encodeURIComponent(guest.purchase_link_id)}`;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.className = 'bg-yellow-500 text-white p-2 rounded-md text-xs hover:bg-yellow-600 transition-colors';
+                link.title = 'Ver Página de Pagamento';
+                link.innerHTML = '<i class="fas fa-link"></i>';
+                return link;
+            }
+            return buildDisabledButton('QR Code indisponível');
+        }
+        if (guest.payment_status === 'failed') {
+            return buildDisabledButton('Pagamento falhou');
+        }
+        if (!guest.qr_image_url) {
+            return buildDisabledButton('QR Code indisponível');
+        }
+        const button = document.createElement('button');
+        button.className = 'bg-blue-500 text-white p-2 rounded-md text-xs hover:bg-blue-600 transition-colors';
+        button.title = 'Ver QR Code';
+        button.innerHTML = '<i class="fas fa-qrcode"></i>';
+        button.addEventListener('click', () => showQrCodeModal(guest.name, guest.qr_image_url));
+        return button;
+    }
+
+    function buildDisabledButton(title) {
+        const button = document.createElement('button');
+        button.className = 'bg-gray-400 text-white p-2 rounded-md text-xs cursor-not-allowed';
+        button.title = title;
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-qrcode"></i>';
+        return button;
+    }
+
+    function buildGuestActions(guest) {
+        const actions = document.createElement('div');
+        actions.className = 'flex space-x-2';
+        actions.appendChild(buildQrButton(guest));
+
+        const editButton = document.createElement('button');
+        editButton.className = 'bg-yellow-500 text-white p-2 rounded-md text-xs hover:bg-yellow-600 transition-colors';
+        editButton.title = 'Editar';
+        editButton.innerHTML = '<i class="fas fa-edit"></i>';
+        editButton.addEventListener('click', () => showEditModal({
+            currentName: guest.name,
+            onConfirm: (newName) => editGuest(guest.qr_hash, newName)
+        }));
+        actions.appendChild(editButton);
+
+        const toggleButton = document.createElement('button');
+        toggleButton.className = (guest.entered ? 'bg-orange-500 hover:bg-orange-600' : 'bg-green-500 hover:bg-green-600') + ' text-white p-2 rounded-md text-xs transition-colors';
+        toggleButton.title = guest.entered ? 'Marcar Saída' : 'Marcar Entrada';
+        toggleButton.innerHTML = `<i class="fas fa-${guest.entered ? 'user-minus' : 'user-check'}"></i>`;
+        toggleButton.addEventListener('click', () => toggleGuestEntry(guest.qr_hash));
+        actions.appendChild(toggleButton);
+
+        const deleteButton = document.createElement('button');
+        deleteButton.className = 'bg-red-500 text-white p-2 rounded-md text-xs hover:bg-red-600 transition-colors';
+        deleteButton.title = 'Remover';
+        deleteButton.innerHTML = '<i class="fas fa-trash"></i>';
+        deleteButton.addEventListener('click', () => confirmDeleteGuest(guest.qr_hash, guest.name));
+        actions.appendChild(deleteButton);
+        return actions;
+    }
+
     function renderGuests(guests, totalItems) {
-        const tableBody = document.getElementById('guestList'); const cardsContainer = document.getElementById('guestCardsList'); tableBody.innerHTML = ''; cardsContainer.innerHTML = '';
+        const tableBody = document.getElementById('guestList');
+        const cardsContainer = document.getElementById('guestCardsList');
+        tableBody.textContent = '';
+        cardsContainer.textContent = '';
         document.getElementById('guestCount').textContent = totalItems;
-        if (guests.length === 0) { const message = `<div class="text-center py-8 text-gray-500">${appState.searchTerm ? 'Nenhum convidado encontrado para "' + appState.searchTerm + '".' : 'Nenhum convidado adicionado.'}</div>`; tableBody.innerHTML = `<tr><td colspan="6">${message}</td></tr>`; cardsContainer.innerHTML = message; return; }
+        if (guests.length === 0) {
+            const message = document.createElement('div');
+            message.className = 'text-center py-8 text-gray-500';
+            message.textContent = appState.searchTerm
+                ? `Nenhum convidado encontrado para "${appState.searchTerm}".`
+                : 'Nenhum convidado adicionado.';
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 6;
+            cell.appendChild(message);
+            row.appendChild(cell);
+            tableBody.appendChild(row);
+            cardsContainer.appendChild(message.cloneNode(true));
+            return;
+        }
 
         guests.forEach(guest => {
-            const guestNameJs = guest.name.replace(/'/g, "\\'");
-            const statusBadge = guest.entered ? '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200"><i class="fas fa-check mr-1"></i>Entrou</span>' : '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200"><i class="fas fa-times mr-1"></i>Não Entrou</span>';
-            let paymentStatusBadge; let qrButtonHtml;
-            if (guest.payment_status === 'paid') {
-                paymentStatusBadge = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200"><i class="fas fa-dollar-sign mr-1"></i>Pago</span>';
-                qrButtonHtml = `<button onclick="showQrCodeModal('${guestNameJs}', '${guest.qr_image_url}')" class="bg-blue-500 text-white p-2 rounded-md text-xs hover:bg-blue-600 transition-colors" title="Ver QR Code"><i class="fas fa-qrcode"></i></button>`;
-            } else if (guest.payment_status === 'pending' || guest.payment_status === 'pending_owner_invite') {
-                paymentStatusBadge = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-200"><i class="fas fa-hourglass-half mr-1"></i>Aguardando</span>';
-                qrButtonHtml = guest.purchase_link_id ? `<a href="${window.location.origin}/buy_ticket/owner_invite/${guest.purchase_link_id}" target="_blank" class="bg-yellow-500 text-white p-2 rounded-md text-xs hover:bg-yellow-600 transition-colors" title="Ver Página de Pagamento"><i class="fas fa-link"></i></a>` : `<button class="bg-gray-400 text-white p-2 rounded-md text-xs cursor-not-allowed" title="QR Code indisponível" disabled><i class="fas fa-qrcode"></i></button>`;
-            } else if (guest.payment_status === 'failed') {
-                paymentStatusBadge = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200"><i class="fas fa-exclamation-triangle mr-1"></i>Falhou</span>';
-                qrButtonHtml = `<button class="bg-gray-400 text-white p-2 rounded-md text-xs cursor-not-allowed" title="Pagamento falhou" disabled><i class="fas fa-qrcode"></i></button>`;
-            } else {
-                paymentStatusBadge = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300"><i class="fas fa-ticket-alt mr-1"></i>Gratuito</span>';
-                qrButtonHtml = guest.qr_image_url ? `<button onclick="showQrCodeModal('${guestNameJs}', '${guest.qr_image_url}')" class="bg-blue-500 text-white p-2 rounded-md text-xs hover:bg-blue-600 transition-colors" title="Ver QR Code"><i class="fas fa-qrcode"></i></button>` : `<button class="bg-gray-400 text-white p-2 rounded-md text-xs cursor-not-allowed" title="QR Code indisponível" disabled><i class="fas fa-qrcode"></i></button>`;
-            }
-            const actionsHtml = `<div class="flex space-x-2">${qrButtonHtml}<button onclick="showEditModal({ currentName: '${guestNameJs}', onConfirm: (newName) => editGuest('${guest.qr_hash}', newName) })" class="bg-yellow-500 text-white p-2 rounded-md text-xs hover:bg-yellow-600 transition-colors" title="Editar"><i class="fas fa-edit"></i></button><button onclick="toggleGuestEntry('${guest.qr_hash}')" class="${guest.entered ? 'bg-orange-500 hover:bg-orange-600' : 'bg-green-500 hover:bg-green-600'} text-white p-2 rounded-md text-xs transition-colors" title="${guest.entered ? 'Marcar Saída' : 'Marcar Entrada'}"><i class="fas fa-${guest.entered ? 'user-minus' : 'user-check'}"></i></button><button onclick="confirmDeleteGuest('${guest.qr_hash}', '${guestNameJs}')" class="bg-red-500 text-white p-2 rounded-md text-xs hover:bg-red-600 transition-colors" title="Remover"><i class="fas fa-trash"></i></button></div>`;
-            const row = `<tr class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"><td class="px-4 py-3 text-sm font-medium text-gray-900 dark:text-white truncate" title="${guest.name}">${guest.name}</td><td class="px-4 py-3 text-sm">${paymentStatusBadge}</td><td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${guest.purchased_by || 'N/A'}</td><td class="px-4 py-3 text-sm">${statusBadge}</td><td class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">${guest.check_in_time || 'N/A'}</td><td class="px-4 py-3 text-sm font-medium">${actionsHtml}</td></tr>`;
-            tableBody.innerHTML += row;
-            const card = `<div class="glass-effect rounded-xl p-4"><div class="flex justify-between items-start"><h3 class="font-bold text-lg text-gray-900 dark:text-white">${guest.name}</h3>${statusBadge}</div><p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Status Pagamento: ${paymentStatusBadge}</p><p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Comprado por: ${guest.purchased_by || 'N/A'}</p><p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Check-in: ${guest.check_in_time || 'N/A'}</p><p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Adicionado por: ${guest.added_by || 'N/A'}</p><div class="mt-4 flex justify-end items-center">${actionsHtml}</div></div>`;
-            cardsContainer.innerHTML += card;
+            const statusBadge = buildStatusBadge(guest.entered);
+            const paymentBadge = buildPaymentBadge(guest.payment_status);
+            const actions = buildGuestActions(guest);
+
+            const row = document.createElement('tr');
+            row.className = 'hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors';
+
+            const nameCell = document.createElement('td');
+            nameCell.className = 'px-4 py-3 text-sm font-medium text-gray-900 dark:text-white truncate';
+            nameCell.title = guest.name;
+            nameCell.textContent = guest.name;
+            row.appendChild(nameCell);
+
+            const paymentCell = document.createElement('td');
+            paymentCell.className = 'px-4 py-3 text-sm';
+            paymentCell.appendChild(paymentBadge);
+            row.appendChild(paymentCell);
+
+            const purchaserCell = document.createElement('td');
+            purchaserCell.className = 'px-4 py-3 text-sm text-gray-500 dark:text-gray-400';
+            purchaserCell.textContent = guest.purchased_by || 'N/A';
+            row.appendChild(purchaserCell);
+
+            const statusCell = document.createElement('td');
+            statusCell.className = 'px-4 py-3 text-sm';
+            statusCell.appendChild(statusBadge);
+            row.appendChild(statusCell);
+
+            const checkinCell = document.createElement('td');
+            checkinCell.className = 'px-4 py-3 text-sm text-gray-500 dark:text-gray-400';
+            checkinCell.textContent = guest.check_in_time || 'N/A';
+            row.appendChild(checkinCell);
+
+            const actionsCell = document.createElement('td');
+            actionsCell.className = 'px-4 py-3 text-sm font-medium';
+            actionsCell.appendChild(actions);
+            row.appendChild(actionsCell);
+            tableBody.appendChild(row);
+
+            const card = document.createElement('div');
+            card.className = 'glass-effect rounded-xl p-4';
+            const cardHeader = document.createElement('div');
+            cardHeader.className = 'flex justify-between items-start';
+            const cardTitle = document.createElement('h3');
+            cardTitle.className = 'font-bold text-lg text-gray-900 dark:text-white';
+            cardTitle.textContent = guest.name;
+            cardHeader.appendChild(cardTitle);
+            cardHeader.appendChild(buildStatusBadge(guest.entered));
+            card.appendChild(cardHeader);
+
+            [['Status Pagamento: ', guest.payment_status, true],
+             ['Comprado por: ', guest.purchased_by || 'N/A', false],
+             ['Check-in: ', guest.check_in_time || 'N/A', false],
+             ['Adicionado por: ', guest.added_by || 'N/A', false]].forEach(([label, value, isPayment]) => {
+                const paragraph = document.createElement('p');
+                paragraph.className = 'text-xs text-gray-500 dark:text-gray-400 mt-1';
+                paragraph.appendChild(document.createTextNode(label));
+                if (isPayment) {
+                    paragraph.appendChild(buildPaymentBadge(guest.payment_status));
+                } else {
+                    paragraph.appendChild(document.createTextNode(value));
+                }
+                card.appendChild(paragraph);
+            });
+
+            const cardActions = document.createElement('div');
+            cardActions.className = 'mt-4 flex justify-end items-center';
+            cardActions.appendChild(buildGuestActions(guest));
+            card.appendChild(cardActions);
+            cardsContainer.appendChild(card);
         });
     }
 

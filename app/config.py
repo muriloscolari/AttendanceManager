@@ -4,6 +4,24 @@ import pytz
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY')
     ABACATE_API_KEY = os.environ.get('ABACATE_API_KEY')
+    ABACATE_WEBHOOK_SECRET = os.environ.get('ABACATE_WEBHOOK_SECRET')
+
+    # --- Hardening de sessão e requisições ---
+    MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'False').lower() == 'true'
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = 'Lax'
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    WTF_CSRF_TIME_LIMIT = None
+
+    # Fontes permitidas para geração de convites (evita path traversal)
+    INVITE_FONTS = [
+        'Birthstone-Regular', 'Ephesis-Regular', 'Montserrat-Regular',
+        'Radley-Regular', 'BebasNeue-Regular', 'Cinzel-Regular',
+        'JosefinSans-Regular'
+    ]
     
     # --- Configuração do Caminho de Armazenamento Persistente ---
     basedir = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))

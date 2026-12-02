@@ -79,7 +79,17 @@
 
         clearTimeout(overlayTimeoutId);
 
-        overlay.innerHTML = `<div class="text-5xl mb-2">${icon}</div><div class="text-base">${message}</div>`;
+        // `icon` é markup fixo definido nesta página; `message` pode conter
+        // nome de convidado e por isso é inserido apenas como texto.
+        overlay.textContent = '';
+        const iconWrapper = document.createElement('div');
+        iconWrapper.className = 'text-5xl mb-2';
+        iconWrapper.innerHTML = icon;
+        const messageWrapper = document.createElement('div');
+        messageWrapper.className = 'text-base';
+        messageWrapper.textContent = message;
+        overlay.appendChild(iconWrapper);
+        overlay.appendChild(messageWrapper);
         overlay.className = 'absolute inset-0 flex flex-col justify-center items-center text-white text-lg font-bold text-center opacity-0 transition-all duration-300 pointer-events-none z-10 p-4 visible';
 
         overlay.classList.remove('bg-green-500/90', 'bg-red-500/90', 'bg-yellow-500/90');

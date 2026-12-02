@@ -3,7 +3,37 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}QRPass - Sistema de Controle de Acesso{% endblock %}</title>
+    <script>
+        // Injeta o token CSRF em todas as requisições same-origin mutáveis.
+        (function () {
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            const token = meta ? meta.content : '';
+            const originalFetch = window.fetch.bind(window);
+            window.fetch = function (input, init) {
+                init = init || {};
+                const method = (init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
+                if (token && ['GET', 'HEAD', 'OPTIONS'].indexOf(method) === -1) {
+                    const url = typeof input === 'string' ? input : (input && input.url) || '';
+                    let sameOrigin = true;
+                    if (url) {
+                        try {
+                            sameOrigin = new URL(url, window.location.href).origin === window.location.origin;
+                        } catch (e) {
+                            sameOrigin = false;
+                        }
+                    }
+                    if (sameOrigin) {
+                        const headers = new Headers(init.headers || (typeof input === 'object' ? input.headers : undefined));
+                        if (!headers.has('X-CSRFToken')) headers.set('X-CSRFToken', token);
+                        init.headers = headers;
+                    }
+                }
+                return originalFetch(input, init);
+            };
+        })();
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>

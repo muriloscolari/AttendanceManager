@@ -241,7 +241,7 @@
                     backgroundColor: null 
                 }).then(canvas => {
                     const link = document.createElement('a');
-                    const partyName = "{{ party.name }}".replace(/[^a-z0-9]/gi, '_').toLowerCase();
+                    const partyName = {{ party.name | tojson }}.replace(/[^a-z0-9]/gi, '_').toLowerCase();
                     link.download = `convite_${partyName || 'festa'}.png`;
                     link.href = canvas.toDataURL('image/png');
                     link.click();

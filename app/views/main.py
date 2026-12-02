@@ -5,6 +5,7 @@ from app.models import User, Guest, Party
 from app.extensions import db
 from app.config import Config
 from app.services.storage import get_storage_service
+from app.views import safe_redirect_target
 
 bp = Blueprint('main', __name__)
 
@@ -61,7 +62,7 @@ def complete_profile():
         flash("Perfil atualizado! Agora você já pode comprar ingressos.", 'success')
 
         next_page = request.args.get('next')
-        return redirect(next_page or url_for('main.dashboard'))
+        return redirect(safe_redirect_target(next_page, url_for('main.dashboard')))
 
     return render_template('complete_profile.html')
 
@@ -72,19 +73,33 @@ def serve_persistent_file(filename):
     Evita problemas de CORS e melhora performance.
     """
     from flask import Response
-    
+
+    # Apenas logos públicos podem ser servidos por este proxy; nunca QR codes
+    # de pagamento ou outros objetos do bucket.
+    allowed_prefix = f"{Config.PARTY_LOGOS_FOLDER_NAME}/"
+    if (not filename.startswith(allowed_prefix)
+            or '..' in filename
+            or '\\' in filename
+            or '\x00' in filename
+            or not filename.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))):
+        abort(404)
+
     storage = get_storage_service()
     data, content_type = storage.get_file_cached(filename)
-    
+
     if data is None:
         current_app.logger.error(f"Arquivo não encontrado: {filename}")
         abort(404)
-    
+
+    if not (content_type or '').lower().startswith('image/'):
+        abort(404)
+
     return Response(
         data,
         mimetype=content_type,
         headers={
             'Cache-Control': 'public, max-age=31536000',
-            'Content-Disposition': 'inline'
+            'Content-Disposition': 'inline',
+            'X-Content-Type-Options': 'nosniff'
         }
     )

@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, make_response, request, flash, redirect, url_for
 from app.models import Party
+from app.config import Config
 from app.utils import get_party_stats_data
 
 bp = Blueprint('public', __name__)
@@ -17,7 +18,9 @@ def public_scanner():
         party = Party.query.filter_by(party_code=party_code_input).first()
         if party:
             resp = make_response(render_template('scanner.html', party=party))
-            resp.set_cookie('party_code', party_code_input, max_age=30*24*60*60)
+            resp.set_cookie('party_code', party_code_input, max_age=30*24*60*60,
+                            httponly=True, samesite='Lax', secure=Config.SESSION_COOKIE_SECURE,
+                            path='/')
             return resp
         else:
             flash('Código da festa inválido.', 'danger')
@@ -31,6 +34,7 @@ def public_scanner():
 @bp.route('/scanner/forget')
 def forget_scanner():
     resp = make_response(redirect(url_for('public.public_scanner')))
-    resp.set_cookie('party_code', '', expires=0)
+    resp.set_cookie('party_code', '', expires=0, httponly=True, samesite='Lax',
+                    secure=Config.SESSION_COOKIE_SECURE, path='/')
     flash('Você se desconectou do scanner.', 'info')
     return resp

@@ -9,6 +9,8 @@ from app.config import Config
 
 # Image compression settings
 MAX_IMAGE_HEIGHT = 1080
+MAX_IMAGE_WIDTH = 10000
+MAX_IMAGE_PIXELS = 25_000_000
 JPEG_QUALITY = 85
 
 # Cache settings (adjustable for VPS with limited resources)
@@ -211,6 +213,10 @@ def compress_image(file_stream, original_filename):
         img = Image.open(file_stream)
         original_format = img.format or 'PNG'
         current_app.logger.info(f"Processing image: {original_filename}, mode: {img.mode}, size: {img.size}")
+
+        # Rejeita imagens excessivamente largas/altas antes de qualquer resize.
+        if img.width > MAX_IMAGE_WIDTH or img.width * img.height > MAX_IMAGE_PIXELS:
+            raise ValueError("Dimensões da imagem excedem o limite permitido.")
         
         # Check for ACTUAL transparency (not just mode)
         has_transparency = False
@@ -264,11 +270,8 @@ def compress_image(file_stream, original_filename):
         
     except Exception as e:
         current_app.logger.error(f"Image compression error: {e}")
-        # Return original if compression fails
-        file_stream.seek(0)
-        ext = original_filename.rsplit('.', 1)[1].lower() if '.' in original_filename else 'png'
-        content_type = f"image/{ext}" if ext in ['png', 'jpg', 'jpeg', 'gif'] else 'application/octet-stream'
-        return file_stream, original_filename, content_type
+        # Falhar fechado: nunca armazenar bytes arbitrários que apenas fingem ser imagem
+        raise ValueError("Arquivo de imagem inválido ou não suportado.") from e
 
 
 # Singleton instance
