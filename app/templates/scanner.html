@@ -129,7 +129,7 @@
 
     async function processScannedQr(qrHash) {
         try {
-            const response = await fetch(`${API_URL}/guests/${qrHash}/enter`, { method: 'POST' });
+            const response = await fetch(`${API_URL}/guests/${encodeURIComponent(qrHash)}/enter`, { method: 'POST' });
             const result = await response.json();
 
             if (!response.ok) {

@@ -134,22 +134,28 @@ def buy_ticket_public(party_id):
             flash(f'Você já possui um ingresso para {party.name}! Você pode visualizá-lo abaixo.', 'info')
             return render_template('show_ticket_payment.html', guest=existing_guest, payment_pending=False)
 
-        guest_name = current_user.username
-        qr_hash = generate_unique_code(Guest, 'qr_hash', 32, string.ascii_letters + string.digits)
+        if request.method == 'POST':
+            guest_name = (request.form.get('guest_name') or current_user.username).strip()[:100]
+            if not guest_name:
+                flash('Nome do convidado é obrigatório.', 'danger')
+                return render_template('buy_ticket_public.html', party=party, ticket_price_display='0,00')
 
-        new_guest = Guest(
-            name=guest_name,
-            qr_hash=qr_hash,
-            party_id=party_id,
-            added_by_user_id=current_user.id,
-            payment_status='paid',
-            purchased_by_user_id=current_user.id,
-            purchase_price=0.0
-        )
-        db.session.add(new_guest)
-        db.session.commit()
-        flash(f'Seu ingresso para {party.name} está pronto! Bem-vindo(a), {guest_name}!', 'success')
-        return render_template('show_ticket_payment.html', guest=new_guest, payment_pending=False)
+            qr_hash = generate_unique_code(Guest, 'qr_hash', 32, string.ascii_letters + string.digits)
+            new_guest = Guest(
+                name=guest_name,
+                qr_hash=qr_hash,
+                party_id=party_id,
+                added_by_user_id=current_user.id,
+                payment_status='paid',
+                purchased_by_user_id=current_user.id,
+                purchase_price=0.0
+            )
+            db.session.add(new_guest)
+            db.session.commit()
+            flash(f'Seu ingresso para {party.name} está pronto! Bem-vindo(a), {guest_name}!', 'success')
+            return render_template('show_ticket_payment.html', guest=new_guest, payment_pending=False)
+
+        return render_template('buy_ticket_public.html', party=party, ticket_price_display='0,00')
 
     if request.method == 'POST':
         guest_name = request.form.get('guest_name', current_user.username).strip()

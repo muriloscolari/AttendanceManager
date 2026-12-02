@@ -14,8 +14,10 @@ def login():
     next_page = request.args.get('next')
 
     if request.method == 'POST':
-        user = User.query.filter_by(email=request.form.get('email')).first()
-        if user and user.check_password(request.form.get('password')):
+        email = (request.form.get('email') or '').strip().lower()
+        password = request.form.get('password') or ''
+        user = User.query.filter_by(email=email).first()
+        if user and password and user.check_password(password):
             login_user(user, remember=True)
             return redirect(safe_redirect_target(next_page, url_for('main.dashboard')))
         flash('Email ou senha inválidos.', 'danger')

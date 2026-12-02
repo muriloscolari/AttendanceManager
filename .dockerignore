@@ -20,5 +20,8 @@ coverage.xml
 .pytest_cache
 .vscode
 .idea
-.env
+.env*
 instance/
+persistent_storage/
+populate_db_test.py
+reset_database.sh

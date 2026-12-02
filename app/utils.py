@@ -197,7 +197,7 @@ def create_abacatepay_charge(amount, description, customer_info):
     url = "https://api.abacatepay.com/v1/pixQrCode/create"
     headers = {"Authorization": f"Bearer {Config.ABACATE_API_KEY}", "Content-Type": "application/json"}
     payload = {
-        "amount": int(amount * 100),
+        "amount": int(round(amount * 100)),
         "expiresIn": 3600,
         "description": description,
         "customer": customer_info
