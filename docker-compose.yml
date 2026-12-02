@@ -1,6 +1,10 @@
 services:
   web:
-    image: revocable/qrpass:latest
+    # Imagem publicada automaticamente pelo workflow do GitHub Actions em
+    # https://github.com/muriloscolari/AttendanceManager/pkgs/container/attendancemanager
+    # `pull_policy: always` faz `docker compose up -d` buscar a versão mais recente.
+    image: ghcr.io/muriloscolari/attendancemanager:latest
+    pull_policy: always
     ports:
       - "5757:5000"
     environment:
