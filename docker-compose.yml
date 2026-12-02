@@ -16,6 +16,8 @@ services:
         condition: service_healthy
     restart: unless-stopped
     read_only: true
+    volumes:
+      - qrpass_storage:/app/persistent_storage
     tmpfs:
       - /tmp
     security_opt:
@@ -52,3 +54,4 @@ services:
 
 volumes:
   postgres_data:
+  qrpass_storage:
