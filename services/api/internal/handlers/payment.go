@@ -1,0 +1,1144 @@
+package handlers
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/muriloscolari/attendancemanager/api/internal/auth"
+	"github.com/muriloscolari/attendancemanager/api/internal/models"
+	"github.com/muriloscolari/attendancemanager/api/internal/payment"
+	"github.com/muriloscolari/attendancemanager/api/internal/repository"
+	"github.com/muriloscolari/attendancemanager/api/internal/security"
+	"github.com/muriloscolari/attendancemanager/api/internal/web"
+)
+
+const mpOAuthCookieName = "mp_oauth_ctx"
+
+type mpOAuthContext struct {
+	State        string `json:"state"`
+	CodeVerifier string `json:"code_verifier"`
+	UserID       int64  `json:"user_id"`
+	Next         string `json:"next"`
+	CreatedAt    int64  `json:"created_at"`
+}
+
+func randomURLToken(nBytes int) string {
+	b := make([]byte, nBytes)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func publicPaymentIdentifier(g models.Guest) string {
+	if g.PaymentToken != nil && *g.PaymentToken != "" {
+		return *g.PaymentToken
+	}
+	if g.PaymentChargeID != nil && *g.PaymentChargeID != "" {
+		return *g.PaymentChargeID
+	}
+	return ""
+}
+
+func isPixExpired(g models.Guest) bool {
+	now := time.Now().UTC()
+	if g.PixExpiresAt != nil {
+		return !now.Before(g.PixExpiresAt.UTC())
+	}
+	if g.PixCreatedAt != nil {
+		return !now.Before(g.PixCreatedAt.UTC().Add(time.Hour))
+	}
+	return false
+}
+
+func (s *Server) savePixQRBase64(r *http.Request, b64, chargeID string) (string, error) {
+	if idx := strings.Index(b64, ","); idx != -1 {
+		b64 = b64[idx+1:]
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
+	if err != nil {
+		return "", err
+	}
+	safeID := filepath.Base(chargeID)
+	filename := fmt.Sprintf("pix_%s.png", safeID)
+	key := s.Cfg.PaymentQRCodesFolder + "/" + filename
+	if err := s.Storage.Upload(r.Context(), key, data, "image/png"); err != nil {
+		return "", err
+	}
+	return filename, nil
+}
+
+func (s *Server) guestToMap(r *http.Request, g models.Guest, p models.Party) map[string]any {
+	var pixURL string
+	if g.PixQRCodeFilename != nil && *g.PixQRCodeFilename != "" {
+		key := s.Cfg.PaymentQRCodesFolder + "/" + filepath.Base(*g.PixQRCodeFilename)
+		if data, _, err := s.Storage.Get(r.Context(), key); err == nil {
+			pixURL = "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+		} else if pre, err := s.Storage.PresignedURL(r.Context(), key, time.Hour); err == nil {
+			pixURL = pre
+		}
+	}
+	emv := ""
+	if g.PixEMVCode != nil {
+		emv = *g.PixEMVCode
+	}
+	chargeID := ""
+	if g.PaymentChargeID != nil {
+		chargeID = *g.PaymentChargeID
+	}
+	payToken := ""
+	if g.PaymentToken != nil {
+		payToken = *g.PaymentToken
+	}
+	ticketURL := ""
+	if g.PaymentTicketURL != nil {
+		ticketURL = *g.PaymentTicketURL
+	}
+	purchaseLink := ""
+	if g.PurchaseLinkID != nil {
+		purchaseLink = *g.PurchaseLinkID
+	}
+	var purchasedBy int64
+	if g.PurchasedByUserID != nil {
+		purchasedBy = *g.PurchasedByUserID
+	}
+
+	return map[string]any{
+		"id":                   g.ID,
+		"name":                 g.Name,
+		"SafeName":             strings.ReplaceAll(g.Name, " ", "_"),
+		"qr_hash":              g.QRHash,
+		"qr_image_url":         fmt.Sprintf("/party/qr/%s.png", g.QRHash),
+		"pix_qr_code_url":      pixURL,
+		"pix_emv_code":         emv,
+		"payment_status":       g.PaymentStatus,
+		"payment_provider":     g.PaymentProvider,
+		"payment_charge_id":    chargeID,
+		"payment_token":        payToken,
+		"payment_ticket_url":   ticketURL,
+		"purchase_link_id":     purchaseLink,
+		"purchased_by_user_id": purchasedBy,
+		"party_id":             g.PartyID,
+		"party":                partyToMap(p),
+	}
+}
+
+func (s *Server) getValidMPAccessToken(ctx context.Context, account *models.MercadoPagoAccount, forceRefresh bool) (string, error) {
+	if account == nil || !account.IsActive {
+		return "", &payment.GatewayError{Kind: payment.ErrAccountNotLinked, Msg: "O organizador desta festa ainda não vinculou uma conta Mercado Pago."}
+	}
+	if !forceRefresh && account.TokenExpiresAt.UTC().After(time.Now().UTC().Add(7*24*time.Hour)) {
+		return security.DecryptSecret(s.Cfg.TokenEncryptionKey, account.AccessTokenEncrypted)
+	}
+	var refreshedAccess string
+	err := s.Repo.RefreshMercadoPagoAccountWithLock(ctx, account.ID, func(locked *models.MercadoPagoAccount) (string, string, time.Time, *string, *bool, bool, error) {
+		currentRefresh, decErr := security.DecryptSecret(s.Cfg.TokenEncryptionKey, locked.RefreshTokenEncrypted)
+		if decErr != nil {
+			return "", "", time.Time{}, nil, nil, false, decErr
+		}
+		tok, statusCode, refErr := s.MercadoPago.RefreshToken(ctx, currentRefresh)
+		if refErr != nil {
+			revoke := statusCode == http.StatusBadRequest || statusCode == http.StatusUnauthorized
+			return "", "", time.Time{}, nil, nil, revoke, refErr
+		}
+		newRefresh := tok.RefreshToken
+		if newRefresh == "" {
+			newRefresh = currentRefresh
+		}
+		encAccess, err1 := security.EncryptSecret(s.Cfg.TokenEncryptionKey, tok.AccessToken)
+		if err1 != nil {
+			return "", "", time.Time{}, nil, nil, false, err1
+		}
+		encRefresh, err2 := security.EncryptSecret(s.Cfg.TokenEncryptionKey, newRefresh)
+		if err2 != nil {
+			return "", "", time.Time{}, nil, nil, false, err2
+		}
+		expiresIn := tok.ExpiresIn
+		if expiresIn <= 0 {
+			expiresIn = 15552000
+		}
+		var scopePtr *string
+		if tok.Scope != "" {
+			sc := tok.Scope
+			scopePtr = &sc
+		}
+		refreshedAccess = tok.AccessToken
+		return encAccess, encRefresh, time.Now().UTC().Add(time.Duration(expiresIn) * time.Second), scopePtr, tok.LiveMode, false, nil
+	})
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return "", &payment.GatewayError{Kind: payment.ErrAccountNotLinked, Msg: "Conta Mercado Pago do organizador está desconectada ou inativa."}
+		}
+		return "", err
+	}
+	return refreshedAccess, nil
+}
+
+func (s *Server) createPixForActiveProvider(
+	ctx context.Context,
+	party models.Party,
+	guest models.Guest,
+	payer payment.PayerInput,
+	cellphone string,
+	idempotencyKey string,
+) (repository.PaymentChargeParams, string, error) {
+	if s.Cfg.PaymentProvider == "mercadopago" {
+		account, err := s.Repo.GetMercadoPagoAccountByUserID(ctx, party.UserID)
+		if err != nil || !account.IsActive {
+			return repository.PaymentChargeParams{}, "", &payment.GatewayError{
+				Kind: payment.ErrAccountNotLinked,
+				Msg:  "O organizador desta festa ainda não conectou sua conta do Mercado Pago para receber pagamentos.",
+			}
+		}
+		accessToken, err := s.getValidMPAccessToken(ctx, account, false)
+		if err != nil {
+			return repository.PaymentChargeParams{}, "", err
+		}
+		res, statusCode, err := s.MercadoPago.CreatePixCharge(ctx, account, accessToken, party, guest, payer, idempotencyKey)
+		if statusCode == http.StatusUnauthorized {
+			if accessToken, err = s.getValidMPAccessToken(ctx, account, true); err == nil {
+				res, _, err = s.MercadoPago.CreatePixCharge(ctx, account, accessToken, party, guest, payer, idempotencyKey)
+			}
+		}
+		if err != nil {
+			return repository.PaymentChargeParams{}, "", err
+		}
+		return repository.PaymentChargeParams{
+			Provider:       "mercadopago",
+			ChargeID:       res.ChargeID,
+			PaymentToken:   randomURLToken(24),
+			EMVCode:        res.EMVCode,
+			ExpiresAt:      res.ExpiresAt,
+			TicketURL:      res.TicketURL,
+			IdempotencyKey: res.IdempotencyKey,
+			PriceCents:     party.TicketPriceCents,
+		}, res.QRCodeBase64, nil
+	}
+
+	charge, err := s.Abacate.CreateCharge(ctx, party.TicketPriceCents, fmt.Sprintf("Ingresso %s - %s", party.Name, guest.Name), &payment.CustomerInfo{
+		Name:      payer.Name,
+		Email:     payer.Email,
+		TaxID:     payer.TaxID,
+		Cellphone: cellphone,
+	})
+	if err != nil {
+		return repository.PaymentChargeParams{}, "", err
+	}
+	exp := time.Now().UTC().Add(time.Hour)
+	return repository.PaymentChargeParams{
+		Provider:     "abacatepay",
+		ChargeID:     charge.ID,
+		PaymentToken: randomURLToken(24),
+		EMVCode:      charge.BRCode,
+		ExpiresAt:    &exp,
+		PriceCents:   party.TicketPriceCents,
+	}, charge.BRCodeBase64, nil
+}
+
+func (s *Server) checkProviderStatus(ctx context.Context, party models.Party, guest models.Guest) (payment.PaymentStatusResult, error) {
+	if guest.PaymentChargeID == nil || *guest.PaymentChargeID == "" {
+		return payment.PaymentStatusResult{Status: "PENDING"}, nil
+	}
+	if guest.PaymentProvider == "mercadopago" {
+		account, err := s.Repo.GetMercadoPagoAccountByUserID(ctx, party.UserID)
+		if err != nil || !account.IsActive {
+			return payment.PaymentStatusResult{}, &payment.GatewayError{
+				Kind: payment.ErrAccountNotLinked,
+				Msg:  "Conta Mercado Pago do organizador inativa.",
+			}
+		}
+		accessToken, err := s.getValidMPAccessToken(ctx, account, false)
+		if err != nil {
+			return payment.PaymentStatusResult{}, err
+		}
+		data, statusCode, err := s.MercadoPago.FetchPayment(ctx, accessToken, *guest.PaymentChargeID)
+		if statusCode == http.StatusUnauthorized {
+			if accessToken, err = s.getValidMPAccessToken(ctx, account, true); err == nil {
+				data, _, err = s.MercadoPago.FetchPayment(ctx, accessToken, *guest.PaymentChargeID)
+			}
+		}
+		if err != nil {
+			return payment.PaymentStatusResult{}, err
+		}
+		return s.MercadoPago.ValidatePaymentInvariants(account, party, guest, data)
+	}
+
+	data, err := s.Abacate.CheckStatus(ctx, *guest.PaymentChargeID)
+	if err != nil {
+		return payment.PaymentStatusResult{}, err
+	}
+	st := strings.ToUpper(data.Status)
+	switch st {
+	case "PAID", "APPROVED":
+		return payment.PaymentStatusResult{Status: "PAID", RawStatus: st}, nil
+	case "EXPIRED", "CANCELLED":
+		return payment.PaymentStatusResult{Status: "EXPIRED", RawStatus: st}, nil
+	default:
+		return payment.PaymentStatusResult{Status: st, RawStatus: st}, nil
+	}
+}
+
+func (s *Server) applyStatusTransition(ctx context.Context, guest models.Guest, party models.Party, res payment.PaymentStatusResult) (string, error) {
+	switch res.Status {
+	case "PAID":
+		changed, err := s.Repo.MarkGuestPaid(ctx, guest.ID, party.TicketPriceCents)
+		if err != nil {
+			return "", err
+		}
+		if guest.PixQRCodeFilename != nil && *guest.PixQRCodeFilename != "" {
+			_ = s.Storage.Delete(ctx, s.Cfg.PaymentQRCodesFolder+"/"+filepath.Base(*guest.PixQRCodeFilename))
+		}
+		if changed {
+			return "PAID_NEW", nil
+		}
+		return "PAID_EXISTING", nil
+	case "REFUNDED":
+		if err := s.Repo.MarkGuestRefunded(ctx, guest.ID); err != nil {
+			return "", err
+		}
+		return "REFUNDED", nil
+	case "EXPIRED", "FAILED":
+		if guest.PaymentStatus == "pending" || guest.PaymentStatus == "pending_owner_invite" {
+			_ = s.Repo.MarkGuestPaymentFailed(ctx, guest.ID)
+		}
+		return "EXPIRED", nil
+	default:
+		return res.Status, nil
+	}
+}
+
+// ==============================================================================
+// OAUTH 2.0 + PKCE — VÍNCULO DE CONTA MERCADO PAGO DO ORGANIZADOR
+// ==============================================================================
+
+func (s *Server) signOAuthCookie(ctxData mpOAuthContext) (string, error) {
+	raw, err := json.Marshal(ctxData)
+	if err != nil {
+		return "", err
+	}
+	payload := base64.RawURLEncoding.EncodeToString(raw)
+	mac := hmac.New(sha256.New, []byte(s.Cfg.SecretKey))
+	mac.Write([]byte(payload))
+	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return payload + "." + sig, nil
+}
+
+func (s *Server) verifyOAuthCookie(cookieVal string) (mpOAuthContext, bool) {
+	parts := strings.SplitN(cookieVal, ".", 2)
+	if len(parts) != 2 {
+		return mpOAuthContext{}, false
+	}
+	mac := hmac.New(sha256.New, []byte(s.Cfg.SecretKey))
+	mac.Write([]byte(parts[0]))
+	expectedSig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(expectedSig), []byte(parts[1])) {
+		return mpOAuthContext{}, false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return mpOAuthContext{}, false
+	}
+	var out mpOAuthContext
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return mpOAuthContext{}, false
+	}
+	return out, true
+}
+
+func (s *Server) handleMercadoPagoConnect(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	nextTarget := security.SafeRedirectTarget(r.URL.Query().Get("next"), r.Host, "/dashboard")
+	if !s.MercadoPago.IsOAuthConfigured() {
+		web.AddFlash(w, "warning", "A integração com o Mercado Pago ainda não está configurada neste ambiente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	state := randomURLToken(32)
+	verifier, challenge, err := payment.GeneratePKCEPair()
+	if err != nil {
+		web.AddFlash(w, "danger", "Erro ao iniciar autorização com o Mercado Pago.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	cookieVal, err := s.signOAuthCookie(mpOAuthContext{
+		State:        state,
+		CodeVerifier: verifier,
+		UserID:       user.ID,
+		Next:         nextTarget,
+		CreatedAt:    time.Now().Unix(),
+	})
+	if err != nil {
+		web.AddFlash(w, "danger", "Erro ao iniciar sessão OAuth.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     mpOAuthCookieName,
+		Value:    cookieVal,
+		Path:     "/",
+		MaxAge:   600,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   s.Cfg.SessionCookieSecure,
+	})
+
+	authURL, err := s.MercadoPago.BuildAuthorizationURL(state, challenge)
+	if err != nil {
+		web.AddFlash(w, "danger", "Falha ao montar URL de autorização do Mercado Pago.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, authURL, http.StatusFound)
+}
+
+func (s *Server) handleMercadoPagoCallback(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	fallback := "/dashboard"
+
+	cookie, err := r.Cookie(mpOAuthCookieName)
+	http.SetCookie(w, &http.Cookie{
+		Name:     mpOAuthCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   s.Cfg.SessionCookieSecure,
+	})
+	if err != nil || cookie.Value == "" {
+		web.AddFlash(w, "danger", "Sessão de autorização inválida ou expirada. Tente conectar novamente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, fallback, http.StatusFound)
+		return
+	}
+
+	oauthCtx, ok := s.verifyOAuthCookie(cookie.Value)
+	if !ok {
+		web.AddFlash(w, "danger", "Sessão de autorização inválida ou expirada. Tente conectar novamente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, fallback, http.StatusFound)
+		return
+	}
+	nextTarget := security.SafeRedirectTarget(oauthCtx.Next, r.Host, fallback)
+
+	if errParam := strings.TrimSpace(r.URL.Query().Get("error")); errParam != "" {
+		web.AddFlash(w, "warning", "Autorização no Mercado Pago cancelada ou negada.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	if oauthCtx.UserID != user.ID {
+		web.AddFlash(w, "danger", "Sessão de usuário divergente na autorização OAuth.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, fallback, http.StatusFound)
+		return
+	}
+	if time.Now().Unix()-oauthCtx.CreatedAt > 600 {
+		web.AddFlash(w, "warning", "O tempo para concluir a autorização expirou (10 minutos). Tente novamente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	returnedState := r.URL.Query().Get("state")
+	if oauthCtx.State == "" || returnedState == "" || !hmac.Equal([]byte(oauthCtx.State), []byte(returnedState)) {
+		web.AddFlash(w, "danger", "Validação de segurança (state) falhou. Tente conectar novamente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	code := strings.TrimSpace(r.URL.Query().Get("code"))
+	if code == "" {
+		web.AddFlash(w, "danger", "Código de autorização do Mercado Pago não foi recebido.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	tok, err := s.MercadoPago.ExchangeCodeForTokens(r.Context(), code, oauthCtx.CodeVerifier)
+	if err != nil {
+		web.AddFlash(w, "danger", "Não foi possível concluir o vínculo com o Mercado Pago. Tente novamente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+	mpUserID := payment.AnyToString(tok.UserID)
+
+	if existingOther, err := s.Repo.GetMercadoPagoAccountByMPUserID(r.Context(), mpUserID); err == nil && existingOther.UserID != user.ID {
+		web.AddFlash(w, "danger", "Esta conta do Mercado Pago já está vinculada a outro usuário da Entriq. Desvincule-a primeiro.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	profile := s.MercadoPago.FetchSellerProfile(r.Context(), tok.AccessToken)
+	encAccess, err1 := security.EncryptSecret(s.Cfg.TokenEncryptionKey, tok.AccessToken)
+	encRefresh, err2 := security.EncryptSecret(s.Cfg.TokenEncryptionKey, tok.RefreshToken)
+	if err1 != nil || err2 != nil {
+		web.AddFlash(w, "danger", "Erro ao cifrar credenciais OAuth.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	expiresIn := tok.ExpiresIn
+	if expiresIn <= 0 {
+		expiresIn = 15552000
+	}
+	liveMode := true
+	if tok.LiveMode != nil {
+		liveMode = *tok.LiveMode
+	}
+
+	var mpEmail, mpNickname, pubKey, scope *string
+	if e := strings.ToLower(strings.TrimSpace(profile.Email)); e != "" {
+		mpEmail = &e
+	}
+	if profile.Nickname != "" {
+		n := profile.Nickname
+		mpNickname = &n
+	}
+	if tok.PublicKey != "" {
+		pk := tok.PublicKey
+		pubKey = &pk
+	}
+	if tok.Scope != "" {
+		sc := tok.Scope
+		scope = &sc
+	}
+
+	if _, err := s.Repo.UpsertMercadoPagoAccount(r.Context(), models.MercadoPagoAccount{
+		UserID:                user.ID,
+		MPUserID:              mpUserID,
+		MPEmail:               mpEmail,
+		MPNickname:            mpNickname,
+		PublicKey:             pubKey,
+		AccessTokenEncrypted:  encAccess,
+		RefreshTokenEncrypted: encRefresh,
+		Scope:                 scope,
+		LiveMode:              liveMode,
+		TokenExpiresAt:        time.Now().UTC().Add(time.Duration(expiresIn) * time.Second),
+		IsActive:              true,
+	}); err != nil {
+		web.AddFlash(w, "danger", "Não foi possível salvar o vínculo com o Mercado Pago.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, nextTarget, http.StatusFound)
+		return
+	}
+
+	web.AddFlash(w, "success", "Conta Mercado Pago vinculada com sucesso! Seus pagamentos Pix cairão direto nela.", s.Cfg.SessionCookieSecure)
+	http.Redirect(w, r, nextTarget, http.StatusFound)
+}
+
+func (s *Server) handleMercadoPagoDisconnect(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	nextTarget := security.SafeRedirectTarget(r.FormValue("next"), r.Host, "/dashboard")
+	deleted, err := s.Repo.DeleteMercadoPagoAccountByUserID(r.Context(), user.ID)
+	if err == nil && deleted {
+		web.AddFlash(w, "info", "Conta do Mercado Pago desconectada com sucesso.", s.Cfg.SessionCookieSecure)
+	} else {
+		web.AddFlash(w, "info", "Nenhuma conta do Mercado Pago estava vinculada.", s.Cfg.SessionCookieSecure)
+	}
+	http.Redirect(w, r, nextTarget, http.StatusFound)
+}
+
+// ==============================================================================
+// ROTAS DE PAGAMENTO PIX
+// ==============================================================================
+
+func (s *Server) handleRegisterGuestForPayment(w http.ResponseWriter, r *http.Request) {
+	party, user, ok := s.loadAuthorizedParty(w, r, true)
+	if !ok {
+		return
+	}
+	var body struct {
+		GuestName string `json:"guest_name_for_payment"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	guestName := strings.TrimSpace(body.GuestName)
+
+	if party.TicketPriceCents <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": `Defina um preço para o ingresso na seção "Opções do Evento".`})
+		return
+	}
+	if guestName == "" || len(guestName) > 100 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Nome do convidado para pagamento é obrigatório (até 100 caracteres)."})
+		return
+	}
+
+	var payEmail, payTaxID, payCell string
+	if user.Email != "" {
+		payEmail = user.Email
+	}
+	if user.TaxID != nil {
+		payTaxID = *user.TaxID
+	}
+	if user.Cellphone != nil {
+		payCell = *user.Cellphone
+	}
+	if s.Cfg.PaymentProvider == "abacatepay" && (payTaxID == "" || payCell == "") {
+		nextURL := fmt.Sprintf("/party/%d", party.ID)
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"status":  "error",
+			"message": "Seu perfil precisa ter CPF/CNPJ e Telefone para gerar links de pagamento. Redirecionando...",
+			"action":  "redirect",
+			"url":     "/complete_profile?next=" + url.QueryEscape(nextURL),
+		})
+		return
+	}
+
+	gPlaceholder := models.Guest{Name: guestName, QRHash: randomURLToken(16)}
+	params, b64QR, err := s.createPixForActiveProvider(r.Context(), *party, gPlaceholder, payment.PayerInput{
+		Name:  guestName,
+		Email: payEmail,
+		TaxID: payTaxID,
+	}, payCell, randomURLToken(16))
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, payment.ErrAccountNotLinked) || errors.Is(err, payment.ErrInvalidPayer) || errors.Is(err, payment.ErrSelfPayment) {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, map[string]string{"status": "error", "message": err.Error()})
+		return
+	}
+
+	qrFile, err := s.savePixQRBase64(r, b64QR, params.Provider+"_"+params.ChargeID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao salvar QR Code."})
+		return
+	}
+	params.QRFilename = qrFile
+
+	g, err := s.Repo.CreatePaymentGuest(r.Context(), party.ID, user.ID, guestName, "pending_owner_invite", params, nil, true)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao salvar convidado."})
+		return
+	}
+
+	payLink := web.ExternalBaseURL(r) + "/buy_ticket/owner_invite/" + *g.PurchaseLinkID
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":       "success",
+		"message":      fmt.Sprintf("Link de pagamento gerado para %s.", guestName),
+		"payment_link": payLink,
+	})
+}
+
+func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Request) {
+	linkID := chi.URLParam(r, "purchaseLinkID")
+	guest, err := s.Repo.GetGuestByPurchaseLinkID(r.Context(), linkID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	party, err := s.Repo.GetPartyByID(r.Context(), guest.PartyID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	if guest.PaymentStatus == "paid" {
+		if ident := publicPaymentIdentifier(*guest); ident != "" {
+			http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound)
+			return
+		}
+		s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
+			"guest":           s.guestToMap(r, *guest, *party),
+			"payment_pending": false,
+		})
+		return
+	}
+
+	if ident := publicPaymentIdentifier(*guest); ident != "" &&
+		(guest.PaymentStatus == "pending" || guest.PaymentStatus == "pending_owner_invite") &&
+		!isPixExpired(*guest) {
+		http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound)
+		return
+	}
+
+	adder, _ := s.Repo.GetUserByID(r.Context(), guest.AddedByUserID)
+	payer := payment.PayerInput{Name: guest.Name, Email: "sememail@qrpass.com.br", TaxID: "00000000000"}
+	cellphone := "00000000000"
+	if adder != nil {
+		if adder.Email != "" {
+			payer.Email = adder.Email
+		}
+		if adder.TaxID != nil && *adder.TaxID != "" {
+			payer.TaxID = *adder.TaxID
+		}
+		if adder.Cellphone != nil && *adder.Cellphone != "" {
+			cellphone = *adder.Cellphone
+		}
+	}
+
+	params, b64QR, err := s.createPixForActiveProvider(r.Context(), *party, *guest, payer, cellphone, randomURLToken(16))
+	if err != nil {
+		s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
+			"guest":           s.guestToMap(r, *guest, *party),
+			"payment_pending": false,
+			"error_message":   "Falha ao gerar Pix.",
+			"flash_messages":  []web.FlashMessage{{Category: "danger", Message: "Não foi possível gerar a cobrança PIX: " + err.Error()}},
+		})
+		return
+	}
+
+	qrFile, err := s.savePixQRBase64(r, b64QR, params.Provider+"_"+params.ChargeID)
+	if err != nil {
+		http.Error(w, "Erro ao salvar QR Code", http.StatusInternalServerError)
+		return
+	}
+	if guest.PixQRCodeFilename != nil && *guest.PixQRCodeFilename != "" {
+		_ = s.Storage.Delete(r.Context(), s.Cfg.PaymentQRCodesFolder+"/"+filepath.Base(*guest.PixQRCodeFilename))
+	}
+	params.QRFilename = qrFile
+	if err := s.Repo.UpdateGuestPaymentCharge(r.Context(), guest.ID, guest.Name, "pending_owner_invite", params); err != nil {
+		http.Error(w, "Erro ao atualizar cobrança", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/show_ticket_payment/"+params.PaymentToken, http.StatusFound)
+}
+
+func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
+	partyID, err := strconv.ParseInt(chi.URLParam(r, "partyID"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	party, err := s.Repo.GetPartyByID(r.Context(), partyID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	if !party.AllowPublicPurchase {
+		web.AddFlash(w, "info", "Compra de ingressos online não está disponível para este evento.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound)
+		return
+	}
+
+	user := auth.UserFromContext(r.Context())
+	if user == nil {
+		web.AddFlash(w, "info", "Faça login ou cadastre-se para comprar seu ingresso.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/auth/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		return
+	}
+
+	if user.TaxID == nil || *user.TaxID == "" || user.Cellphone == nil || *user.Cellphone == "" {
+		web.AddFlash(w, "warning", "Por favor, complete seu perfil com CPF/CNPJ e Telefone para comprar ingressos.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/complete_profile?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		return
+	}
+
+	priceDisplay := strings.ReplaceAll(fmt.Sprintf("%.2f", party.TicketPriceFloat()), ".", ",")
+
+	if party.TicketPriceCents == 0 {
+		if existing, err := s.Repo.FindUserTicketForParty(r.Context(), partyID, user.ID, "paid"); err == nil {
+			s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
+				"guest":           s.guestToMap(r, *existing, *party),
+				"payment_pending": false,
+				"flash_messages":  []web.FlashMessage{{Category: "info", Message: fmt.Sprintf("Você já possui um ingresso para %s! Você pode visualizá-lo abaixo.", party.Name)}},
+			})
+			return
+		}
+		if r.Method == http.MethodPost {
+			guestName := strings.TrimSpace(r.FormValue("guest_name"))
+			if guestName == "" {
+				guestName = user.Username
+			}
+			if len(guestName) > 100 {
+				guestName = guestName[:100]
+			}
+			g, err := s.Repo.CreateFreeGuest(r.Context(), partyID, user.ID, guestName, &user.ID, "paid", 0)
+			if err != nil {
+				http.Error(w, "Erro ao gerar ingresso", http.StatusInternalServerError)
+				return
+			}
+			s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
+				"guest":           s.guestToMap(r, *g, *party),
+				"payment_pending": false,
+				"flash_messages":  []web.FlashMessage{{Category: "success", Message: fmt.Sprintf("Seu ingresso para %s está pronto! Bem-vindo(a), %s!", party.Name, guestName)}},
+			})
+			return
+		}
+		s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
+			"party":                partyToMap(*party),
+			"ticket_price_display": "0,00",
+		})
+		return
+	}
+
+	if r.Method == http.MethodPost {
+		guestName := strings.TrimSpace(r.FormValue("guest_name"))
+		if guestName == "" {
+			guestName = user.Username
+		}
+		if len(guestName) > 100 {
+			guestName = guestName[:100]
+		}
+		if existingPaid, err := s.Repo.FindUserTicketForParty(r.Context(), partyID, user.ID, "paid"); err == nil {
+			web.AddFlash(w, "info", fmt.Sprintf("Você já possui um ingresso pago para %s em seu nome!", party.Name), s.Cfg.SessionCookieSecure)
+			if ident := publicPaymentIdentifier(*existingPaid); ident != "" {
+				http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound)
+				return
+			}
+			s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
+				"guest":           s.guestToMap(r, *existingPaid, *party),
+				"payment_pending": false,
+			})
+			return
+		}
+		if existingPending, err := s.Repo.FindUserTicketForParty(r.Context(), partyID, user.ID, "pending"); err == nil &&
+			existingPending.PaymentChargeID != nil && existingPending.PixQRCodeFilename != nil && !isPixExpired(*existingPending) {
+			web.AddFlash(w, "info", "Você já possui uma cobrança pendente para este evento.", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, "/show_ticket_payment/"+publicPaymentIdentifier(*existingPending), http.StatusFound)
+			return
+		}
+
+		gPlaceholder := models.Guest{Name: guestName, QRHash: randomURLToken(16)}
+		params, b64QR, err := s.createPixForActiveProvider(r.Context(), *party, gPlaceholder, payment.PayerInput{
+			Name:  guestName,
+			Email: user.Email,
+			TaxID: *user.TaxID,
+		}, *user.Cellphone, randomURLToken(16))
+		if err != nil {
+			msg := "Erro ao gerar a cobrança Pix. Tente novamente mais tarde."
+			var ge *payment.GatewayError
+			if errors.As(err, &ge) {
+				msg = ge.Msg
+			}
+			s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
+				"party":                partyToMap(*party),
+				"ticket_price_display": priceDisplay,
+				"guest_name":           guestName,
+				"flash_messages":       []web.FlashMessage{{Category: "danger", Message: msg}},
+			})
+			return
+		}
+		qrFile, err := s.savePixQRBase64(r, b64QR, params.Provider+"_"+params.ChargeID)
+		if err != nil {
+			http.Error(w, "Erro ao salvar QR Code", http.StatusInternalServerError)
+			return
+		}
+		params.QRFilename = qrFile
+		created, err := s.Repo.CreatePaymentGuest(r.Context(), partyID, user.ID, guestName, "pending", params, &user.ID, false)
+		if err != nil {
+			http.Error(w, "Erro ao salvar ingresso", http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/show_ticket_payment/"+publicPaymentIdentifier(*created), http.StatusFound)
+		return
+	}
+
+	s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
+		"party":                partyToMap(*party),
+		"ticket_price_display": priceDisplay,
+	})
+}
+
+func (s *Server) handleShowTicketPayment(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "paymentToken")
+	guest, err := s.Repo.GetGuestByPaymentToken(r.Context(), token)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	party, err := s.Repo.GetPartyByID(r.Context(), guest.PartyID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	var pixISO string
+	if guest.PixCreatedAt != nil {
+		pixISO = guest.PixCreatedAt.In(s.BRLoc).Format(time.RFC3339)
+	}
+	var pixExpiresISO string
+	if guest.PixExpiresAt != nil {
+		pixExpiresISO = guest.PixExpiresAt.In(s.BRLoc).Format(time.RFC3339)
+	}
+
+	if guest.PaymentStatus == "paid" {
+		s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
+			"guest":            s.guestToMap(r, *guest, *party),
+			"payment_pending":  false,
+			"pix_creation_iso": pixISO,
+			"pix_expires_iso":  pixExpiresISO,
+			"flash_messages":   []web.FlashMessage{{Category: "success", Message: fmt.Sprintf("Seu ingresso para %s já foi pago!", party.Name)}},
+		})
+		return
+	}
+	if (guest.PaymentStatus == "pending" || guest.PaymentStatus == "pending_owner_invite") && !isPixExpired(*guest) {
+		s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
+			"guest":            s.guestToMap(r, *guest, *party),
+			"payment_pending":  true,
+			"pix_creation_iso": pixISO,
+			"pix_expires_iso":  pixExpiresISO,
+		})
+		return
+	}
+
+	if guest.PaymentStatus == "pending" || guest.PaymentStatus == "pending_owner_invite" {
+		_ = s.Repo.MarkGuestPaymentFailed(r.Context(), guest.ID)
+	}
+
+	web.AddFlash(w, "warning", "Sua cobrança expirou ou falhou. Por favor, gere uma nova.", s.Cfg.SessionCookieSecure)
+	if guest.PurchaseLinkID != nil && *guest.PurchaseLinkID != "" {
+		http.Redirect(w, r, "/buy_ticket/owner_invite/"+*guest.PurchaseLinkID, http.StatusFound)
+		return
+	}
+	if guest.PurchasedByUserID != nil {
+		http.Redirect(w, r, fmt.Sprintf("/buy_ticket/party/%d", guest.PartyID), http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound)
+}
+
+func (s *Server) handleCheckPaymentStatus(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "paymentToken")
+	guest, err := s.Repo.GetGuestByPaymentToken(r.Context(), token)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"status": "error", "message": "Cobrança não encontrada."})
+		return
+	}
+	party, err := s.Repo.GetPartyByID(r.Context(), guest.PartyID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro interno."})
+		return
+	}
+
+	if guest.PaymentStatus == "paid" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":       "PAID",
+			"type":         "ticket_purchase",
+			"guest_name":   guest.Name,
+			"qr_image_url": fmt.Sprintf("/party/qr/%s.png", guest.QRHash),
+		})
+		return
+	}
+
+	statusRes, err := s.checkProviderStatus(r.Context(), *party, *guest)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao consultar status do pagamento."})
+		return
+	}
+
+	outcome, err := s.applyStatusTransition(r.Context(), *guest, *party, statusRes)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+
+	switch outcome {
+	case "PAID_NEW":
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":       "PAID",
+			"type":         "ticket_purchase",
+			"guest_name":   guest.Name,
+			"qr_image_url": fmt.Sprintf("/party/qr/%s.png", guest.QRHash),
+		})
+	case "PAID_EXISTING":
+		writeJSON(w, http.StatusOK, map[string]string{"status": "PAID", "message": "Pagamento já processado."})
+	case "EXPIRED":
+		writeJSON(w, http.StatusOK, map[string]string{"status": "EXPIRED"})
+	case "REFUNDED":
+		writeJSON(w, http.StatusOK, map[string]string{"status": "REFUNDED"})
+	default:
+		writeJSON(w, http.StatusOK, map[string]string{"status": statusRes.Status})
+	}
+}
+
+func (s *Server) handleMercadoPagoWebhook(w http.ResponseWriter, r *http.Request) {
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 1024*1024))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Invalid body"})
+		return
+	}
+
+	var payload map[string]any
+	if len(rawBody) > 0 {
+		_ = json.Unmarshal(rawBody, &payload)
+	}
+	if payload == nil {
+		payload = map[string]any{}
+	}
+
+	dataID := r.URL.Query().Get("data.id")
+	if dataID == "" {
+		dataID = r.URL.Query().Get("id")
+	}
+	if dataID == "" {
+		if dataObj, ok := payload["data"].(map[string]any); ok {
+			dataID = payment.AnyToString(dataObj["id"])
+		}
+	}
+
+	if !payment.VerifyMercadoPagoWebhookSignature(
+		r.Header.Get("x-signature"),
+		r.Header.Get("x-request-id"),
+		dataID,
+		s.Cfg.MercadoPagoWebhookSecret,
+		s.Cfg.MercadoPagoWebhookToleranceSeconds,
+	) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"status": "error", "message": "Unauthorized"})
+		return
+	}
+
+	topic := strings.ToLower(payment.AnyToString(payload["type"]))
+	if topic == "" {
+		topic = strings.ToLower(r.URL.Query().Get("type"))
+	}
+	if topic == "" {
+		topic = strings.ToLower(r.URL.Query().Get("topic"))
+	}
+	action := strings.ToLower(payment.AnyToString(payload["action"]))
+
+	if topic == "mp-connect" {
+		mpUserID := strings.TrimSpace(payment.AnyToString(payload["user_id"]))
+		if mpUserID == "" {
+			mpUserID = strings.TrimSpace(dataID)
+		}
+		if mpUserID != "" && (strings.Contains(action, "deauthorized") || strings.Contains(action, "unlink") ||
+			strings.Contains(action, "revoked") || action == "deleted") {
+			_ = s.Repo.DeactivateMercadoPagoAccountByMPUserID(r.Context(), mpUserID)
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "received"})
+		return
+	}
+
+	if topic != "payment" || dataID == "" {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "received", "message": "Event ignored"})
+		return
+	}
+
+	guest, err := s.Repo.GetGuestByChargeIDAndProvider(r.Context(), dataID, "mercadopago")
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "received", "message": "Unknown payment"})
+		return
+	}
+	party, err := s.Repo.GetPartyByID(r.Context(), guest.PartyID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+
+	statusRes, err := s.checkProviderStatus(r.Context(), *party, *guest)
+	if err != nil {
+		var ge *payment.GatewayError
+		if errors.As(err, &ge) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Verification failed"})
+			return
+		}
+		writeJSON(w, http.StatusBadGateway, map[string]string{"status": "error", "message": "Provider verification error"})
+		return
+	}
+
+	if _, err := s.applyStatusTransition(r.Context(), *guest, *party, statusRes); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "success", "payment_status": statusRes.Status})
+}
+
+func (s *Server) handleAbacatepayWebhook(w http.ResponseWriter, r *http.Request) {
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 1024*1024))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Invalid body"})
+		return
+	}
+
+	if !payment.VerifyWebhookAuth(r, rawBody, s.Cfg.AbacateWebhookSecret) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"status": "error", "message": "Unauthorized"})
+		return
+	}
+
+	var payload struct {
+		Event string         `json:"event"`
+		Data  map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(rawBody, &payload); err != nil || payload.Data == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Invalid payload"})
+		return
+	}
+
+	var txID string
+	var paidAmountCents int64
+	hasPaidAmount := false
+
+	switch payload.Event {
+	case "transparent.completed":
+		if tr, ok := payload.Data["transparent"].(map[string]any); ok {
+			txID, _ = tr["id"].(string)
+			if v, ok := tr["paidAmount"].(float64); ok {
+				paidAmountCents = int64(v)
+				hasPaidAmount = true
+			} else if v, ok := tr["amount"].(float64); ok {
+				paidAmountCents = int64(v)
+				hasPaidAmount = true
+			}
+		}
+	case "pix_qr_code.paid":
+		txID, _ = payload.Data["id"].(string)
+		if v, ok := payload.Data["amount"].(float64); ok {
+			paidAmountCents = int64(v)
+			hasPaidAmount = true
+		}
+	default:
+		writeJSON(w, http.StatusOK, map[string]string{"status": "received", "message": "Event not processed"})
+		return
+	}
+
+	if txID == "" {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "received", "message": "Event not processed"})
+		return
+	}
+
+	guest, err := s.Repo.GetGuestByChargeID(r.Context(), txID)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "received", "message": "Unknown charge"})
+		return
+	}
+	party, err := s.Repo.GetPartyByID(r.Context(), guest.PartyID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+
+	// Confirma o estado diretamente na API do provedor
+	providerStatus, err := s.Abacate.CheckStatus(r.Context(), txID)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"status": "error", "message": "Provider verification failed"})
+		return
+	}
+	if providerStatus.Status != "PAID" && providerStatus.Status != "APPROVED" {
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "received", "message": "Payment not confirmed"})
+		return
+	}
+
+	expectedCents := party.TicketPriceCents
+	if guest.PurchasePriceCents != nil {
+		expectedCents = *guest.PurchasePriceCents
+	}
+	if expectedCents > 0 && hasPaidAmount && paidAmountCents < expectedCents {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Amount mismatch"})
+		return
+	}
+
+	changed, err := s.Repo.MarkGuestPaid(r.Context(), guest.ID, party.TicketPriceCents)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+	if guest.PixQRCodeFilename != nil && *guest.PixQRCodeFilename != "" {
+		_ = s.Storage.Delete(r.Context(), s.Cfg.PaymentQRCodesFolder+"/"+filepath.Base(*guest.PixQRCodeFilename))
+	}
+	if changed {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "success", "message": "Guest ticket status updated"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "success", "message": "Ticket already paid"})
+}

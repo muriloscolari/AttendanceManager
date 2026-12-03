@@ -1,0 +1,111 @@
+# AGENTS.md — Guia de Arquitetura e Convenções do Entriq (AttendanceManager)
+
+Este documento orienta agentes de IA e desenvolvedores que trabalham no repositório **Entriq (`AttendanceManager`)**. Siga estas convenções, invariantes de segurança e fluxos de verificação em qualquer alteração.
+
+---
+
+## 1. Visão Geral e Mudança de Arquitetura
+
+O **Entriq** (anteriormente QRPass) é uma aplicação web SaaS para gerenciamento de eventos, emissão de convites com QR Code único, venda de ingressos via **Pix** e controle de portaria via scanner web em tempo real.
+
+> **Mudança de Arquitetura (`feat/go-backend`):** O backend foi migrado de um monolito Python/Flask (`app/`) para uma **arquitetura políglota em dois serviços separados**, mantendo o frontend SSR preservado:
+> 1. **`services/api` (Go):** API principal, regras de negócio, autenticação, banco PostgreSQL, check-in atômico, storage S3/Backblaze B2, pagamentos/webhooks Pix e renderização do frontend SSR.
+> 2. **`services/media` (Python FastAPI):** microserviço interno **100% stateless** (sem acesso ao banco de dados e sem porta exposta no host), dedicado exclusivamente à renderização de convites em imagem (`Pillow` + `qrcode`) e relatórios PDF (`fpdf2` + `matplotlib`).
+
+*(O diretório legado `app/` permanece na branch apenas como referência histórica durante a transição; todo código ativo roda a partir de `services/api/` e `services/media/`.)*
+
+---
+
+## 2. Stack Atual
+
+- **API & Web Server (`services/api/`):** Go (`go-chi/chi/v5`), `pgx/v5` + migrations SQL embutidas (`services/api/migrations/001_initial.sql`)
+- **Banco de Dados:** PostgreSQL 15+ (`postgres:15-alpine`)
+- **Autenticação & Segurança:**
+  - **JWT (`golang-jwt/jwt/v5`)**: Access + Refresh Tokens aceitos tanto via **cookie `HttpOnly`** (sessão web) quanto via header **`Authorization: Bearer`** (`/api/v1/auth/*` para app mobile/API)
+  - Compatibilidade de login com hashes legados Werkzeug (`scrypt` / `pbkdf2:sha256`) além de `bcrypt` para novos usuários
+  - Middleware global de **Security Headers + CSP**, limite de payload (`10 MB`), **CSRF** (double-submit cookie/header com isenção para `/webhooks/` e `/api/v1/`), proteção **anti-open-redirect** e **anti-path-traversal** em `/persistent/`
+- **Pagamentos:**
+  - **Mercado Pago (Principal):** Checkout Transparente Pix (`/v1/payments`) + OAuth 2.0 PKCE Marketplace (`/integrations/mercadopago/*` e `/oauth/mercadopago/*`), tokens cifrados em repouso com **Fernet** (`TOKEN_ENCRYPTION_KEY`), renovação automática com lock `FOR UPDATE`, validação de webhook `x-signature` HMAC-SHA256 e checagem de invariantes (`collector_id`, `external_reference`, `transaction_amount`, `live_mode`).
+  - **AbacatePay v2:** `/transparents/create` e `/transparents/check` com valores em **centavos (`BIGINT` / `int64`)** e validação de webhook em tempo constante.
+- **Armazenamento:** Backblaze B2 / S3 (`aws-sdk-go-v2`) com cache em memória limitado (64 MB) e fallback em disco local (`STORAGE_BASE_PATH`)
+- **Frontend:** Templates HTML de `main` portados para **`pongo2/v6`** e estáticos (`services/api/web/{templates,static}`), embutidos no binário Go via `embed.FS`
+- **Media Service (`services/media/`):** Python 3.12, FastAPI + Uvicorn, `Pillow`, `qrcode`, `fpdf2`, `matplotlib`, autenticado via `X-Internal-Token` na rede interna do Docker (`http://media:8000`)
+- **Deploy / Containers:** `docker-compose.yml` orquestrando `api`, `media` (rede interna apenas) e `db`, com `read_only: true`, `cap_drop: ALL` e `no-new-privileges: true`
+
+---
+
+## 3. Estrutura do Repositório
+
+```text
+services/
+├── api/                         # Backend principal + SSR em Go
+│   ├── cmd/api/main.go          # Entrypoint, slog JSON, migrations, graceful shutdown
+│   ├── embed.go                 # embed.FS de web/templates e web/static
+│   ├── migrations/              # SQL idempotente (001_initial.sql)
+│   ├── internal/
+│   │   ├── auth/                # JWT (Bearer + Cookie), bcrypt + Werkzeug legacy verify
+│   │   ├── config/              # Config tipada via env + allowlist de fontes
+│   │   ├── database/            # Pool pgx/v5 e runner de migrations
+│   │   ├── handlers/            # Rotas HTTP SSR, AJAX, /api/v1/* e webhooks
+│   │   ├── mediaclient/         # Cliente HTTP interno para services/media
+│   │   ├── models/              # User, Party, Guest, PartyStats (valores em centavos)
+│   │   ├── payment/             # Cliente AbacatePay v2 e validação HMAC de webhook
+│   │   ├── repository/          # Queries Postgres + AtomicCheckIn
+│   │   ├── security/            # Headers/CSP, CSRF, MaxBody, SafeRedirectTarget
+│   │   ├── storage/             # S3/Backblaze B2, cache LRU, compressão/validação de imagem
+│   │   └── web/                 # Renderer pongo2/v6 + flash cookies
+│   └── web/                     # Templates HTML (pongo2) e assets estáticos (Entriq)
+└── media/                       # Microserviço stateless de mídia em Python
+    ├── app/
+    │   ├── main.py              # FastAPI (/healthz, /render/invite, /render/pdf)
+    │   ├── invite_renderer.py   # Pillow + qrcode + extração de cores vibrantes
+    │   └── pdf_renderer.py      # fpdf2 + matplotlib (gráfico de comparecimento)
+    ├── fonts/                   # Fontes .ttf permitidas para convites
+    └── tests/                   # Testes pytest do media service
+tests/
+└── parity/                      # Suíte black-box de paridade e segurança (HTTP)
+.golangci.yml                    # Configuração do linter Go
+.github/workflows/ci.yml         # CI: golangci-lint, go test -race, ruff e pytest
+docker-compose.yml               # Orquestração: api + media + db
+```
+
+---
+
+## 4. Invariantes Críticas de Domínio e Segurança
+
+1. **Check-in atômico:** sempre usar `Repo.AtomicCheckIn` (`UPDATE guest SET entered = TRUE, check_in_time = NOW() WHERE ... AND entered = FALSE RETURNING id`) para impedir dupla entrada concorrente na portaria.
+2. **Dinheiro em centavos:** nunca usar `float` para cálculos financeiros; `ticket_price_cents` e `purchase_price_cents` são `int64` (`BIGINT`).
+3. **Webhooks fail-closed:** `VerifyWebhookAuth` rejeita qualquer chamada se `ABACATE_WEBHOOK_SECRET` estiver vazio e valida segredo/HMAC em tempo constante antes de consultar o status na API do provedor.
+4. **Media service stateless:** `services/media` nunca deve importar drivers de banco nem acessar Postgres/S3 diretamente; ele apenas recebe JSON/bytes do `api` e devolve `image/png` ou `application/pdf`.
+5. **Allowlists e sanitização:** validar fontes contra `config.AllowedInviteFonts`, restringir `/persistent/` exclusivamente a imagens em `party_logos/` e sanitizar células CSV com `SanitizeCSVCell`.
+
+---
+
+## 5. Comandos de Lint, Testes e Execução Local
+
+### Backend Go (`services/api`)
+```bash
+cd services/api
+go vet ./...
+go test -race -v ./...
+# Se golangci-lint estiver instalado:
+golangci-lint run --config=../../.golangci.yml
+```
+
+### Media Service Python (`services/media`)
+```bash
+cd services/media
+uv run --python 3.12 --with-requirements requirements.txt --with ruff --with pytest --with httpx \
+  sh -c "ruff check . && pytest -v"
+```
+
+### Suíte de Paridade & Segurança Black-Box
+```bash
+BASE_URL=http://127.0.0.1:5050 uv run --with pytest --with httpx \
+  pytest tests/parity/test_parity_and_security.py -v
+```
+
+### Subir a stack completa no Docker
+```bash
+APP_PORT=5050 docker compose --env-file /caminho/para/.env -p attendancemanager up -d --build --wait
+```

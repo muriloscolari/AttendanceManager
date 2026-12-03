@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+
+{% block title %}Complete seu Perfil - Entriq{% endblock %}
+
+{% block content %}
+<div class="flex justify-center items-center py-10">
+    <div class="w-full max-w-md">
+        <form method="POST" action="/complete_profile{{ next_query }}" class="stock p-8 space-y-5">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div>
+                <h1 style="font-size: var(--text-section);">Complete seu perfil</h1>
+                <p class="text-sm muted mt-2">
+                    Precisamos de mais algumas informações para processar seu pagamento com segurança.
+                </p>
+            </div>
+
+            <div>
+                <label for="tax_id" class="field-label">CPF / CNPJ (apenas números)</label>
+                <input type="text" name="tax_id" id="tax_id" required placeholder="12345678900" value="{{ current_user.TaxID }}" class="field fig">
+            </div>
+
+            <div>
+                <label for="cellphone" class="field-label">Telefone com DDD (apenas números)</label>
+                <input type="text" name="cellphone" id="cellphone" required placeholder="11987654321" value="{{ current_user.Cellphone }}" class="field fig">
+            </div>
+
+            <button type="submit" class="btn btn--ink btn--lg w-full">
+                Salvar e continuar
+            </button>
+
+            <p class="text-center text-sm">
+                <a href="/dashboard" class="muted hover:underline">Voltar</a>
+            </p>
+        </form>
+    </div>
+</div>
+{% endblock %}

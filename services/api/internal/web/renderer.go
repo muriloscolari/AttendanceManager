@@ -1,0 +1,252 @@
+package web
+
+import (
+	"embed"
+	"encoding/base64"
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/flosch/pongo2/v6"
+	"github.com/muriloscolari/attendancemanager/api/internal/auth"
+	"github.com/muriloscolari/attendancemanager/api/internal/config"
+	"github.com/muriloscolari/attendancemanager/api/internal/models"
+	"github.com/muriloscolari/attendancemanager/api/internal/security"
+)
+
+func init() {
+	if !pongo2.FilterExists("tojson") {
+		_ = pongo2.RegisterFilter("tojson", func(in *pongo2.Value, _ *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+			b, err := json.Marshal(in.Interface())
+			if err != nil {
+				return pongo2.AsSafeValue("null"), nil
+			}
+			return pongo2.AsSafeValue(string(b)), nil
+		})
+	}
+}
+
+type FlashMessage struct {
+	Category string
+	Message  string
+}
+
+const flashCookieName = "qrpass_flash"
+
+func AddFlash(w http.ResponseWriter, category, message string, secure bool) {
+	items := []FlashMessage{{Category: category, Message: message}}
+	b, _ := json.Marshal(items)
+	http.SetCookie(w, &http.Cookie{
+		Name:     flashCookieName,
+		Value:    base64.RawURLEncoding.EncodeToString(b),
+		Path:     "/",
+		MaxAge:   60,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   secure,
+	})
+}
+
+func PopFlashes(w http.ResponseWriter, r *http.Request, secure bool) []FlashMessage {
+	c, err := r.Cookie(flashCookieName)
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     flashCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   secure,
+	})
+	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
+	if err != nil {
+		return nil
+	}
+	var items []FlashMessage
+	_ = json.Unmarshal(raw, &items)
+	return items
+}
+
+type UserView struct {
+	ID        int64
+	Username  string
+	Email     string
+	TaxID     string
+	Cellphone string
+}
+
+type PartyView struct {
+	ID                  int64
+	Name                string
+	PartyCode           string
+	LogoFilename        string
+	ShareableLinkID     string
+	PublicDescription   string
+	ShowGuestCount      bool
+	ShareCode           string
+	TicketPrice         float64
+	AllowPublicPurchase bool
+	Location            string
+	EventDateISO        string
+	FormattedDate       string
+	FormattedTime       string
+	InviteFont          string
+}
+
+func ToPartyView(p models.Party) PartyView {
+	pv := PartyView{
+		ID:                  p.ID,
+		Name:                p.Name,
+		PartyCode:           p.PartyCode,
+		ShareableLinkID:     p.ShareableLinkID,
+		ShowGuestCount:      p.ShowGuestCount,
+		ShareCode:           p.ShareCode,
+		TicketPrice:         p.TicketPriceFloat(),
+		AllowPublicPurchase: p.AllowPublicPurchase,
+		EventDateISO:        p.EventDateISO(),
+		FormattedDate:       p.FormattedDate(),
+		FormattedTime:       p.FormattedTime(),
+		InviteFont:          p.InviteFont,
+	}
+	if p.LogoFilename != nil {
+		pv.LogoFilename = *p.LogoFilename
+	}
+	if p.PublicDescription != nil {
+		pv.PublicDescription = *p.PublicDescription
+	}
+	if p.Location != nil {
+		pv.Location = *p.Location
+	}
+	return pv
+}
+
+type GuestView struct {
+	ID                int64
+	Name              string
+	SafeName          string
+	QRHash            string
+	QRImageURL        string
+	PixQRCodeURL      string
+	PixEMVCode        string
+	PaymentStatus     string
+	PaymentChargeID   string
+	PurchaseLinkID    string
+	PurchasedByUserID int64
+	Party             PartyView
+}
+
+type InvitationView struct {
+	Name               string
+	QRImageURL         string
+	PaymentStatus      string
+	PaymentStatusLabel string
+	PaymentChargeID    string
+	Entered            bool
+	PartyName          string
+	PartyLogoFilename  string
+	PartyFormattedDate string
+	PartyLocation      string
+	DownloadFilename   string
+	Party              PartyView
+}
+
+type Renderer struct {
+	set    *pongo2.TemplateSet
+	cfg    config.Config
+	brLoc  *time.Location
+}
+
+func NewRendererFromFS(tplFS embed.FS, cfg config.Config, brLoc *time.Location) (*Renderer, error) {
+	sub, err := fs.Sub(tplFS, "web/templates")
+	if err != nil {
+		return nil, err
+	}
+	loader := pongo2.NewFSLoader(sub)
+	set := pongo2.NewSet("qrpass", loader)
+	return &Renderer{set: set, cfg: cfg, brLoc: brLoc}, nil
+}
+
+func NewRendererFromDir(dir string, cfg config.Config, brLoc *time.Location) *Renderer {
+	loader := pongo2.MustNewLocalFileSystemLoader(filepath.Clean(dir))
+	set := pongo2.NewSet("qrpass", loader)
+	return &Renderer{set: set, cfg: cfg, brLoc: brLoc}
+}
+
+func (r *Renderer) Render(w http.ResponseWriter, req *http.Request, name string, data map[string]any) {
+	tpl, err := r.set.FromCache(name)
+	if err != nil {
+		http.Error(w, "Template error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	ctx := pongo2.Context{}
+	for k, v := range data {
+		ctx[k] = v
+	}
+
+	user := auth.UserFromContext(req.Context())
+	ctx["is_authenticated"] = user != nil
+	if user != nil {
+		taxID := ""
+		if user.TaxID != nil {
+			taxID = *user.TaxID
+		}
+		cellphone := ""
+		if user.Cellphone != nil {
+			cellphone = *user.Cellphone
+		}
+		hasActiveMP := false
+		if v, ok := data["has_active_mercadopago"].(bool); ok {
+			hasActiveMP = v
+		}
+		ctx["current_user"] = map[string]any{
+			"ID":                     user.ID,
+			"id":                     user.ID,
+			"Username":               user.Username,
+			"username":               user.Username,
+			"Email":                  user.Email,
+			"email":                  user.Email,
+			"TaxID":                  taxID,
+			"tax_id":                 taxID,
+			"Cellphone":              cellphone,
+			"cellphone":              cellphone,
+			"has_active_mercadopago": hasActiveMP,
+		}
+	}
+	ctx["csrf_token"] = security.EnsureCSRFCookie(w, req, r.cfg.SecretKey, r.cfg.SessionCookieSecure)
+	ctx["current_year"] = time.Now().In(r.brLoc).Year()
+	ctx["cache_bust"] = time.Now().Unix() % 1000
+	ctx["external_base"] = ExternalBaseURL(req)
+	if _, ok := ctx["flash_messages"]; !ok {
+		ctx["flash_messages"] = PopFlashes(w, req, r.cfg.SessionCookieSecure)
+	}
+	if _, ok := ctx["next_query"]; !ok {
+		if n := req.URL.Query().Get("next"); n != "" {
+			ctx["next_query"] = "?next=" + n
+		} else {
+			ctx["next_query"] = ""
+		}
+	}
+
+	out, err := tpl.Execute(ctx)
+	if err != nil {
+		http.Error(w, "Template exec error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(out))
+}
+
+func ExternalBaseURL(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}

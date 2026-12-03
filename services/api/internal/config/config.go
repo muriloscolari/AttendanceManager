@@ -1,0 +1,149 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type Config struct {
+	Port                               string
+	SecretKey                          string
+	SessionCookieSecure                bool
+	DatabaseURL                        string
+	StorageBasePath                    string
+	PartyLogosFolder                   string
+	PaymentQRCodesFolder               string
+	PaymentProvider                    string
+	AbacateAPIKey                      string
+	AbacateWebhookSecret               string
+	MercadoPagoClientID                string
+	MercadoPagoClientSecret            string
+	MercadoPagoRedirectURI             string
+	MercadoPagoWebhookSecret           string
+	MercadoPagoPKCEEnabled             bool
+	MercadoPagoTestMode                bool
+	MercadoPagoPlatformFeePercent      float64
+	MercadoPagoPixExpirationMinutes    int
+	MercadoPagoWebhookToleranceSeconds int
+	TokenEncryptionKey                 string
+	MediaServiceURL                    string
+	MediaInternalToken                 string
+	B2KeyID                            string
+	B2AppKey                           string
+	B2BucketName                       string
+	B2EndpointURL                      string
+	MaxBodyBytes                       int64
+}
+
+var AllowedInviteFonts = map[string]bool{
+	"Birthstone-Regular":  true,
+	"Ephesis-Regular":     true,
+	"Montserrat-Regular":  true,
+	"Radley-Regular":      true,
+	"BebasNeue-Regular":   true,
+	"Cinzel-Regular":      true,
+	"JosefinSans-Regular": true,
+}
+
+func Load() Config {
+	port := getEnv("PORT", "8080")
+	storageBase := os.Getenv("STORAGE_BASE_PATH")
+	if storageBase == "" {
+		wd, _ := os.Getwd()
+		storageBase = filepath.Join(wd, "persistent_storage")
+	}
+
+	dbURL := os.Getenv("DATABASE_URL")
+	if strings.HasPrefix(dbURL, "postgres://") {
+		dbURL = "postgresql://" + strings.TrimPrefix(dbURL, "postgres://")
+	}
+
+	secret := os.Getenv("SECRET_KEY")
+	if secret == "" {
+		secret = "dev-insecure-change-me"
+	}
+
+	provider := strings.ToLower(strings.TrimSpace(getEnv("PAYMENT_PROVIDER", "mercadopago")))
+	if provider != "mercadopago" && provider != "abacatepay" {
+		provider = "mercadopago"
+	}
+
+	expMinutes := parseInt(os.Getenv("MERCADOPAGO_PIX_EXPIRATION_MINUTES"), 60)
+	if expMinutes < 30 {
+		expMinutes = 30
+	} else if expMinutes > 43200 {
+		expMinutes = 43200
+	}
+
+	return Config{
+		Port:                               port,
+		SecretKey:                          secret,
+		SessionCookieSecure:                parseBool(os.Getenv("SESSION_COOKIE_SECURE"), false),
+		DatabaseURL:                        dbURL,
+		StorageBasePath:                    storageBase,
+		PartyLogosFolder:                   "party_logos",
+		PaymentQRCodesFolder:               "payment_qrcodes",
+		PaymentProvider:                    provider,
+		AbacateAPIKey:                      os.Getenv("ABACATE_API_KEY"),
+		AbacateWebhookSecret:               os.Getenv("ABACATE_WEBHOOK_SECRET"),
+		MercadoPagoClientID:                os.Getenv("MERCADOPAGO_CLIENT_ID"),
+		MercadoPagoClientSecret:            os.Getenv("MERCADOPAGO_CLIENT_SECRET"),
+		MercadoPagoRedirectURI:             os.Getenv("MERCADOPAGO_REDIRECT_URI"),
+		MercadoPagoWebhookSecret:           os.Getenv("MERCADOPAGO_WEBHOOK_SECRET"),
+		MercadoPagoPKCEEnabled:             parseBool(os.Getenv("MERCADOPAGO_PKCE_ENABLED"), true),
+		MercadoPagoTestMode:                parseBool(os.Getenv("MERCADOPAGO_TEST_MODE"), false),
+		MercadoPagoPlatformFeePercent:      parseFloat(os.Getenv("MERCADOPAGO_PLATFORM_FEE_PERCENT"), 0.0),
+		MercadoPagoPixExpirationMinutes:    expMinutes,
+		MercadoPagoWebhookToleranceSeconds: parseInt(os.Getenv("MERCADOPAGO_WEBHOOK_TOLERANCE_SECONDS"), 300),
+		TokenEncryptionKey:                 os.Getenv("TOKEN_ENCRYPTION_KEY"),
+		MediaServiceURL:                    strings.TrimRight(getEnv("MEDIA_SERVICE_URL", "http://media:8000"), "/"),
+		MediaInternalToken:                 os.Getenv("MEDIA_INTERNAL_TOKEN"),
+		B2KeyID:                            os.Getenv("B2_KEY_ID"),
+		B2AppKey:                           os.Getenv("B2_APP_KEY"),
+		B2BucketName:                       os.Getenv("B2_BUCKET_NAME"),
+		B2EndpointURL:                      os.Getenv("B2_ENDPOINT_URL"),
+		MaxBodyBytes:                       10 * 1024 * 1024, // 10 MB
+	}
+}
+
+func getEnv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func parseBool(v string, fallback bool) bool {
+	if v == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
+}
+
+func parseInt(v string, fallback int) int {
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil {
+		return fallback
+	}
+	return n
+}
+
+func parseFloat(v string, fallback float64) float64 {
+	if v == "" {
+		return fallback
+	}
+	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	if err != nil {
+		return fallback
+	}
+	return f
+}

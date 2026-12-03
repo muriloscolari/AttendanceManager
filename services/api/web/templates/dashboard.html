@@ -1,0 +1,199 @@
+{% extends "layout.html" %}
+{% block title %}Dashboard - Entriq{% endblock %}
+
+{% block header_actions %}
+    <span class="text-sm muted hidden sm:inline">Olá, {{ current_user.username }}</span>
+    <a href="/auth/logout" class="btn btn--ghost btn--sm">
+        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+        <span>Sair</span>
+    </a>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-10">
+    <div class="flex flex-wrap items-baseline justify-between gap-4 pb-6" style="border-bottom: 1px solid var(--color-rule);">
+        <div>
+            <h1 style="font-size: var(--text-section);">Seu Dashboard</h1>
+            <p class="text-sm muted mt-2">Crie novos eventos, entre como colaborador ou gerencie seus eventos ativos.</p>
+        </div>
+        <div class="fig text-sm muted">
+            {{ (owned_parties|length) + (collaborated_parties|length) }} evento(s)
+        </div>
+    </div>
+
+    <div class="stock p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 style="font-size: var(--text-title);">Recebimentos via Mercado Pago (Pix)</h2>
+                {% if current_user.has_active_mercadopago %}
+                <span class="status-pill status-pill--paid">Conectado</span>
+                {% else %}
+                <span class="status-pill status-pill--pending">Não conectado</span>
+                {% endif %}
+            </div>
+            {% if current_user.has_active_mercadopago %}
+            <p class="text-sm muted">
+                Conta vinculada:
+                <strong style="color: var(--color-ink);">{{ mp_account_label }}</strong>.
+                Os pagamentos Pix dos seus eventos caem diretamente nesta conta.
+            </p>
+            {% else %}
+            <p class="text-sm muted">
+                Conecte sua conta do Mercado Pago para receber o valor dos ingressos via Pix diretamente na sua conta (necessário ter chave Pix cadastrada no Mercado Pago).
+            </p>
+            {% endif %}
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            {% if current_user.has_active_mercadopago %}
+            <a href="/oauth/mercadopago/connect?next=/dashboard" class="btn btn--card btn--sm">
+                <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                <span>Reconectar</span>
+            </a>
+            <form action="/oauth/mercadopago/disconnect" method="POST" onsubmit="return confirm('Desconectar sua conta do Mercado Pago? Eventos pagos não poderão gerar novos Pix até você reconectar.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/dashboard">
+                <button type="submit" class="btn btn--danger btn--sm">
+                    <i class="fas fa-unlink" aria-hidden="true"></i>
+                    <span>Desconectar</span>
+                </button>
+            </form>
+            {% elif mp_configured %}
+            <a href="/oauth/mercadopago/connect?next=/dashboard" class="btn btn--ink btn--sm">
+                <i class="fas fa-plug" aria-hidden="true"></i>
+                <span>Conectar Mercado Pago</span>
+            </a>
+            {% else %}
+            <span class="text-xs muted">Credenciais OAuth da plataforma não configuradas no .env</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="well p-6">
+            <h2 class="mb-4" style="font-size: var(--text-title);">Criar novo evento</h2>
+            <form action="/party/create" method="POST" class="flex flex-col sm:flex-row gap-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="new_party_name" class="visually-hidden">Nome do seu novo evento</label>
+                <input id="new_party_name" type="text" name="party_name" placeholder="Nome do seu novo evento" required class="field flex-1">
+                <button type="submit" class="btn btn--ink">
+                    <i class="fas fa-plus" aria-hidden="true"></i>
+                    <span>Criar</span>
+                </button>
+            </form>
+        </div>
+
+        <div class="well p-6">
+            <h2 class="mb-4" style="font-size: var(--text-title);">Colaborar em evento</h2>
+            <form action="/party/add_collaboration" method="POST" class="flex flex-col sm:flex-row gap-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="share_code_input" class="visually-hidden">Código de Compartilhamento</label>
+                <input id="share_code_input" type="text" name="share_code" placeholder="Código de compartilhamento" required class="field fig flex-1">
+                <button type="submit" class="btn btn--card">
+                    <i class="fas fa-user-plus" aria-hidden="true"></i>
+                    <span>Entrar</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <section>
+        <h2 class="mb-6" style="font-size: var(--text-title);">Seus eventos</h2>
+        {% if owned_parties or collaborated_parties %}
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {% for party in owned_parties %}
+            <article class="stock p-6 flex flex-col justify-between gap-6">
+                <div>
+                    <div class="flex items-start justify-between gap-3">
+                        <h3 class="truncate" style="font-size: var(--text-title);">{{ party.name }}</h3>
+                        <span class="status-pill status-pill--accent shrink-0">Dono</span>
+                    </div>
+
+                    <dl class="mt-4 space-y-2 text-sm">
+                        <div class="flex items-center justify-between py-1.5" style="border-bottom: 1px solid var(--color-rule);">
+                            <dt class="muted">Código do scanner</dt>
+                            <dd class="fig font-medium">{{ party.party_code }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between py-1.5" style="border-bottom: 1px solid var(--color-rule);">
+                            <dt class="muted">Convidados</dt>
+                            <dd class="fig font-medium">{{ party.guests|length }}</dd>
+                        </div>
+                        {% if party.formatted_date %}
+                        <div class="flex items-center justify-between py-1.5">
+                            <dt class="muted">Data</dt>
+                            <dd class="fig">{{ party.formatted_date }}</dd>
+                        </div>
+                        {% endif %}
+                    </dl>
+                </div>
+
+                <div class="space-y-3">
+                    <div class="grid grid-cols-2 gap-2">
+                        <a href="/party/{{ party.id }}" class="btn btn--ink btn--sm w-full">
+                            <i class="fas fa-cog" aria-hidden="true"></i>
+                            <span>Gerenciar</span>
+                        </a>
+                        <a href="/scanner?party_code={{ party.party_code }}" class="btn btn--card btn--sm w-full">
+                            <i class="fas fa-qrcode" aria-hidden="true"></i>
+                            <span>Scanner</span>
+                        </a>
+                    </div>
+                    <a href="/p/{{ party.shareable_link_id }}" target="_blank" class="btn btn--ghost btn--sm w-full">
+                        <i class="fas fa-eye" aria-hidden="true"></i>
+                        <span>Ver página pública</span>
+                    </a>
+                    <div class="pt-1 text-right">
+                        <form action="/party/{{ party.id }}/delete" method="POST" onsubmit='return confirm("Tem certeza que deseja apagar o evento " + {{ party.name|tojson }} + " e todos os seus dados? Esta ação não pode ser desfeita.");'>
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button type="submit" class="btn btn--danger btn--sm">
+                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                <span>Apagar evento</span>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+
+            {% for party in collaborated_parties %}
+            <article class="stock p-6 flex flex-col justify-between gap-6">
+                <div>
+                    <div class="flex items-start justify-between gap-3">
+                        <h3 class="truncate" style="font-size: var(--text-title);">{{ party.name }}</h3>
+                        <span class="status-pill status-pill--paid shrink-0">Colaborador</span>
+                    </div>
+                    <p class="text-sm muted mt-1">Organizador: {{ party.owner.username }}</p>
+
+                    <dl class="mt-4 space-y-2 text-sm">
+                        <div class="flex items-center justify-between py-1.5" style="border-bottom: 1px solid var(--color-rule);">
+                            <dt class="muted">Código do scanner</dt>
+                            <dd class="fig font-medium">{{ party.party_code }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between py-1.5">
+                            <dt class="muted">Convidados</dt>
+                            <dd class="fig font-medium">{{ party.guests|length }}</dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <a href="/party/{{ party.id }}" class="btn btn--ink btn--sm w-full">
+                        <i class="fas fa-cog" aria-hidden="true"></i>
+                        <span>Gerenciar</span>
+                    </a>
+                    <a href="/scanner?party_code={{ party.party_code }}" class="btn btn--card btn--sm w-full">
+                        <i class="fas fa-qrcode" aria-hidden="true"></i>
+                        <span>Scanner</span>
+                    </a>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="well p-12 text-center">
+            <p class="text-base font-medium">Você ainda não criou ou colabora em nenhum evento.</p>
+            <p class="text-sm muted mt-2">Use os formulários acima para criar seu primeiro evento.</p>
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

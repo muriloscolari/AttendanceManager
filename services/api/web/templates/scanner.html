@@ -1,0 +1,184 @@
+{% extends "layout.html" %}
+{% block title %}Check-in: {{ party.name }}{% endblock %}
+{% block body_attrs %}data-party-id="{{ party.id }}"{% endblock %}
+
+{% block header_actions %}
+<a href="/scanner/forget" class="btn btn--card btn--sm">
+    <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+    <span>Trocar Evento</span>
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto py-4">
+    <div class="stock p-6 sm:p-8 text-center space-y-6">
+        <div>
+            <p class="text-sm muted">Check-in na portaria</p>
+            <h1 style="font-size: var(--text-section);" class="mt-1 mx-auto">{{ party.name }}</h1>
+            <p class="fig text-xs muted mt-2">Código {{ party.party_code }}</p>
+        </div>
+
+        <div id="qrReaderMessageContainer" class="well p-5">
+            <p class="font-medium">Clique em "Iniciar Scanner" para ativar a câmera.</p>
+            <p class="text-sm muted mt-1">HTTPS e permissão de câmera são necessários.</p>
+        </div>
+
+        <div id="qrScannerWrapper"
+             class="relative inline-block rounded-lg overflow-hidden"
+             style="display: none; width: 80vw; max-width: 320px; aspect-ratio: 1/1; border: 2px solid var(--color-ink);">
+            <div id="qrReader" class="w-full h-full"></div>
+            <div id="scanOverlayFeedback"
+                 class="absolute inset-0 flex-col justify-center items-center text-white text-lg font-bold text-center opacity-0 pointer-events-none z-10 p-4"
+                 style="backdrop-filter: blur(8px); transition: opacity var(--dur-short) var(--ease-out);"></div>
+        </div>
+
+        <div class="space-y-4">
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <button id="startScanButton" type="button" class="btn btn--ink btn--lg">
+                    <i class="fas fa-play" aria-hidden="true"></i>
+                    <span>Iniciar Scanner</span>
+                </button>
+                <button id="stopScanButton" type="button" style="display:none;" class="btn btn--ghost btn--lg">
+                    <i class="fas fa-stop" aria-hidden="true"></i>
+                    <span>Parar Scanner</span>
+                </button>
+            </div>
+
+            <div id="scanResultText" class="well p-4 font-medium min-h-[3rem] flex items-center justify-center text-sm"></div>
+        </div>
+    </div>
+    <audio id="beepSound" src="/static/beep.mp3" preload="auto"></audio>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const partyId = document.body.getAttribute('data-party-id');
+    const API_URL = `/party/api/${partyId}`;
+    let html5QrCode;
+    const beepAudio = document.getElementById('beepSound');
+    let lastScannedHash = null;
+    let lastScanTime = 0;
+    const SCAN_COOLDOWN_MS = 8000;
+    let overlayTimeoutId;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        html5QrCode = new Html5Qrcode("qrReader", { verbose: false });
+        document.getElementById('startScanButton').addEventListener('click', startQrScanner);
+        document.getElementById('stopScanButton').addEventListener('click', stopQrScanner);
+    });
+
+    function showOverlayFeedback(type, icon, message) {
+        const overlay = document.getElementById('scanOverlayFeedback');
+        const textFeedback = document.getElementById('scanResultText');
+
+        clearTimeout(overlayTimeoutId);
+
+        overlay.textContent = '';
+        const iconWrapper = document.createElement('div');
+        iconWrapper.className = 'text-5xl mb-2';
+        iconWrapper.innerHTML = icon;
+        const messageWrapper = document.createElement('div');
+        messageWrapper.className = 'text-base';
+        messageWrapper.textContent = message;
+        overlay.appendChild(iconWrapper);
+        overlay.appendChild(messageWrapper);
+        overlay.className = 'absolute inset-0 flex flex-col justify-center items-center text-white text-lg font-bold text-center opacity-0 pointer-events-none z-10 p-4 visible';
+
+        overlay.classList.remove('bg-green-600/90', 'bg-red-600/90', 'bg-yellow-600/90');
+
+        if (type === 'success') overlay.classList.add('bg-green-600/90');
+        else if (type === 'error') overlay.classList.add('bg-red-600/90');
+        else if (type === 'warning') overlay.classList.add('bg-yellow-600/90');
+
+        if (type !== 'processing') {
+            overlayTimeoutId = setTimeout(() => {
+                overlay.classList.remove('visible');
+            }, 2500);
+        }
+
+        textFeedback.textContent = message;
+        textFeedback.className = `well p-4 font-medium min-h-[3rem] flex items-center justify-center text-sm`;
+    }
+
+    function onScanSuccess(decodedText, decodedResult) {
+        const currentTime = Date.now();
+        if (decodedText === lastScannedHash && (currentTime - lastScanTime) < SCAN_COOLDOWN_MS) {
+            return;
+        }
+        showOverlayFeedback('processing', '<div class="w-8 h-8 border-4 border-white border-t-transparent rounded-full animate-spin"></div>', `Processando...`);
+        lastScannedHash = decodedText;
+        lastScanTime = currentTime;
+        processScannedQr(decodedText);
+    }
+
+    function onScanFailure(error) {}
+
+    async function processScannedQr(qrHash) {
+        try {
+            const response = await fetch(`${API_URL}/guests/${encodeURIComponent(qrHash)}/enter`, { method: 'POST' });
+            const result = await response.json();
+
+            if (!response.ok) {
+                showOverlayFeedback('error', '<i class="fas fa-times-circle"></i>', result.error || 'QR inválido/não encontrado.');
+            } else {
+                if (result.is_new_entry) {
+                    showOverlayFeedback('success', '<i class="fas fa-check-circle"></i>', result.message);
+                    if (beepAudio) beepAudio.play().catch(e => console.error("Erro ao tocar beep:", e));
+                } else {
+                    showOverlayFeedback('warning', '<i class="fas fa-info-circle"></i>', result.message);
+                }
+            }
+        } catch (error) {
+            showOverlayFeedback('error', '<i class="fas fa-exclamation-triangle"></i>', 'Erro de rede ao validar QR.');
+        }
+    }
+
+    function startQrScanner() {
+        lastScannedHash = null;
+        lastScanTime = 0;
+
+        document.getElementById('qrReaderMessageContainer').style.display = 'none';
+        const scannerWrapper = document.getElementById('qrScannerWrapper');
+        scannerWrapper.style.display = 'inline-block';
+
+        setTimeout(() => {
+            const config = {
+                fps: 10,
+                qrbox: { width: 250, height: 250 },
+                aspectRatio: 1.0
+            };
+
+            html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess, onScanFailure)
+                .then(() => {
+                    document.getElementById('startScanButton').style.display = 'none';
+                    document.getElementById('stopScanButton').style.display = 'inline-flex';
+                    showOverlayFeedback('info', '<i class="fas fa-camera"></i>', 'Câmera iniciada. Aponte para o QR.');
+                }).catch(err => {
+                    console.error("Erro start:", err);
+                    stopQrScanner();
+                    showOverlayFeedback('error', '<i class="fas fa-exclamation-triangle"></i>', `Erro: ${err?.message || err}`);
+
+                    if (err?.name === 'OverconstrainedError' || (err?.message && err.message.includes('Constraints'))) {
+                        showOverlayFeedback('warning', '<i class="fas fa-sync"></i>', 'Tentando câmera padrão...');
+                        html5QrCode.start({ facingMode: "user" }, config, onScanSuccess, onScanFailure).catch(e2 => {
+                            showOverlayFeedback('error', '<i class="fas fa-video-slash"></i>', `Falha total: ${e2}`);
+                        });
+                    }
+                });
+        }, 100);
+    }
+
+    async function stopQrScanner() {
+        if (html5QrCode && html5QrCode.isScanning) {
+            try { await html5QrCode.stop(); } catch (e) {}
+        }
+        document.getElementById('startScanButton').style.display = 'inline-flex';
+        document.getElementById('stopScanButton').style.display = 'none';
+        document.getElementById('qrReaderMessageContainer').style.display = 'block';
+        document.getElementById('qrScannerWrapper').style.display = 'none';
+        document.getElementById('scanResultText').textContent = 'Scanner parado.';
+        document.getElementById('scanResultText').className = 'well p-4 font-medium min-h-[3rem] flex items-center justify-center text-sm';
+    }
+</script>
+{% endblock %}

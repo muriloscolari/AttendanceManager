@@ -1,0 +1,152 @@
+package handlers
+
+import (
+	"embed"
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/muriloscolari/attendancemanager/api/internal/auth"
+	"github.com/muriloscolari/attendancemanager/api/internal/config"
+	"github.com/muriloscolari/attendancemanager/api/internal/mediaclient"
+	"github.com/muriloscolari/attendancemanager/api/internal/payment"
+	"github.com/muriloscolari/attendancemanager/api/internal/repository"
+	"github.com/muriloscolari/attendancemanager/api/internal/security"
+	"github.com/muriloscolari/attendancemanager/api/internal/storage"
+	"github.com/muriloscolari/attendancemanager/api/internal/web"
+)
+
+type Server struct {
+	Cfg         config.Config
+	Repo        *repository.Repo
+	Storage     *storage.Service
+	Media       *mediaclient.Client
+	Abacate     *payment.AbacateClient
+	MercadoPago *payment.MercadoPagoClient
+	Renderer    *web.Renderer
+	StaticFS    fs.FS
+	BRLoc       *time.Location
+}
+
+func NewServer(
+	cfg config.Config,
+	repo *repository.Repo,
+	stor *storage.Service,
+	media *mediaclient.Client,
+	abacate *payment.AbacateClient,
+	mp *payment.MercadoPagoClient,
+	renderer *web.Renderer,
+	webFS embed.FS,
+	brLoc *time.Location,
+) (*Server, error) {
+	staticSub, err := fs.Sub(webFS, "web/static")
+	if err != nil {
+		return nil, err
+	}
+	return &Server{
+		Cfg:         cfg,
+		Repo:        repo,
+		Storage:     stor,
+		Media:       media,
+		Abacate:     abacate,
+		MercadoPago: mp,
+		Renderer:    renderer,
+		StaticFS:    staticSub,
+		BRLoc:       brLoc,
+	}, nil
+}
+
+func (s *Server) Router() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RealIP)
+	r.Use(middleware.Recoverer)
+	r.Use(security.SecurityHeadersMiddleware)
+	r.Use(security.MaxBodyMiddleware(s.Cfg.MaxBodyBytes))
+	r.Use(auth.OptionalAuthMiddleware(s.Cfg.SecretKey, s.Repo))
+	r.Use(security.CSRFMiddleware(s.Cfg.SecretKey, "/webhooks/", "/api/v1/"))
+
+	r.Get("/healthz", s.handleHealthz)
+	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(s.StaticFS))))
+
+	// Main SSR routes
+	r.Get("/", s.handleLanding)
+	r.Get("/about", s.handleAbout)
+	r.With(auth.RequireAuthPage).Get("/dashboard", s.handleDashboard)
+	r.With(auth.RequireAuthPage).Get("/my_invitations", s.handleMyInvitations)
+	r.With(auth.RequireAuthPage).HandleFunc("/complete_profile", s.handleCompleteProfile)
+	r.Get("/persistent/*", s.handleServePersistentFile)
+
+	// Auth SSR routes
+	r.HandleFunc("/auth/login", s.handleLogin)
+	r.HandleFunc("/auth/signup", s.handleSignup)
+	r.With(auth.RequireAuthPage).Get("/auth/logout", s.handleLogout)
+
+	// Public & Scanner routes
+	r.Get("/p/{shareableLinkID}", s.handlePublicPartyPage)
+	r.HandleFunc("/scanner", s.handlePublicScanner)
+	r.Get("/scanner/forget", s.handleForgetScanner)
+
+	// Party routes
+	r.Route("/party", func(pr chi.Router) {
+		pr.With(auth.RequireAuthPage).Post("/create", s.handleCreateParty)
+		pr.With(auth.RequireAuthPage).Post("/add_collaboration", s.handleAddCollaboration)
+		pr.With(auth.RequireAuthPage).Get("/{partyID}", s.handlePartyManager)
+		pr.With(auth.RequireAuthPage).Post("/{partyID}/delete", s.handleDeleteParty)
+		pr.With(auth.RequireAuthPage).Post("/{partyID}/upload_logo", s.handleUploadLogo)
+		pr.With(auth.RequireAuthPage).Post("/{partyID}/update_details", s.handleUpdatePartyDetails)
+		pr.With(auth.RequireAuthPage).Post("/{partyID}/toggle_guest_count", s.handleToggleGuestCount)
+		pr.With(auth.RequireAuthPage).Post("/{partyID}/register_guest_for_payment", s.handleRegisterGuestForPayment)
+
+		pr.Get("/qr/{qrHash}.png", s.handleServeQRCode)
+
+		pr.Get("/api/{partyID}/preview_invite", s.handlePreviewInvite)
+		pr.Get("/api/{partyID}/stats", s.handleGetStats)
+		pr.HandleFunc("/api/{partyID}/font_selection", s.handleFontSelection)
+		pr.HandleFunc("/api/{partyID}/guests", s.handleGuests)
+		pr.Post("/api/{partyID}/guests/{qrHash}/enter", s.handleMarkEntered)
+		pr.Get("/api/{partyID}/checkin_data", s.handleCheckinData)
+		pr.Put("/api/{partyID}/guests/{qrHash}/edit", s.handleEditGuestName)
+		pr.Put("/api/{partyID}/guests/{qrHash}/toggle_entry", s.handleToggleEntryManually)
+		pr.Delete("/api/{partyID}/guests/{qrHash}", s.handleDeleteGuest)
+		pr.Get("/api/{partyID}/export/csv", s.handleExportCSV)
+		pr.Get("/api/{partyID}/export/pdf", s.handleExportPDF)
+	})
+
+	// Mercado Pago OAuth routes (support both /integrations/mercadopago/* and /oauth/mercadopago/*)
+	r.With(auth.RequireAuthPage).Get("/integrations/mercadopago/connect", s.handleMercadoPagoConnect)
+	r.With(auth.RequireAuthPage).Get("/integrations/mercadopago/callback", s.handleMercadoPagoCallback)
+	r.With(auth.RequireAuthPage).Post("/integrations/mercadopago/disconnect", s.handleMercadoPagoDisconnect)
+	r.With(auth.RequireAuthPage).Get("/oauth/mercadopago/connect", s.handleMercadoPagoConnect)
+	r.With(auth.RequireAuthPage).Post("/oauth/mercadopago/disconnect", s.handleMercadoPagoDisconnect)
+
+	// Payment routes
+	r.Get("/buy_ticket/owner_invite/{purchaseLinkID}", s.handleBuyTicketOwnerInvite)
+	r.HandleFunc("/buy_ticket/party/{partyID}", s.handleBuyTicketPublic)
+	r.Get("/show_ticket_payment/{paymentToken}", s.handleShowTicketPayment)
+	r.Get("/payment/check_status/{paymentToken}", s.handleCheckPaymentStatus)
+	r.Post("/webhooks/abacatepay", s.handleAbacatepayWebhook)
+	r.Post("/webhooks/mercadopago", s.handleMercadoPagoWebhook)
+
+	// Mobile / API v1 JWT endpoints
+	r.Route("/api/v1", func(ar chi.Router) {
+		ar.Post("/auth/login", s.handleAPILogin)
+		ar.Post("/auth/register", s.handleAPIRegister)
+		ar.Post("/auth/refresh", s.handleAPIRefresh)
+		ar.With(auth.RequireAuthAPI).Get("/me", s.handleAPIMe)
+	})
+
+	return r
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}

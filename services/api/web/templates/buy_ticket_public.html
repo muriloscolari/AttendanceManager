@@ -1,0 +1,48 @@
+{% extends "layout.html" %}
+
+{% block title %}Comprar Ingresso - {{ party.name }} - Entriq{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto py-8">
+    <div class="stock p-8 space-y-6">
+        <div>
+            <p class="text-sm muted">Ingresso para evento</p>
+            <h1 style="font-size: var(--text-section);" class="mt-1">{{ party.name }}</h1>
+        </div>
+
+        <div class="well p-4 flex items-center justify-between">
+            <span class="text-sm muted">Valor do ingresso</span>
+            {% if party.ticket_price > 0 %}
+            <span class="fig text-2xl font-medium" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
+            {% else %}
+            <span class="stamp-paid">Gratuito</span>
+            {% endif %}
+        </div>
+
+        <p class="text-sm muted">Confirme seu nome para emissão do ingresso. Se você já está logado, seu nome de usuário será sugerido.</p>
+
+        <form method="POST" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div>
+                <label for="guest_name" class="field-label">Seu nome para o ingresso</label>
+                <input type="text" id="guest_name" name="guest_name" placeholder="Nome completo"
+                       value="{% if is_authenticated %}{{ current_user.Username }}{% endif %}"
+                       required class="field">
+            </div>
+            <button type="submit" class="btn btn--ink btn--lg w-full">
+                {% if party.ticket_price > 0 %}
+                Gerar Pix para pagamento
+                {% else %}
+                Obter ingresso gratuito
+                {% endif %}
+            </button>
+        </form>
+
+        <div class="pt-4 text-sm muted space-y-1" style="border-top: 1px solid var(--color-rule);">
+            <p>Você será redirecionado para o pagamento (se aplicável) ou para o seu QR Code.</p>
+            <p class="pt-2">Já tem uma conta? <a href="/auth/login{{ next_query }}" class="underline font-medium" style="color: var(--color-ink);">Faça login</a></p>
+            <p>Não tem uma conta? <a href="/auth/signup{{ next_query }}" class="underline font-medium" style="color: var(--color-ink);">Cadastre-se</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

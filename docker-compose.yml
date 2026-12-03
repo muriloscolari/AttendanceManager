@@ -1,19 +1,41 @@
 services:
-  web:
-    # Imagem publicada automaticamente pelo workflow do GitHub Actions em
-    # https://github.com/muriloscolari/AttendanceManager/pkgs/container/attendancemanager
-    # `pull_policy: always` faz `docker compose up -d` buscar a versão mais recente.
-    image: ghcr.io/muriloscolari/attendancemanager:latest
-    pull_policy: always
+  api:
+    build:
+      context: ./services/api
     ports:
-      - "5757:5000"
+      - "${APP_PORT:-5757}:8080"
     environment:
-      - FLASK_APP=run.py
+      - PORT=8080
       - STORAGE_BASE_PATH=/app/persistent_storage
+      - MEDIA_SERVICE_URL=http://media:8000
+      - MEDIA_INTERNAL_TOKEN=${MEDIA_INTERNAL_TOKEN:-qrpass-internal-media-token}
+      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-attendance_db}}
+      - SECRET_KEY=${SECRET_KEY:-}
+      - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-false}
+      - ABACATE_API_KEY=${ABACATE_API_KEY:-}
+      - ABACATE_WEBHOOK_SECRET=${ABACATE_WEBHOOK_SECRET:-}
+      - PAYMENT_PROVIDER=${PAYMENT_PROVIDER:-mercadopago}
+      - MERCADOPAGO_CLIENT_ID=${MERCADOPAGO_CLIENT_ID:-}
+      - MERCADOPAGO_CLIENT_SECRET=${MERCADOPAGO_CLIENT_SECRET:-}
+      - MERCADOPAGO_REDIRECT_URI=${MERCADOPAGO_REDIRECT_URI:-}
+      - MERCADOPAGO_WEBHOOK_SECRET=${MERCADOPAGO_WEBHOOK_SECRET:-}
+      - MERCADOPAGO_PKCE_ENABLED=${MERCADOPAGO_PKCE_ENABLED:-true}
+      - MERCADOPAGO_TEST_MODE=${MERCADOPAGO_TEST_MODE:-false}
+      - MERCADOPAGO_PLATFORM_FEE_PERCENT=${MERCADOPAGO_PLATFORM_FEE_PERCENT:-0.0}
+      - MERCADOPAGO_PIX_EXPIRATION_MINUTES=${MERCADOPAGO_PIX_EXPIRATION_MINUTES:-60}
+      - MERCADOPAGO_WEBHOOK_TOLERANCE_SECONDS=${MERCADOPAGO_WEBHOOK_TOLERANCE_SECONDS:-300}
+      - TOKEN_ENCRYPTION_KEY=${TOKEN_ENCRYPTION_KEY:-}
+      - B2_KEY_ID=${B2_KEY_ID:-}
+      - B2_APP_KEY=${B2_APP_KEY:-}
+      - B2_BUCKET_NAME=${B2_BUCKET_NAME:-}
+      - B2_ENDPOINT_URL=${B2_ENDPOINT_URL:-}
     env_file:
-      - .env
+      - path: .env
+        required: false
     depends_on:
       db:
+        condition: service_healthy
+      media:
         condition: service_healthy
     restart: unless-stopped
     read_only: true
@@ -26,11 +48,31 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/', timeout=5)"]
-      interval: 30s
-      timeout: 10s
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
       retries: 3
-      start_period: 30s
+      start_period: 10s
+
+  media:
+    build:
+      context: ./services/media
+    environment:
+      - MEDIA_INTERNAL_TOKEN=${MEDIA_INTERNAL_TOKEN:-qrpass-internal-media-token}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   db:
     image: postgres:15-alpine
@@ -48,10 +90,6 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-
-# Watchtower foi removido: montar /var/run/docker.sock dá ao container
-# controle efetivo de root no host. Atualize manualmente com:
-#   docker compose pull && docker compose up -d
 
 volumes:
   postgres_data:

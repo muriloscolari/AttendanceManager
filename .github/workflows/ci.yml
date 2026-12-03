@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feat/go-backend"]
+  pull_request:
+
+jobs:
+  go-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: services/api/go.sum
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.1.6
+          working-directory: services/api
+          args: --config=../../.golangci.yml
+      - name: Run Go tests with race detector
+        run: go test -race -v ./...
+
+  media-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/media
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Lint and test media service
+        run: |
+          uv run --python 3.12 --with-requirements requirements.txt --with ruff --with pytest --with httpx \
+            sh -c "ruff check . && pytest -v"

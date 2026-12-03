@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" id="themeColorMeta" content="#05102e">
+    <meta name="msapplication-navbutton-color" content="#05102e">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="/static/manifest.webmanifest">
+    <meta name="description" content="Entriq: listas de convidados, QR Codes únicos, vendas via Pix e scanner web em tempo real para seus eventos.">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{% block title %}Entriq - Controle de Acesso para Eventos{% endblock %}</title>
+    <script>
+        (function () {
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            const token = meta ? meta.content : '';
+            const originalFetch = window.fetch.bind(window);
+            window.fetch = function (input, init) {
+                init = init || {};
+                const method = (init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
+                if (token && ['GET', 'HEAD', 'OPTIONS'].indexOf(method) === -1) {
+                    const url = typeof input === 'string' ? input : (input && input.url) || '';
+                    let sameOrigin = true;
+                    if (url) {
+                        try {
+                            sameOrigin = new URL(url, window.location.href).origin === window.location.origin;
+                        } catch (e) {
+                            sameOrigin = false;
+                        }
+                    }
+                    if (sameOrigin) {
+                        const headers = new Headers(init.headers || (typeof input === 'object' ? input.headers : undefined));
+                        if (!headers.has('X-CSRFToken')) headers.set('X-CSRFToken', token);
+                        init.headers = headers;
+                    }
+                }
+                return originalFetch(input, init);
+            };
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="/static/js/tailwind-3.4.16.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        mono: ['"Geist Mono"', 'ui-monospace', 'monospace'],
+                    },
+                    colors: {
+                        primary: 'var(--color-accent)',
+                        secondary: 'var(--color-accent-2)',
+                        success: 'var(--color-success)',
+                        warning: 'var(--color-warning)',
+                        danger: 'var(--color-error)',
+                    }
+                }
+            }
+        }
+    </script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js" integrity="sha384-9MhbyIRcBVQiiC7FSd7T38oJNj2Zh+EfxS7/vjhBi4OOT78NlHSnzM31EZRWR1LZ" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha384-fXdIufVbE9aU7STmdk/DWK0imNOozId9fTwzM/gi0NfPjphEIC3gq0M760UnsKVy" crossorigin="anonymous"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.2.0/css/all.min.css" rel="stylesheet" integrity="sha384-SOnAn/m2fVJCwnbEYgD4xzrPtvsXdElhOVvR8ND1YjB5nhGNwwf7nBQlhfAwHAZC" crossorigin="anonymous">
+    <link rel="stylesheet" href="/static/css/hallmark.css">
+    <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+    <link rel="alternate icon" href="/static/logo.png" type="image/png">
+    {% block head_extra %}{% endblock %}
+</head>
+<body {% block body_attrs %}{% endblock %}>
+    <header class="site-nav">
+        <div class="container site-nav__inner">
+            <a href="/" class="site-nav__brand" aria-label="Entriq Página Inicial">
+                <img src="/static/logo.svg" alt="" width="36" height="36" class="logo-image">
+                <span>Entriq</span>
+            </a>
+            <nav class="site-nav__links" aria-label="Navegação principal">
+                {% if is_authenticated %}
+                    <a href="/dashboard" class="nav-link hidden md:inline-flex">Meus Eventos</a>
+                    <a href="/my_invitations" class="nav-link hidden md:inline-flex">Meus Ingressos</a>
+                {% endif %}
+                {% block header_actions %}{% endblock %}
+                {% if is_authenticated and not is_dashboard %}
+                    <a href="/auth/logout" class="btn btn--ghost btn--sm hidden md:inline-flex">
+                        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+                        <span>Sair</span>
+                    </a>
+                {% endif %}
+                {% if not hide_mobile_scanner %}
+                    <a href="/scanner" class="btn btn--card btn--sm sm:hidden">
+                        <i class="fas fa-qrcode" aria-hidden="true"></i>
+                        <span>Scanner</span>
+                    </a>
+                {% endif %}
+                <button id="darkModeToggle" type="button" class="icon-btn" aria-label="Alternar tema claro ou escuro">
+                    <i class="fas fa-moon dark:hidden" aria-hidden="true"></i>
+                    <i class="fas fa-sun hidden dark:inline" aria-hidden="true"></i>
+                </button>
+            </nav>
+        </div>
+    </header>
+    {% if is_authenticated %}
+    <nav class="md:hidden" aria-label="Atalhos móveis" style="border-bottom: 1px solid var(--color-rule); background-color: var(--color-paper-2);">
+        <div class="container flex items-center justify-between gap-2 py-2 overflow-x-auto">
+            <a href="/dashboard" class="nav-link text-xs">Meus Eventos</a>
+            <a href="/my_invitations" class="nav-link text-xs">Meus Ingressos</a>
+            <a href="/scanner" class="nav-link text-xs">Scanner</a>
+            <a href="/auth/logout" class="nav-link text-xs">Sair</a>
+        </div>
+    </nav>
+    {% endif %}
+
+    <main class="{% block main_class %}container py-8{% endblock %}">
+        {% if flash_messages %}
+            
+                <div class="container my-4">
+                {% for msg in flash_messages %}
+                    <div class="flash-banner {% if msg.Category == 'danger' %}flash-banner--danger{% elif msg.Category == 'success' %}flash-banner--success{% endif %}" role="status">
+                        {{ msg.Message }}
+                    </div>
+                {% endfor %}
+                </div>
+            {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <div class="container site-footer__inner">
+            <div class="site-footer__links">
+                <a href="/">Início</a>
+                <a href="/about">Sobre</a>
+                <a href="/scanner">Scanner</a>
+                <a href="/my_invitations">Meus Ingressos</a>
+            </div>
+            <p class="text-sm">Entriq, controle de acesso para eventos ({{ current_year }}).</p>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            const html = document.documentElement;
+            const darkModeToggle = document.getElementById('darkModeToggle');
+
+            const applyTheme = (isDark) => {
+                const sunIcon = darkModeToggle.querySelector('.fa-sun');
+                const moonIcon = darkModeToggle.querySelector('.fa-moon');
+                const themeMeta = document.getElementById('themeColorMeta');
+                if (isDark) {
+                    html.classList.add('dark');
+                    if (sunIcon) sunIcon.classList.remove('hidden');
+                    if (moonIcon) moonIcon.classList.add('hidden');
+                    if (themeMeta) themeMeta.setAttribute('content', '#05102e');
+                } else {
+                    html.classList.remove('dark');
+                    if (sunIcon) sunIcon.classList.add('hidden');
+                    if (moonIcon) moonIcon.classList.remove('hidden');
+                    if (themeMeta) themeMeta.setAttribute('content', '#f3f6fc');
+                }
+            };
+
+            darkModeToggle.addEventListener('click', () => {
+                const isDark = !html.classList.contains('dark');
+                localStorage.setItem('darkMode', isDark);
+                applyTheme(isDark);
+            });
+
+            const userPreferenceIsLight = localStorage.getItem('darkMode') === 'false';
+            applyTheme(!userPreferenceIsLight);
+        })();
+    </script>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

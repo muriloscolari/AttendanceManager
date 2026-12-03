@@ -1,0 +1,125 @@
+{% extends "layout.html" %}
+{% block title %}Meus Ingressos - Entriq{% endblock %}
+
+{% block content %}
+<div class="space-y-8 py-4">
+    <div class="pb-5" style="border-bottom: 1px solid var(--color-rule);">
+        <h1 style="font-size: var(--text-section);">Meus Ingressos</h1>
+        <p class="text-sm muted mt-2">Seus convites e ingressos confirmados para eventos.</p>
+    </div>
+
+    {% if invitations %}
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {% for invitation in invitations %}
+                <article class="stock overflow-hidden flex flex-col justify-between">
+                    {% if invitation.party.logo_filename %}
+                        <div class="w-full h-40 overflow-hidden" style="background-color: var(--color-paper-2);">
+                            <img src="/persistent/party_logos/{{ invitation.party.logo_filename }}" alt="Logo do Evento {{ invitation.party.name }}" class="w-full h-full object-cover">
+                        </div>
+                    {% endif %}
+                    <div class="p-6 flex-grow space-y-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h2 style="font-size: var(--text-title);">{{ invitation.party.name }}</h2>
+                                <p class="text-sm muted mt-1">Ingresso para <strong style="color: var(--color-ink);">{{ invitation.name }}</strong></p>
+                            </div>
+                            <span class="status-pill shrink-0
+                                {% if invitation.payment_status == 'paid' %}status-pill--paid
+                                {% elif invitation.payment_status == 'pending' or invitation.payment_status == 'pending_owner_invite' %}status-pill--pending
+                                {% elif invitation.payment_status == 'not_applicable' %}status-pill--accent
+                                {% else %}status-pill--error{% endif %}">
+                                {{ invitation.PaymentStatusLabel }}
+                            </span>
+                        </div>
+
+                        <dl class="space-y-2 text-sm">
+                            <div class="flex items-center justify-between py-1.5" style="border-bottom: 1px solid var(--color-rule);">
+                                <dt class="muted">Data</dt>
+                                <dd class="fig">{% if invitation.PartyFormattedDate %}{{ invitation.PartyFormattedDate }}{% else %}A definir{% endif %}</dd>
+                            </div>
+                            {% if invitation.party.location %}
+                            <div class="flex items-center justify-between gap-4 py-1.5">
+                                <dt class="muted shrink-0">Local</dt>
+                                <dd class="truncate text-right">
+                                    <a href="{{ generate_google_maps_url(invitation.party.location) }}" target="_blank" class="underline" title="{{ invitation.party.location }}">
+                                        {{ invitation.party.location }}
+                                    </a>
+                                </dd>
+                            </div>
+                            {% endif %}
+                        </dl>
+                    </div>
+
+                    <div class="p-4" style="background-color: var(--color-paper-2); border-top: 1px solid var(--color-rule);">
+                        {% if invitation.payment_status == 'paid' or invitation.payment_status == 'not_applicable' %}
+                            <button type="button" onclick='showTicketModal({{ invitation.qr_image_url|tojson }}, {{ invitation.DownloadFilename|tojson }})'
+                               class="btn btn--ink w-full">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                                <span>Mostrar Ingresso</span>
+                            </button>
+                        {% elif invitation.payment_charge_id and (invitation.payment_token or invitation.payment_provider == 'abacatepay') %}
+                            <a href="/show_ticket_payment/{% if invitation.payment_token %}{{ invitation.payment_token }}{% else %}{{ invitation.payment_charge_id }}{% endif %}" class="btn btn--card w-full">
+                                <i class="fas fa-money-check-alt" aria-hidden="true"></i>
+                                <span>Ver Pagamento</span>
+                            </a>
+                        {% else %}
+                            <p class="text-sm muted text-center">Pagamento pendente.</p>
+                        {% endif %}
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div id="emptyState" class="well p-12 text-center space-y-3">
+            <i class="fas fa-ticket-alt text-4xl muted" aria-hidden="true"></i>
+            <h2 style="font-size: var(--text-title);">Sua carteira de ingressos está vazia</h2>
+            <p class="text-sm muted">Quando você comprar ou receber um ingresso, ele aparecerá aqui.</p>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Modal do Ingresso -->
+<div id="ticketModal" class="fixed inset-0 bg-black bg-opacity-75 backdrop-blur-sm flex items-center justify-center z-50 hidden p-4">
+    <div id="modalContent" class="stock max-w-lg w-full overflow-hidden">
+        <div class="relative p-4">
+            <button type="button" onclick="hideTicketModal()" class="icon-btn absolute top-4 right-4 z-10" aria-label="Fechar modal">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+            <img id="ticketImage" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Imagem do Ingresso" class="w-full rounded-md">
+        </div>
+        <div class="p-4" style="background-color: var(--color-paper-2); border-top: 1px solid var(--color-rule);">
+            <a id="downloadButton" href="#" download class="btn btn--ink w-full">
+                <i class="fas fa-download" aria-hidden="true"></i>
+                <span>Fazer Download</span>
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const ticketModal = document.getElementById('ticketModal');
+    const ticketImage = document.getElementById('ticketImage');
+    const downloadButton = document.getElementById('downloadButton');
+
+    function showTicketModal(imageUrl, downloadName) {
+        ticketImage.src = imageUrl;
+        downloadButton.href = imageUrl;
+        downloadButton.download = downloadName;
+        ticketModal.classList.remove('hidden');
+    }
+
+    function hideTicketModal() {
+        ticketModal.classList.add('hidden');
+    }
+
+    if (ticketModal) {
+        ticketModal.addEventListener('click', function(event) {
+            if (event.target === ticketModal) {
+                hideTicketModal();
+            }
+        });
+    }
+</script>
+{% endblock %}

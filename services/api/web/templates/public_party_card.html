@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" id="themeColorMeta" content="#05102e">
+    <meta name="msapplication-navbutton-color" content="#05102e">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="/static/manifest.webmanifest">
+    <meta name="description" content="{% if party.PublicDescription %}{{ party.PublicDescription }}{% else %}Detalhes do evento {{ party.Name }} na Entriq.{% endif %}">
+    <title>{{ party.name }} - Detalhes do Evento</title>
+
+    <!-- Metatags OG para compartilhamento -->
+    <meta property="og:title" content="{{ party.name }}">
+    <meta property="og:description" content="{{ party.public_description or 'Detalhes do evento na Entriq.' }}">
+    {% if party.logo_filename %}
+    <meta property="og:image" content="{{ external_base }}/persistent/party_logos/{{ party.logo_filename }}">
+    {% endif %}
+    <meta property="og:url" content="{{ external_base }}/p/{{ party.shareable_link_id }}">
+    <meta property="og:type" content="website">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="/static/js/tailwind-3.4.16.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        mono: ['"Geist Mono"', 'ui-monospace', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/color-thief/2.3.0/color-thief.umd.js" integrity="sha384-07Ka54GYFmGT6htTx6GjVUECzNkAlI5knfdu+4zu1L+8M8n+BAsvvVfNDaRc8fMi" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="/static/css/hallmark.css">
+    <link rel="shortcut icon" href="/static/logo.png" type="image/x-icon">
+
+    <style>
+        @font-face { font-family: 'Birthstone-Regular'; src: url('/static/fonts/Birthstone-Regular.ttf') format('truetype'); }
+        @font-face { font-family: 'Ephesis-Regular'; src: url('/static/fonts/Ephesis-Regular.ttf') format('truetype'); }
+        @font-face { font-family: 'Montserrat-Regular'; src: url('/static/fonts/Montserrat-Regular.ttf') format('truetype'); }
+        @font-face { font-family: 'Radley-Regular'; src: url('/static/fonts/Radley-Regular.ttf') format('truetype'); }
+        @font-face { font-family: 'BebasNeue-Regular'; src: url('/static/fonts/BebasNeue-Regular.ttf') format('truetype'); }
+        @font-face { font-family: 'Cinzel-Regular'; src: url('/static/fonts/Cinzel-Regular.ttf') format('truetype'); }
+        @font-face { font-family: 'JosefinSans-Regular'; src: url('/static/fonts/JosefinSans-Regular.ttf') format('truetype'); }
+
+        :root {
+            --pc-page-bg: var(--color-paper);
+            --pc-card-bg: var(--color-surface);
+            --pc-ink: var(--color-ink);
+            --pc-muted: var(--color-muted);
+            --pc-rule: var(--color-rule);
+            --pc-accent: var(--color-accent-2);
+            --pc-accent-ink: var(--color-accent-ink);
+        }
+
+        body.party-card-page {
+            min-height: 100dvh;
+            background: var(--pc-page-bg);
+            color: var(--pc-ink);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: var(--space-lg) var(--space-md);
+            transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out);
+        }
+
+        .party-invite-card {
+            background-color: var(--pc-card-bg);
+            color: var(--pc-ink);
+            border: 1px solid var(--pc-rule);
+            border-radius: var(--radius-card);
+            box-shadow: var(--shadow-elevated);
+            overflow: hidden;
+        }
+
+        .party-invite-title {
+            color: var(--pc-ink);
+            font-size: clamp(1.85rem, 3vw + 0.75rem, 2.5rem);
+            line-height: 1.1;
+            text-align: center;
+            max-width: none;
+        }
+
+        .party-meta-list {
+            border-top: 1px solid var(--pc-rule);
+            padding-top: var(--space-lg);
+            margin-top: var(--space-lg);
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-md);
+        }
+
+        .party-meta-item {
+            display: flex;
+            align-items: flex-start;
+            gap: var(--space-md);
+        }
+
+        .party-meta-icon {
+            width: 34px;
+            height: 34px;
+            flex-shrink: 0;
+            border-radius: var(--radius-input);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: color-mix(in oklab, var(--pc-accent) 16%, transparent);
+            color: var(--pc-accent);
+        }
+
+        .party-meta-primary {
+            color: var(--pc-ink);
+            font-weight: 600;
+            line-height: 1.35;
+        }
+
+        .party-meta-secondary {
+            color: var(--pc-muted);
+            font-size: var(--text-sm);
+            margin-top: 2px;
+        }
+
+        .party-description {
+            border-top: 1px solid var(--pc-rule);
+            padding-top: var(--space-lg);
+            margin-top: var(--space-lg);
+            color: var(--pc-ink);
+            opacity: 0.92;
+            white-space: pre-wrap;
+        }
+
+        .party-cta-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-xs);
+            width: 100%;
+            min-height: 48px;
+            padding: 0 var(--space-lg);
+            border-radius: var(--radius-input);
+            background-color: var(--pc-accent);
+            color: var(--pc-accent-ink);
+            font-weight: 600;
+            text-decoration: none;
+            transition: transform var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
+        }
+
+        .party-cta-primary:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+
+        .party-cta-secondary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-xs);
+            min-height: 44px;
+            padding: 0 var(--space-lg);
+            border-radius: var(--radius-input);
+            background-color: var(--pc-card-bg);
+            color: var(--pc-ink);
+            border: 1px solid var(--pc-rule);
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+        }
+
+        .party-cta-secondary:hover {
+            border-color: var(--pc-accent);
+            transform: translateY(-1px);
+        }
+    </style>
+</head>
+<body class="party-card-page">
+    <main class="w-full max-w-lg mx-auto">
+        <div id="invitation-card" class="party-invite-card">
+            {% if party.logo_filename %}
+            <div id="image-container" class="w-full h-52" style="background-color: var(--color-paper-2);">
+                <img id="party-logo-image"
+                     src="/persistent/party_logos/{{ party.logo_filename }}"
+                     alt="Capa de {{ party.name }}"
+                     class="w-full h-full object-cover"
+                     crossorigin="anonymous">
+            </div>
+            {% endif %}
+
+            <div class="p-6 sm:p-8">
+                <h1 class="party-invite-title" style="font-family: '{% if party.invite_font %}{{ party.invite_font }}{% else %}Montserrat-Regular{% endif %}', sans-serif;">
+                    {{ party.name }}
+                </h1>
+
+                <div class="party-meta-list">
+                    {% if party.event_date %}
+                    <div class="party-meta-item">
+                        <div class="party-meta-icon" aria-hidden="true">
+                            <i class="fas fa-calendar-alt"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p class="party-meta-primary fig">
+                                {% if party.FormattedDate %}{{ party.FormattedDate }}{% else %}Data a confirmar{% endif %}{% if party.event_time %} às {{ party.FormattedTime }}{% endif %}
+                            </p>
+                            <p id="countdown" class="party-meta-secondary fig">Calculando...</p>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if party.location %}
+                    <div class="party-meta-item">
+                        <div class="party-meta-icon" aria-hidden="true">
+                            <i class="fas fa-map-marker-alt"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <a href="{{ generate_google_maps_url(party.location) }}" target="_blank" class="party-meta-primary hover:underline block">
+                                {{ party.location }}
+                            </a>
+                            <p class="party-meta-secondary">Clique para abrir no mapa</p>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if party.show_guest_count %}
+                    <div class="party-meta-item">
+                        <div class="party-meta-icon" aria-hidden="true">
+                            <i class="fas fa-users"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p class="party-meta-primary fig">{{ stats.total_invited }} Convidados</p>
+                            <p class="party-meta-secondary">Confirmados na lista do evento.</p>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if party.public_description %}
+                <div class="party-description">
+                    <p>{{ party.public_description }}</p>
+                </div>
+                {% endif %}
+
+                {% if party.ticket_price > 0 and party.allow_public_purchase %}
+                <div class="mt-7">
+                    <a href="/buy_ticket/party/{{ party.id }}" class="party-cta-primary btn-action">
+                        <i class="fas fa-ticket-alt" aria-hidden="true"></i>
+                        <span>Comprar Ingresso (R$ {{ party.ticket_price|floatformat:2 }})</span>
+                    </a>
+                </div>
+                {% elif party.ticket_price == 0 and party.allow_public_purchase %}
+                <div class="mt-7">
+                    <a href="/buy_ticket/party/{{ party.id }}" class="party-cta-primary btn-action">
+                        <i class="fas fa-ticket-alt" aria-hidden="true"></i>
+                        <span>Obter Ingresso Gratuito</span>
+                    </a>
+                </div>
+                {% elif party.ticket_price > 0 and not party.allow_public_purchase %}
+                <div class="mt-7 p-4 rounded-lg text-center" style="border: 1px solid var(--pc-rule); background-color: color-mix(in oklab, var(--pc-accent) 10%, transparent);">
+                    <p class="font-semibold">Ingressos por convite direto.</p>
+                    <p class="party-meta-secondary fig">Preço do ingresso: R$ {{ party.ticket_price|floatformat:2 }}</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="mt-5 flex items-center justify-center gap-3">
+            <button id="download-btn" type="button" class="party-cta-secondary btn-action">
+                <i class="fas fa-download" aria-hidden="true"></i>
+                <span>Salvar Convite</span>
+            </button>
+            <button id="partyThemeToggle" type="button" class="icon-btn" aria-label="Alternar tema claro ou escuro">
+                <i class="fas fa-moon dark:hidden" aria-hidden="true"></i>
+                <i class="fas fa-sun hidden dark:inline" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <footer class="text-center mt-5">
+            <a id="footer-link" href="/" class="text-sm hover:underline" style="color: var(--pc-muted);">
+                Criado com <strong style="color: var(--pc-ink);">Entriq</strong>
+            </a>
+        </footer>
+    </main>
+
+    <style id="dynamic-theme-styles"></style>
+    <script>
+        (function () {
+            const html = document.documentElement;
+            const toggle = document.getElementById('partyThemeToggle');
+            const applyTheme = (isDark) => {
+                const sun = toggle?.querySelector('.fa-sun');
+                const moon = toggle?.querySelector('.fa-moon');
+                const themeMeta = document.getElementById('themeColorMeta');
+                if (isDark) {
+                    html.classList.add('dark');
+                    if (sun) sun.classList.remove('hidden');
+                    if (moon) moon.classList.add('hidden');
+                    if (themeMeta) themeMeta.setAttribute('content', '#040d2a');
+                } else {
+                    html.classList.remove('dark');
+                    if (sun) sun.classList.add('hidden');
+                    if (moon) moon.classList.remove('hidden');
+                    if (themeMeta) themeMeta.setAttribute('content', '#f3f6fc');
+                }
+            };
+            toggle?.addEventListener('click', () => {
+                const isDark = !html.classList.contains('dark');
+                localStorage.setItem('darkMode', isDark);
+                applyTheme(isDark);
+            });
+            applyTheme(localStorage.getItem('darkMode') !== 'false');
+        })();
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const downloadButton = document.getElementById('download-btn');
+            const invitationCard = document.getElementById('invitation-card');
+
+            downloadButton.addEventListener('click', () => {
+                downloadButton.disabled = true;
+                downloadButton.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>Salvando...</span>';
+
+                const cardToRender = invitationCard.cloneNode(true);
+                const imageContainer = cardToRender.querySelector('#image-container');
+                const imageElement = cardToRender.querySelector('#party-logo-image');
+                if (imageContainer && imageElement) {
+                    imageContainer.style.backgroundImage = `url(${imageElement.src})`;
+                    imageContainer.style.backgroundSize = 'cover';
+                    imageContainer.style.backgroundPosition = 'center';
+                    imageElement.remove();
+                }
+
+                cardToRender.style.position = 'absolute';
+                cardToRender.style.left = '-9999px';
+                cardToRender.style.top = '0px';
+                cardToRender.style.width = invitationCard.offsetWidth + 'px';
+
+                document.body.appendChild(cardToRender);
+
+                html2canvas(cardToRender, {
+                    useCORS: true,
+                    scale: 3,
+                    logging: false,
+                    allowTaint: true,
+                    backgroundColor: null
+                }).then(canvas => {
+                    const link = document.createElement('a');
+                    const partyName = {{ party.name | tojson }}.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+                    link.download = `convite_${partyName || 'evento'}.png`;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                }).catch(error => {
+                    console.error('Erro ao gerar imagem:', error);
+                    alert('Não foi possível salvar o convite. Tente novamente.');
+                }).finally(() => {
+                    document.body.removeChild(cardToRender);
+                    downloadButton.disabled = false;
+                    downloadButton.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Salvar Convite</span>';
+                });
+            });
+
+            const countdownElement = document.getElementById('countdown');
+            const eventDateStr = "{{ party.EventDateISO }}";
+            const eventTimeStr = "{% if party.FormattedTime %}{{ party.FormattedTime }}:00{% else %}00:00:00{% endif %}";
+
+            if (countdownElement && eventDateStr) {
+                const eventDateTime = new Date(`${eventDateStr}T${eventTimeStr}`);
+                const updateCountdown = () => {
+                    const now = new Date().getTime();
+                    const distance = eventDateTime - now;
+                    if (distance < 0) {
+                        countdownElement.textContent = "O evento já começou!";
+                        if (window.countdownInterval) clearInterval(window.countdownInterval);
+                        return;
+                    }
+                    const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+                    const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                    const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+                    const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+                    countdownElement.textContent = `Faltam ${days}d ${hours}h ${minutes}m ${seconds}s`;
+                };
+                updateCountdown();
+                window.countdownInterval = setInterval(updateCountdown, 1000);
+            } else if (countdownElement) {
+                countdownElement.style.display = 'none';
+            }
+        });
+    </script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const partyImage = document.getElementById('party-logo-image');
+            if (!partyImage) return;
+
+            const colorThief = new ColorThief();
+            const relLum = ([r, g, b]) => {
+                const f = (c) => {
+                    const s = c / 255;
+                    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                };
+                return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+            };
+            const contrastRatio = (c1, c2) => {
+                const l1 = relLum(c1), l2 = relLum(c2);
+                return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            };
+            const toRgb = (rgb) => `rgb(${rgb.join(',')})`;
+            const mix = (a, b, t) => a.map((v, i) => Math.round(v * (1 - t) + b[i] * t));
+
+            const applyDynamicTheme = () => {
+                try {
+                    const palette = colorThief.getPalette(partyImage, 6);
+                    if (!palette || palette.length < 3) return;
+
+                    // Choose the richest mid-tone color as accent
+                    const accentRaw = palette
+                        .slice()
+                        .sort((a, b) => {
+                            const satA = Math.max(...a) - Math.min(...a);
+                            const satB = Math.max(...b) - Math.min(...b);
+                            return satB - satA;
+                        })[0];
+
+                    // Ensure accent reads cleanly on dark surface (>= 4.5 with dark or light text)
+                    const darkCard = mix([15, 21, 36], accentRaw, 0.14);
+                    const darkBg = mix([10, 14, 24], accentRaw, 0.10);
+                    const lightCard = mix([248, 250, 252], accentRaw, 0.04);
+                    const lightBg = mix([238, 242, 248], accentRaw, 0.08);
+
+                    const white = [248, 250, 252];
+                    const ink = [17, 24, 39];
+                    const accentForBtn = contrastRatio(accentRaw, white) >= 4.5 ? accentRaw : mix(accentRaw, [12, 18, 34], 0.35);
+                    const accentForDarkIcon = contrastRatio(accentRaw, darkCard) >= 4.5 ? accentRaw : mix(accentRaw, white, 0.4);
+                    const accentForLightIcon = contrastRatio(accentRaw, lightCard) >= 4.5 ? accentRaw : mix(accentRaw, ink, 0.35);
+
+                    const dynamicStyles = `
+                        html.dark body.party-card-page {
+                            --pc-page-bg: radial-gradient(85% 90% at 50% 0%, ${toRgb(mix(darkBg, accentRaw, 0.18))}, ${toRgb(darkBg)} 70%);
+                            --pc-card-bg: ${toRgb(darkCard)};
+                            --pc-ink: rgb(243, 246, 252);
+                            --pc-muted: rgb(168, 179, 198);
+                            --pc-rule: rgba(255, 255, 255, 0.12);
+                            --pc-accent: ${toRgb(accentForDarkIcon)};
+                        }
+                        html:not(.dark) body.party-card-page {
+                            --pc-page-bg: radial-gradient(85% 90% at 50% 0%, ${toRgb(mix(lightBg, accentRaw, 0.12))}, ${toRgb(lightBg)} 70%);
+                            --pc-card-bg: ${toRgb(lightCard)};
+                            --pc-ink: rgb(17, 24, 39);
+                            --pc-muted: rgb(75, 85, 99);
+                            --pc-rule: rgba(15, 23, 42, 0.12);
+                            --pc-accent: ${toRgb(accentForLightIcon)};
+                        }
+                        body.party-card-page .party-cta-primary {
+                            background-color: ${toRgb(accentForBtn)};
+                            color: rgb(248, 250, 252);
+                        }
+                    `;
+                    document.getElementById('dynamic-theme-styles').innerHTML = dynamicStyles;
+                } catch (error) {
+                    console.error("Erro ao aplicar tema dinâmico:", error);
+                }
+            };
+
+            if (partyImage.complete && partyImage.naturalHeight !== 0) {
+                applyDynamicTheme();
+            } else {
+                partyImage.addEventListener('load', applyDynamicTheme);
+            }
+        });
+    </script>
+</body>
+</html>

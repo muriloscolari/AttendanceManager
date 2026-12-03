@@ -1,0 +1,53 @@
+{% extends "layout.html" %}
+
+{% block title %}Pagamento do Convite - {{ party.name }} - Entriq{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto py-8">
+    <div class="stock p-8 space-y-6">
+        <div>
+            <p class="text-sm muted">Convite exclusivo para</p>
+            <h1 style="font-size: var(--text-section);" class="mt-1">{{ party.name }}</h1>
+            <p class="text-sm muted mt-1">Convidado: <strong style="color: var(--color-ink);">{{ guest.name }}</strong></p>
+        </div>
+
+        <div class="well p-4 flex items-center justify-between">
+            <span class="text-sm muted">Valor do ingresso</span>
+            <span class="fig text-2xl font-medium" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
+        </div>
+
+        {% if mp_unavailable %}
+        <div class="flash-banner flash-banner--danger" role="alert">
+            <p class="font-semibold">Recebimento temporariamente indisponível</p>
+            <p class="text-sm mt-1">O organizador deste evento ainda não finalizou a conexão com o Mercado Pago.</p>
+        </div>
+        {% else %}
+        <p class="text-sm muted">Informe seu e-mail e CPF/CNPJ para gerar o código Pix e liberar seu ingresso imediatamente após o pagamento.</p>
+
+        <form method="POST" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div>
+                <label for="payer_email" class="field-label">Seu e-mail</label>
+                <input type="email" id="payer_email" name="payer_email" placeholder="voce@exemplo.com"
+                       value="{{ payer_email or '' }}" required class="field">
+            </div>
+            <div>
+                <label for="payer_tax_id" class="field-label">Seu CPF ou CNPJ (somente números)</label>
+                <input type="text" id="payer_tax_id" name="payer_tax_id" placeholder="00000000000"
+                       inputmode="numeric" maxlength="18"
+                       value="{{ payer_tax_id or '' }}" required class="field fig">
+                <p class="text-xs muted mt-1">Exigido pelo Banco Central / Mercado Pago para emissão do Pix.</p>
+            </div>
+            <button type="submit" class="btn btn--ink btn--lg w-full">
+                <i class="fas fa-qrcode" aria-hidden="true"></i>
+                <span>Gerar Pix para pagamento</span>
+            </button>
+        </form>
+        {% endif %}
+
+        <div class="pt-4 text-sm muted" style="border-top: 1px solid var(--color-rule);">
+            <a href="/p/{{ party.shareable_link_id }}" class="underline">Ver detalhes do evento</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
