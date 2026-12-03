@@ -123,7 +123,7 @@ func (s *Server) Router() http.Handler {
 	r.With(auth.RequireAuthPage).Post("/oauth/mercadopago/disconnect", s.handleMercadoPagoDisconnect)
 
 	// Payment routes
-	r.Get("/buy_ticket/owner_invite/{purchaseLinkID}", s.handleBuyTicketOwnerInvite)
+	r.HandleFunc("/buy_ticket/owner_invite/{purchaseLinkID}", s.handleBuyTicketOwnerInvite)
 	r.HandleFunc("/buy_ticket/party/{partyID}", s.handleBuyTicketPublic)
 	r.Get("/show_ticket_payment/{paymentToken}", s.handleShowTicketPayment)
 	r.Get("/payment/check_status/{paymentToken}", s.handleCheckPaymentStatus)

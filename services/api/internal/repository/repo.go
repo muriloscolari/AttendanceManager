@@ -336,6 +336,27 @@ type PaymentChargeParams struct {
 	PriceCents     int64
 }
 
+func (r *Repo) CreatePendingOwnerInviteGuest(ctx context.Context, partyID, addedByID int64, name, provider, paymentToken string, priceCents int64) (*models.Guest, error) {
+	qrHash, err := r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
+	if err != nil {
+		return nil, err
+	}
+	purchaseLink, err := r.generateUniqueCode(ctx, "guest", "purchase_link_id", 24, upperAlphaNum)
+	if err != nil {
+		return nil, err
+	}
+	const q = `
+		INSERT INTO guest (name, qr_hash, entered, party_id, added_by_user_id, payment_status,
+			payment_provider, payment_token, purchase_link_id, purchase_price, purchase_price_cents)
+		VALUES ($1, $2, FALSE, $3, $4, 'pending_owner_invite', $5, $6, $7, $8, $9)
+		RETURNING id`
+	var id int64
+	if err := r.pool.QueryRow(ctx, q, name, qrHash, partyID, addedByID, provider, nullIfEmpty(paymentToken), purchaseLink, float64(priceCents)/100.0, priceCents).Scan(&id); err != nil {
+		return nil, err
+	}
+	return r.GetGuestByID(ctx, id)
+}
+
 func (r *Repo) CreatePaymentGuest(ctx context.Context, partyID, addedByID int64, name, paymentStatus string, p PaymentChargeParams, purchasedByID *int64, withPurchaseLink bool) (*models.Guest, error) {
 	qrHash, err := r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
 	if err != nil {

@@ -6,10 +6,10 @@
 <div id="payment-details"
      class="max-w-xl mx-auto stock p-8 text-center space-y-5"
      data-payment-pending="{{ payment_pending | tojson }}"
-     data-payment-token="{{ guest.payment_token or guest.payment_charge_id or '' }}"
+     data-payment-token="{% if guest.payment_token %}{{ guest.payment_token }}{% elif guest.payment_charge_id %}{{ guest.payment_charge_id }}{% endif %}"
      data-expired-redirect-url="{% if guest.purchase_link_id %}/buy_ticket/owner_invite/{{ guest.purchase_link_id }}{% elif guest.purchased_by_user_id %}/buy_ticket/party/{{ guest.party.id }}{% else %}/p/{{ guest.party.shareable_link_id }}{% endif %}"
-     data-pix-creation-iso="{{ pix_creation_iso or '' }}"
-     data-pix-expires-iso="{{ pix_expires_iso or '' }}">
+     data-pix-creation-iso="{{ pix_creation_iso|default:"" }}"
+     data-pix-expires-iso="{{ pix_expires_iso|default:"" }}">
 
     {% if payment_pending %}
         <h1 style="font-size: var(--text-section);" class="mx-auto">Aguardando pagamento</h1>
@@ -41,7 +41,7 @@
             {% endif %}
         {% else %}
             <p class="font-medium text-lg" style="color: var(--color-error);">Erro ao carregar o QR Code Pix.</p>
-            <p class="text-sm muted">{{ error_message or "Não foi possível obter o QR Code Pix. Tente recarregar a página." }}</p>
+            <p class="text-sm muted">{% if error_message %}{{ error_message }}{% else %}Não foi possível obter o QR Code Pix. Tente recarregar a página.{% endif %}</p>
         {% endif %}
 
     {% else %}

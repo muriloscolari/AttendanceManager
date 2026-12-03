@@ -12,7 +12,7 @@
 
     <!-- Metatags OG para compartilhamento -->
     <meta property="og:title" content="{{ party.name }}">
-    <meta property="og:description" content="{{ party.public_description or 'Detalhes do evento na Entriq.' }}">
+    <meta property="og:description" content="{% if party.public_description %}{{ party.public_description }}{% else %}Detalhes do evento na Entriq.{% endif %}">
     {% if party.logo_filename %}
     <meta property="og:image" content="{{ external_base }}/persistent/party_logos/{{ party.logo_filename }}">
     {% endif %}
@@ -325,6 +325,21 @@
                 downloadButton.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>Salvando...</span>';
 
                 const cardToRender = invitationCard.cloneNode(true);
+                cardToRender.id = 'invitation-card-render-clone';
+                const copyComputedColors = (srcEl, dstEl) => {
+                    const cs = window.getComputedStyle(srcEl);
+                    dstEl.style.color = cs.color;
+                    dstEl.style.backgroundColor = cs.backgroundColor;
+                    dstEl.style.borderColor = cs.borderColor;
+                    dstEl.style.boxShadow = cs.boxShadow;
+                    const srcChildren = srcEl.children;
+                    const dstChildren = dstEl.children;
+                    for (let i = 0; i < srcChildren.length && i < dstChildren.length; i++) {
+                        copyComputedColors(srcChildren[i], dstChildren[i]);
+                    }
+                };
+                copyComputedColors(invitationCard, cardToRender);
+
                 const imageContainer = cardToRender.querySelector('#image-container');
                 const imageElement = cardToRender.querySelector('#party-logo-image');
                 if (imageContainer && imageElement) {
@@ -346,7 +361,20 @@
                     scale: 3,
                     logging: false,
                     allowTaint: true,
-                    backgroundColor: null
+                    backgroundColor: null,
+                    onclone: (clonedDoc) => {
+                        // html2canvas@1.4.1 cannot parse oklch() / color-mix() in hallmark.css/tokens.css
+                        clonedDoc.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => {
+                            const href = el.getAttribute('href') || '';
+                            if (href.includes('hallmark.css') || href.includes('tokens.css') || href.includes('base.css')) {
+                                el.remove();
+                            } else if (el.tagName === 'STYLE' && (el.textContent.includes('oklch') || el.textContent.includes('color-mix'))) {
+                                el.textContent = el.textContent
+                                    .replace(/color-mix\([^;{}]+\)/g, 'rgba(59, 130, 246, 0.14)')
+                                    .replace(/oklch\([^)]+\)/g, '#0f172a');
+                            }
+                        });
+                    }
                 }).then(canvas => {
                     const link = document.createElement('a');
                     const partyName = {{ party.name | tojson }}.replace(/[^a-z0-9]/gi, '_').toLowerCase();

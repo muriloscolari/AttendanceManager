@@ -29,13 +29,13 @@
             <div>
                 <label for="payer_email" class="field-label">Seu e-mail</label>
                 <input type="email" id="payer_email" name="payer_email" placeholder="voce@exemplo.com"
-                       value="{{ payer_email or '' }}" required class="field">
+                       value="{{ payer_email|default:"" }}" required class="field">
             </div>
             <div>
                 <label for="payer_tax_id" class="field-label">Seu CPF ou CNPJ (somente números)</label>
                 <input type="text" id="payer_tax_id" name="payer_tax_id" placeholder="00000000000"
                        inputmode="numeric" maxlength="18"
-                       value="{{ payer_tax_id or '' }}" required class="field fig">
+                       value="{{ payer_tax_id|default:"" }}" required class="field fig">
                 <p class="text-xs muted mt-1">Exigido pelo Banco Central / Mercado Pago para emissão do Pix.</p>
             </div>
             <button type="submit" class="btn btn--ink btn--lg w-full">

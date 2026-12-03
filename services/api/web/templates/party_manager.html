@@ -436,7 +436,7 @@
                                 </div>
                                 <div>
                                     <label for="public_description" class="field-label">Descrição pública</label>
-                                    <textarea name="public_description" id="public_description" rows="4" class="field">{{ party.public_description or '' }}</textarea>
+                                    <textarea name="public_description" id="public_description" rows="4" class="field">{{ party.public_description|default:"" }}</textarea>
                                 </div>
                                 <hr style="border-color: var(--color-rule);">
                                 <div>
@@ -469,7 +469,7 @@
                                 <hr style="border-color: var(--color-rule);">
                                 <div>
                                     <label for="location" class="field-label">Localização do evento (endereço)</label>
-                                    <input type="text" name="location" id="location" value="{{ party.location or '' }}" placeholder="Ex: Rua Exemplo, 123 - Cidade, Estado" class="field">
+                                    <input type="text" name="location" id="location" value="{{ party.location|default:"" }}" placeholder="Ex: Rua Exemplo, 123 - Cidade, Estado" class="field">
                                 </div>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
