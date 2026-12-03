@@ -1,18 +1,16 @@
 {% extends "layout.html" %}
 
 {% block title %}{{ party.name }} - Gerenciador de Festa{% endblock %}
+{% block body_attrs %}data-party-id="{{ party.id }}"{% endblock %}
 
 {% block header_actions %}
-<a href="{{ url_for('main.dashboard') }}"
-    class="glass-effect text-primary dark:text-white px-4 py-2 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale flex items-center space-x-2">
-    <i class="fas fa-arrow-left"></i>
+<a href="{{ url_for('main.dashboard') }}" class="btn btn--card btn--sm">
+    <i class="fas fa-arrow-left" aria-hidden="true"></i>
     <span>Dashboard</span>
 </a>
-<a href="{{ url_for('public.public_scanner') }}"
-    class="bg-gradient-to-r from-primary to-secondary text-white px-4 py-2 sm:px-6 sm:py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale flex items-center space-x-2">
-    <i class="fas fa-qrcode"></i>
-    <span class="hidden sm:inline">Abrir Scanner</span>
-    <span class="sm:hidden">Scanner</span>
+<a href="{{ url_for('public.public_scanner', party_code=party.party_code) }}" class="btn btn--ink btn--sm">
+    <i class="fas fa-qrcode" aria-hidden="true"></i>
+    <span>Abrir Scanner</span>
 </a>
 {% endblock %}
 
@@ -55,39 +53,36 @@
     }
 
     .font-button {
-        padding: 1rem;
-        border-radius: 0.75rem;
-        background-color: var(--tw-bg-opacity);
-        --tw-bg-opacity: 0.1;
-        box-shadow: var(--tw-shadow-inner);
+        padding: var(--space-md);
+        border-radius: var(--radius-card);
+        background-color: var(--color-paper-2);
         text-align: center;
         font-size: 1.25rem;
         font-weight: 600;
-        color: var(--tw-text-opacity);
-        --tw-text-opacity: 1;
-        transition: all 0.2s;
+        color: var(--color-ink);
+        transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
         cursor: pointer;
-        border: 2px solid transparent;
+        border: 1px solid var(--color-rule);
     }
 
     .font-button:hover {
-        --tw-bg-opacity: 0.2;
-        box-shadow: var(--tw-shadow-lg);
+        background-color: var(--color-paper-3);
     }
 
     .font-button.selected {
-        border-color: var(--color-primary);
-        box-shadow: 0 0 0 3px var(--color-primary-light), var(--tw-shadow-lg);
+        background-color: var(--color-cotton);
+        border-color: var(--color-accent-2);
+        box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent-2) 25%, transparent);
     }
 
     .modal,
     .toast-container {
-        transition: opacity 0.3s ease-in-out, visibility 0.3s ease-in-out;
+        transition: opacity var(--dur-short) var(--ease-out), visibility var(--dur-short) var(--ease-out);
     }
 
     .modal-content,
     .toast {
-        transition: transform 0.3s ease-in-out;
+        transition: transform var(--dur-short) var(--ease-out);
     }
 
     .modal.show .modal-content,
@@ -97,28 +92,24 @@
 
     .modal .modal-content,
     .toast {
-        transform: scale(0.95);
+        transform: scale(0.96);
     }
 
     .sortable-header {
         cursor: pointer;
-        transition: background-color 0.2s;
+        transition: background-color var(--dur-micro) var(--ease-out);
         position: relative;
     }
 
     .sortable-header:hover {
-        background-color: rgba(0, 0, 0, 0.05);
-    }
-
-    .dark .sortable-header:hover {
-        background-color: rgba(255, 255, 255, 0.08);
+        background-color: var(--color-paper-2);
     }
 
     .sort-icon {
         display: inline-block;
         margin-left: 8px;
         width: 1em;
-        color: #9ca3af;
+        color: var(--color-muted);
         font-weight: 900;
     }
 
@@ -128,7 +119,7 @@
     }
 
     .sortable-header.sorted-asc .sort-icon {
-        color: #3b82f6;
+        color: var(--color-accent-2);
     }
 
     .sortable-header.sorted-asc .sort-icon::after {
@@ -136,7 +127,7 @@
     }
 
     .sortable-header.sorted-desc .sort-icon {
-        color: #3b82f6;
+        color: var(--color-accent-2);
     }
 
     .sortable-header.sorted-desc .sort-icon::after {
@@ -144,28 +135,12 @@
     }
 
     .pagination-btn {
-        transition: all 0.2s;
+        transition: background-color var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
     }
 
     .pagination-btn:disabled {
         opacity: 0.5;
         cursor: not-allowed;
-    }
-
-    .fade-in {
-        animation: fadeInAnimation 0.5s ease-in-out;
-    }
-
-    @keyframes fadeInAnimation {
-        0% {
-            opacity: 0;
-            transform: translateY(10px);
-        }
-
-        100% {
-            opacity: 1;
-            transform: translateY(0);
-        }
     }
 
     #checkinHourlyChart {
@@ -177,300 +152,253 @@
     }
 </style>
 
-<body data-party-id="{{ party.id }}">
-    <h1 class="text-3xl font-bold text-center text-gray-900 dark:text-white mb-6">Gerenciando a Festa: <span
-            class="text-primary">{{ party.name }}</span></h1>
+<div class="space-y-6">
+    <div class="flex flex-wrap items-baseline justify-between gap-4 pb-5" style="border-bottom: 1px solid var(--color-rule);">
+        <div>
+            <p class="text-sm muted">Gerenciamento do evento</p>
+            <h1 style="font-size: var(--text-section);" class="mt-1">{{ party.name }}</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="status-pill">Scanner <span class="fig ml-1 font-medium">{{ party.party_code }}</span></span>
+            {% if party.formatted_date %}
+            <span class="status-pill fig">{{ party.formatted_date }}{% if party.formatted_time %} · {{ party.formatted_time }}{% endif %}</span>
+            {% endif %}
+        </div>
+    </div>
 
-    <!-- NAVEGAÇÃO POR ABAS REESTRUTURADA -->
-    <div class="glass-card rounded-2xl shadow-2xl p-2 sm:p-4 mb-8">
-        <div class="flex flex-col sm:flex-row border-b border-gray-200 dark:border-gray-700">
-            <!-- ABA 1: Dashboard -->
-            <button
-                class="tab-button flex-1 py-3 text-center text-lg font-semibold text-gray-600 dark:text-gray-300 hover:text-primary dark:hover:text-primary transition-colors duration-200 border-b-2 border-transparent data-[active=true]:border-primary data-[active=true]:text-primary dark:data-[active=true]:text-primary"
-                data-tab="dashboard">
-                <i class="fas fa-tachometer-alt mr-2"></i>Dashboard
+    <div class="stock p-4 sm:p-6">
+        <div class="tab-strip">
+            <button class="tab-button" data-tab="dashboard">
+                <i class="fas fa-tachometer-alt" aria-hidden="true"></i><span>Dashboard</span>
             </button>
-            <!-- ABA 2: Análise de Check-in (NOVA ABA) -->
-            <button
-                class="tab-button flex-1 py-3 text-center text-lg font-semibold text-gray-600 dark:text-gray-300 hover:text-primary dark:hover:text-primary transition-colors duration-200 border-b-2 border-transparent data-[active=true]:border-primary data-[active=true]:text-primary dark:data-[active=true]:text-primary"
-                data-tab="checkin-analytics">
-                <i class="fas fa-chart-line mr-2"></i>Análise de Check-in
+            <button class="tab-button" data-tab="checkin-analytics">
+                <i class="fas fa-chart-line" aria-hidden="true"></i><span>Análise de Check-in</span>
             </button>
-            <!-- ABA 3: Lista de Convidados -->
-            <button
-                class="tab-button flex-1 py-3 text-center text-lg font-semibold text-gray-600 dark:text-gray-300 hover:text-primary dark:hover:text-primary transition-colors duration-200 border-b-2 border-transparent data-[active=true]:border-primary data-[active=true]:text-primary dark:data-[active=true]:text-primary"
-                data-tab="guest-list">
-                <i class="fas fa-users mr-2"></i>Lista de Convidados
+            <button class="tab-button" data-tab="guest-list">
+                <i class="fas fa-users" aria-hidden="true"></i><span>Lista de Convidados</span>
             </button>
-            <!-- ABA 4: Adicionar e Convidar -->
-            <button
-                class="tab-button flex-1 py-3 text-center text-lg font-semibold text-gray-600 dark:text-gray-300 hover:text-primary dark:hover:text-primary transition-colors duration-200 border-b-2 border-transparent data-[active=true]:border-primary data-[active=true]:text-primary dark:data-[active=true]:text-primary"
-                data-tab="add-invite">
-                <i class="fas fa-user-plus mr-2"></i>Adicionar & Convidar
+            <button class="tab-button" data-tab="add-invite">
+                <i class="fas fa-user-plus" aria-hidden="true"></i><span>Adicionar e Convidar</span>
             </button>
-            <!-- ABA 5: Customizar Convite -->
-            <button
-                class="tab-button flex-1 py-3 text-center text-lg font-semibold text-gray-600 dark:text-gray-300 hover:text-primary dark:hover:text-primary transition-colors duration-200 border-b-2 border-transparent data-[active=true]:border-primary data-[active=true]:text-primary dark:data-[active=true]:text-primary"
-                data-tab="customize-invite">
-                <i class="fas fa-paint-brush mr-2"></i>Customizar Convite
+            <button class="tab-button" data-tab="customize-invite">
+                <i class="fas fa-paint-brush" aria-hidden="true"></i><span>Customizar Convite</span>
             </button>
-            <!-- ABA 6: Configurações -->
-            <button
-                class="tab-button flex-1 py-3 text-center text-lg font-semibold text-gray-600 dark:text-gray-300 hover:text-primary dark:hover:text-primary transition-colors duration-200 border-b-2 border-transparent data-[active=true]:border-primary data-[active=true]:text-primary dark:data-[active=true]:text-primary"
-                data-tab="settings">
-                <i class="fas fa-cog mr-2"></i>Configurações
+            <button class="tab-button" data-tab="settings">
+                <i class="fas fa-cog" aria-hidden="true"></i><span>Configurações</span>
             </button>
         </div>
 
-        <!-- CONTEÚDO DAS ABAS -->
-
-        <!-- ABA 1: CONTEÚDO DO DASHBOARD -->
-        <div id="tab-dashboard" class="tab-content pt-6 fade-in">
+        <!-- ABA 1: DASHBOARD -->
+        <div id="tab-dashboard" class="tab-content pt-6">
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <!-- Coluna Esquerda: Estatísticas -->
                 <div class="lg:col-span-2 space-y-6">
                     <div class="flex items-center justify-between">
-                        <h2 class="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><i
-                                class="fas fa-chart-pie text-primary mr-3"></i>Estatísticas em Tempo Real</h2>
-                        <button onclick="fetchStats()"
-                            class="glass-effect text-primary hover:text-secondary transition-colors p-2 rounded-lg hover:shadow-md"><i
-                                class="fas fa-sync-alt"></i></button>
+                        <h2 style="font-size: var(--text-title);">Estatísticas em tempo real</h2>
+                        <button onclick="fetchStats()" type="button" class="icon-btn" aria-label="Atualizar estatísticas">
+                            <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                        </button>
                     </div>
                     <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-                        <div class="glass-effect p-4 rounded-xl text-center"><i
-                                class="fas fa-users text-primary text-2xl mb-2"></i>
-                            <div class="text-3xl font-bold text-primary" id="statsTotalInvited">-</div>
-                            <div class="text-sm text-gray-600 dark:text-gray-300">Total Convidados</div>
+                        <div class="well p-4">
+                            <div class="text-sm muted">Total convidados</div>
+                            <div class="fig text-3xl font-medium mt-2" id="statsTotalInvited">-</div>
                         </div>
-                        {% if party.ticket_price > 0 %}<div class="glass-effect p-4 rounded-xl text-center"><i
-                                class="fas fa-ticket-alt text-blue-600 text-2xl mb-2"></i>
-                            <div class="text-3xl font-bold text-blue-600" id="statsTotalPaidTickets">-</div>
-                            <div class="text-sm text-gray-600 dark:text-gray-300">Ingressos Pagos</div>
-                        </div>{% endif %}
-                        <div class="glass-effect p-4 rounded-xl text-center"><i
-                                class="fas fa-check-circle text-success text-2xl mb-2"></i>
-                            <div class="text-3xl font-bold text-success" id="statsEnteredCount">-</div>
-                            <div class="text-sm text-gray-600 dark:text-gray-300">Entraram</div>
+                        {% if party.ticket_price > 0 %}
+                        <div class="well p-4">
+                            <div class="text-sm muted">Ingressos pagos</div>
+                            <div class="fig text-3xl font-medium mt-2" id="statsTotalPaidTickets">-</div>
                         </div>
-                        <div class="glass-effect p-4 rounded-xl text-center"><i
-                                class="fas fa-times-circle text-danger text-2xl mb-2"></i>
-                            <div class="text-3xl font-bold text-danger" id="statsNotEnteredCount">-</div>
-                            <div class="text-sm text-gray-600 dark:text-gray-300">Não Entraram</div>
+                        {% endif %}
+                        <div class="well p-4">
+                            <div class="text-sm muted">Entraram</div>
+                            <div class="fig text-3xl font-medium mt-2" style="color: var(--color-success);" id="statsEnteredCount">-</div>
                         </div>
-                        <div class="glass-effect p-4 rounded-xl text-center"><i
-                                class="fas fa-percentage text-purple-600 text-2xl mb-2"></i>
-                            <div class="text-3xl font-bold text-purple-600" id="statsPercentageEntered">-%</div>
-                            <div class="text-sm text-gray-600 dark:text-gray-300">Comparecimento</div>
+                        <div class="well p-4">
+                            <div class="text-sm muted">Não entraram</div>
+                            <div class="fig text-3xl font-medium mt-2" style="color: var(--color-error);" id="statsNotEnteredCount">-</div>
                         </div>
-                        <div class="glass-effect p-4 rounded-xl text-center"><i
-                                class="fas fa-dollar-sign text-teal-600 text-2xl mb-2"></i>
-                            <div class="text-3xl font-bold text-teal-600" id="statsTotalRevenue">R$ -</div>
-                            <div class="text-sm text-gray-600 dark:text-gray-300">Faturamento</div>
+                        <div class="well p-4">
+                            <div class="text-sm muted">Comparecimento</div>
+                            <div class="fig text-3xl font-medium mt-2" style="color: var(--color-paid);" id="statsPercentageEntered">-%</div>
+                        </div>
+                        <div class="well p-4">
+                            <div class="text-sm muted">Faturamento</div>
+                            <div class="fig text-3xl font-medium mt-2" id="statsTotalRevenue">R$ -</div>
                         </div>
                     </div>
                 </div>
-                <!-- Coluna Direita: Gráfico e Ações Rápidas -->
+
                 <div class="space-y-6">
-                    <div class="glass-card p-4 rounded-xl">
-                        <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-2 text-center">Gráfico de
-                            Comparecimento</h3>
+                    <div class="well p-5">
+                        <h3 class="mb-3" style="font-size: var(--text-md);">Gráfico de comparecimento</h3>
                         <div class="relative h-48"><canvas id="attendanceChart"></canvas></div>
                     </div>
-                    <div class="glass-card p-4 rounded-xl">
-                        <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-3 flex items-center"><i
-                                class="fas fa-bolt text-yellow-500 mr-2"></i>Ações Rápidas</h3>
-                        <div class="flex flex-col space-y-2">
-                            <a href="#" onclick="showTab('add-invite'); return false;"
-                                class="w-full text-center bg-primary hover:bg-secondary text-white px-4 py-2 rounded-lg font-semibold transition-colors text-sm">Adicionar
-                                Convidado</a>
-                            <a href="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id) }}"
-                                target="_blank"
-                                class="w-full text-center glass-effect hover:bg-gray-200 dark:hover:bg-gray-700 text-primary dark:text-white px-4 py-2 rounded-lg font-semibold transition-colors text-sm">Ver
-                                Página Pública</a>
+                    <div class="well p-5">
+                        <h3 class="mb-3" style="font-size: var(--text-md);">Ações rápidas</h3>
+                        <div class="flex flex-col gap-2">
+                            <a href="#" onclick="showTab('add-invite'); return false;" class="btn btn--ink btn--sm w-full">
+                                Adicionar convidado
+                            </a>
+                            <a href="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id) }}" target="_blank" class="btn btn--card btn--sm w-full">
+                                Ver página pública
+                            </a>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- ABA 2: CONTEÚDO DA ANÁLISE DE CHECK-IN -->
-        <div id="tab-checkin-analytics" class="tab-content pt-6 hidden fade-in">
-            <div class="glass-card rounded-2xl shadow-inner p-6">
-                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
-                    <h2 class="text-2xl font-bold text-gray-900 dark:text-white flex items-center mb-3 sm:mb-0">
-                        <i class="fas fa-chart-line text-primary mr-3"></i>Check-ins por Período
-                    </h2>
-                    <div class="flex items-center gap-4">
-                        <div
-                            class="text-sm text-gray-600 dark:text-gray-400 bg-blue-100 dark:bg-gray-700/50 px-3 py-1.5 rounded-full text-center">
-                            <i class="fas fa-mouse-pointer mr-2"></i>Use o scroll para zoom e arraste para navegar
-                        </div>
-                        <button id="resetZoomBtn"
-                            class="hidden bg-gray-500 text-white px-3 py-1.5 rounded-full text-sm font-semibold hover:bg-gray-600 transition-colors">
-                            <i class="fas fa-search-minus mr-2"></i>Resetar Zoom
+        <!-- ABA 2: ANÁLISE DE CHECK-IN -->
+        <div id="tab-checkin-analytics" class="tab-content pt-6 hidden">
+            <div class="well p-6">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+                    <h2 style="font-size: var(--text-title);">Check-ins por período</h2>
+                    <div class="flex items-center gap-3">
+                        <span class="status-pill">Use o scroll para zoom e arraste para navegar</span>
+                        <button id="resetZoomBtn" type="button" class="hidden btn btn--card btn--sm">
+                            <i class="fas fa-search-minus" aria-hidden="true"></i>
+                            <span>Resetar zoom</span>
                         </button>
                     </div>
                 </div>
                 <div id="checkinChartContainer" class="relative h-96 w-full mt-4">
                     <canvas id="checkinHourlyChart"></canvas>
                 </div>
-                <div id="checkinChartInfo"
-                    class="text-center mt-2 text-sm font-semibold text-primary dark:text-secondary"></div>
+                <div id="checkinChartInfo" class="fig text-center mt-3 text-sm muted"></div>
             </div>
         </div>
 
-        <!-- ABA 3: CONTEÚDO DA LISTA DE CONVIDADOS -->
-        <div id="tab-guest-list" class="tab-content pt-6 hidden fade-in">
-            <div class="glass-card rounded-2xl shadow-inner p-6">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6">
-                    <h2 class="text-2xl font-bold text-gray-900 dark:text-white flex items-center mb-4 lg:mb-0"><i
-                            class="fas fa-users text-primary mr-3"></i>Lista de Convidados<span id="guestCount"
-                            class="ml-3 text-sm bg-primary text-white px-2 py-1 rounded-full">0</span></h2>
-                    <div class="flex flex-col sm:flex-row gap-3"><button onclick="exportGuests('csv')"
-                            class="bg-success text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors flex items-center justify-center space-x-2"><i
-                                class="fas fa-file-csv"></i><span>Exportar CSV</span></button><button
-                            onclick="exportGuests('pdf')"
-                            class="bg-danger text-white px-4 py-2 rounded-lg hover:bg-red-600 transition-colors flex items-center justify-center space-x-2"><i
-                                class="fas fa-file-pdf"></i><span>Exportar PDF</span></button></div>
-                </div>
-                <div class="flex flex-col sm:flex-row gap-4 mb-6">
-                    <div class="flex-1 relative"><i
-                            class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i><input
-                            type="text" id="searchInput" placeholder="Buscar por nome..."
-                            class="w-full pl-10 pr-4 py-3 glass-effect rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400">
+        <!-- ABA 3: LISTA DE CONVIDADOS -->
+        <div id="tab-guest-list" class="tab-content pt-6 hidden">
+            <div class="space-y-5">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <h2 style="font-size: var(--text-title);">Lista de convidados</h2>
+                        <span id="guestCount" class="status-pill fig">0</span>
+                    </div>
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="exportGuests('csv')" type="button" class="btn btn--card btn--sm">
+                            <i class="fas fa-file-csv" aria-hidden="true"></i>
+                            <span>Exportar CSV</span>
+                        </button>
+                        <button onclick="exportGuests('pdf')" type="button" class="btn btn--card btn--sm">
+                            <i class="fas fa-file-pdf" aria-hidden="true"></i>
+                            <span>Exportar PDF</span>
+                        </button>
                     </div>
                 </div>
 
-                <div class="hidden lg:block glass-effect rounded-xl overflow-hidden overflow-x-auto">
+                <div class="relative">
+                    <label for="searchInput" class="visually-hidden">Buscar convidado por nome</label>
+                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 muted" aria-hidden="true"></i>
+                    <input type="text" id="searchInput" placeholder="Buscar por nome..." class="field pl-10">
+                </div>
+
+                <div class="hidden lg:block data-table-wrap">
                     <div class="max-h-[500px] overflow-y-auto">
-                        <table class="w-full table-fixed min-w-[1000px]">
-                            <thead class="bg-gray-50 dark:bg-gray-800/50 sticky top-0 z-10">
+                        <table class="data-table min-w-[960px]">
+                            <thead style="background-color: var(--color-paper-2); position: sticky; top: 0; z-index: 10;">
                                 <tr>
-                                    <th class="sortable-header px-4 py-4 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
-                                        style="width: 25%" data-sort-by="name" onclick="setSort('name')">Nome<span
-                                            class="sort-icon"></span></th>
-                                    <th class="sortable-header px-4 py-4 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
-                                        style="width: 12%" data-sort-by="payment_status"
-                                        onclick="setSort('payment_status')">Pagamento<span class="sort-icon"></span>
-                                    </th>
-                                    <th class="sortable-header px-4 py-4 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
-                                        style="width: 12%" data-sort-by="purchased_by"
-                                        onclick="setSort('purchased_by')">Comprado Por<span class="sort-icon"></span>
-                                    </th>
-                                    <th class="sortable-header px-4 py-4 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
-                                        style="width: 12%" data-sort-by="entered" onclick="setSort('entered')">
-                                        Status<span class="sort-icon"></span></th>
-                                    <th class="sortable-header px-4 py-4 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
-                                        style="width: 18%" data-sort-by="check_in_time"
-                                        onclick="setSort('check_in_time')">Check-in<span class="sort-icon"></span></th>
-                                    <th class="px-4 py-4 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider"
-                                        style="width: 21%">Ações</th>
+                                    <th class="sortable-header" style="width: 25%" data-sort-by="name" onclick="setSort('name')">Nome<span class="sort-icon"></span></th>
+                                    <th class="sortable-header" style="width: 12%" data-sort-by="payment_status" onclick="setSort('payment_status')">Pagamento<span class="sort-icon"></span></th>
+                                    <th class="sortable-header" style="width: 12%" data-sort-by="purchased_by" onclick="setSort('purchased_by')">Comprado por<span class="sort-icon"></span></th>
+                                    <th class="sortable-header" style="width: 12%" data-sort-by="entered" onclick="setSort('entered')">Status<span class="sort-icon"></span></th>
+                                    <th class="sortable-header" style="width: 18%" data-sort-by="check_in_time" onclick="setSort('check_in_time')">Check-in<span class="sort-icon"></span></th>
+                                    <th style="width: 21%">Ações</th>
                                 </tr>
                             </thead>
-                            <tbody id="guestList" class="divide-y divide-gray-200 dark:divide-gray-700"></tbody>
+                            <tbody id="guestList"></tbody>
                         </table>
                     </div>
                 </div>
 
                 <div class="lg:hidden max-h-[500px] overflow-y-auto space-y-4" id="guestCardsList"></div>
-                <nav id="paginationControls" class="flex items-center justify-between mt-6 px-4 py-3"
-                    aria-label="Pagination"></nav>
+                <nav id="paginationControls" class="flex items-center justify-between mt-4 pt-4" style="border-top: 1px solid var(--color-rule);" aria-label="Paginação"></nav>
             </div>
         </div>
 
-        <!-- ABA 4: CONTEÚDO DE ADICIONAR & CONVIDAR -->
-        <div id="tab-add-invite" class="tab-content pt-6 hidden fade-in">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <!-- Card: Adicionar Convidado Gratuito -->
-                <div class="glass-card rounded-2xl shadow-inner p-6">
-                    <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center"><i
-                            class="fas fa-ticket-alt text-success mr-3"></i>Adicionar Convidado Gratuito</h2>
+        <!-- ABA 4: ADICIONAR & CONVIDAR -->
+        <div id="tab-add-invite" class="tab-content pt-6 hidden">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="well p-6">
+                    <h2 class="mb-4" style="font-size: var(--text-title);">Adicionar convidado gratuito</h2>
                     <form id="addGuestForm" class="space-y-4">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <div class="flex flex-col sm:flex-row gap-4">
-                            <div class="flex-1"><input type="text" id="guestName" placeholder="Nome do Convidado"
-                                    required
-                                    class="w-full px-4 py-3 glass-effect rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-400">
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <div class="flex-1">
+                                <label for="guestName" class="visually-hidden">Nome do convidado</label>
+                                <input type="text" id="guestName" placeholder="Nome do convidado" required class="field">
                             </div>
-                            <button type="submit"
-                                class="bg-gradient-to-r from-success to-green-600 text-white px-6 py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale flex items-center justify-center space-x-2"><i
-                                    class="fas fa-plus"></i><span>Adicionar</span></button>
+                            <button type="submit" class="btn btn--ink">
+                                <i class="fas fa-plus" aria-hidden="true"></i>
+                                <span>Adicionar</span>
+                            </button>
                         </div>
                     </form>
-                    <div id="newQrCodeArea" class="mt-6 p-4 glass-effect rounded-xl text-center" style="display:none;">
-                        <p id="guestAddedInfo" class="font-semibold mb-4"></p><img id="newGuestQrImage" src=""
-                            alt="QR Code" class="mx-auto mb-4 rounded-lg shadow-md"
-                            style="display:none; max-width: 150px;"><a id="downloadQrLink" href="#" download
-                            class="inline-flex items-center space-x-2 bg-primary text-white px-4 py-2 rounded-lg hover:bg-secondary transition-colors"
-                            style="display:none;"><i class="fas fa-download"></i><span>Baixar QR Code</span></a>
+                    <div id="newQrCodeArea" class="mt-6 p-4 stock text-center" style="display:none;">
+                        <p id="guestAddedInfo" class="font-medium mb-4"></p>
+                        <img id="newGuestQrImage" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="QR Code" class="mx-auto mb-4 rounded-md" style="display:none; max-width: 150px;">
+                        <a id="downloadQrLink" href="#" download class="btn btn--ink btn--sm" style="display:none;">
+                            <i class="fas fa-download" aria-hidden="true"></i>
+                            <span>Baixar QR Code</span>
+                        </a>
                     </div>
                 </div>
 
-                <!-- Card: Convidar para Pagar Ingresso -->
-                <div class="glass-card rounded-2xl shadow-inner p-6">
-                    <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center"><i
-                            class="fas fa-money-check-alt text-blue-500 mr-3"></i>Convidar para Pagar Ingresso</h2>
+                <div class="well p-6">
+                    <h2 class="mb-4" style="font-size: var(--text-title);">Convidar para pagar ingresso</h2>
                     {% if party.ticket_price > 0 %}
                     <form id="inviteForPaymentForm" class="space-y-4">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <div class="flex flex-col sm:flex-row gap-4">
-                            <div class="flex-1"><input type="text" id="guestNameForPayment"
-                                    placeholder="Nome do Convidado para Pagamento" required
-                                    class="w-full px-4 py-3 glass-effect rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400">
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <div class="flex-1">
+                                <label for="guestNameForPayment" class="visually-hidden">Nome do convidado para pagamento</label>
+                                <input type="text" id="guestNameForPayment" placeholder="Nome do convidado para pagamento" required class="field">
                             </div>
-                            <button type="submit"
-                                class="bg-gradient-to-r from-blue-500 to-blue-600 text-white px-6 py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale flex items-center justify-center space-x-2"><i
-                                    class="fas fa-link"></i><span>Gerar Link</span></button>
+                            <button type="submit" class="btn btn--ink">
+                                <i class="fas fa-link" aria-hidden="true"></i>
+                                <span>Gerar link</span>
+                            </button>
                         </div>
                     </form>
-                    <div id="paymentLinkArea" class="mt-6 p-4 glass-effect rounded-xl text-center"
-                        style="display:none;">
-                        <p id="paymentLinkInfo" class="font-semibold mb-4"></p>
-                        <div class="relative mb-4">
-                            <input type="text" id="generatedPaymentLink" readonly
-                                class="w-full text-xs px-2 py-2 bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 break-all">
-                            <button onclick="copyToClipboard('#generatedPaymentLink', '#copyPaymentLinkIcon')"
-                                class="absolute right-1 top-1/2 -translate-y-1/2 bg-primary text-white p-2 rounded-md hover:bg-secondary transition-colors text-xs"><i
-                                    id="copyPaymentLinkIcon" class="fas fa-copy"></i></button>
+                    <div id="paymentLinkArea" class="mt-6 p-4 stock text-center" style="display:none;">
+                        <p id="paymentLinkInfo" class="font-medium mb-4"></p>
+                        <div class="relative mb-3">
+                            <input type="text" id="generatedPaymentLink" readonly class="field fig text-xs pr-12">
+                            <button type="button" onclick="copyToClipboard('#generatedPaymentLink', '#copyPaymentLinkIcon')" class="icon-btn absolute right-1 top-1/2 -translate-y-1/2" style="width: 34px; height: 34px;" aria-label="Copiar link de pagamento">
+                                <i id="copyPaymentLinkIcon" class="fas fa-copy" aria-hidden="true"></i>
+                            </button>
                         </div>
-                        <p class="text-sm text-gray-600 dark:text-gray-400">Copie e envie este link para o convidado.
-                        </p>
+                        <p class="text-sm muted">Copie e envie este link para o convidado.</p>
                     </div>
                     {% else %}
-                    <div class="bg-yellow-100 dark:bg-yellow-900/50 border-l-4 border-yellow-500 text-yellow-700 dark:text-yellow-300 p-4 rounded-r-lg"
-                        role="alert">
-                        <p class="font-bold">Defina o Preço do Ingresso</p>
-                        <p>Para gerar links de pagamento, <a href="#" onclick="showTab('settings'); return false;"
-                                class="font-bold underline hover:text-yellow-500">defina o valor do ingresso</a> nas
-                            Configurações.</p>
+                    <div class="flash-banner" role="alert">
+                        <p class="font-semibold">Defina o preço do ingresso</p>
+                        <p class="mt-1">Para gerar links de pagamento, <a href="#" onclick="showTab('settings'); return false;" class="underline font-medium">defina o valor do ingresso</a> nas Configurações.</p>
                     </div>
                     {% endif %}
                 </div>
             </div>
         </div>
 
-        <!-- ABA 5: CONTEÚDO DE CUSTOMIZAR CONVITE -->
-        <div id="tab-customize-invite" class="tab-content pt-6 hidden fade-in">
+        <!-- ABA 5: CUSTOMIZAR CONVITE -->
+        <div id="tab-customize-invite" class="tab-content pt-6 hidden">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div class="space-y-6">
-                    <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center"><i
-                            class="fas fa-paint-brush text-primary mr-3"></i>Escolha a Fonte</h2>
-                    <p class="text-gray-600 dark:text-gray-300 mb-4">Escolha a fonte para o nome da sua festa no
-                        convite:</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="font-selection-container">
-                        <!-- Font buttons will be loaded here by JavaScript -->
+                <div class="space-y-5">
+                    <div>
+                        <h2 style="font-size: var(--text-title);">Escolha a fonte</h2>
+                        <p class="text-sm muted mt-1">Defina a tipografia usada para o nome da festa no convite:</p>
                     </div>
-                    <button id="saveFontButton"
-                        class="mt-6 w-full bg-gradient-to-r from-primary to-secondary text-white py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale">Salvar
-                        Fonte Escolhida</button>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="font-selection-container"></div>
+                    <button id="saveFontButton" type="button" class="btn btn--ink w-full">
+                        Salvar fonte escolhida
+                    </button>
                 </div>
-                <div class="glass-card rounded-2xl shadow-inner p-6 flex flex-col items-center justify-center">
-                    <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center"><i
-                            class="fas fa-eye text-primary mr-3"></i>Pré-visualização do Convite</h2>
-                    <div id="invite-preview-container"
-                        class="w-full max-w-sm border border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden shadow-lg bg-white dark:bg-gray-800">
-                        <!-- Conteúdo do convite será carregado aqui -->
-                        <div class="p-4 text-center text-gray-500 dark:text-gray-400">
+
+                <div class="well p-6 flex flex-col items-center justify-center">
+                    <h2 class="mb-5" style="font-size: var(--text-title);">Pré-visualização do convite</h2>
+                    <div id="invite-preview-container" class="w-full max-w-sm stock overflow-hidden">
+                        <div class="p-6 text-center muted text-sm">
                             Carregando pré-visualização...
                         </div>
                     </div>
@@ -478,191 +406,162 @@
             </div>
         </div>
 
-        <!-- ABA 6: CONTEÚDO DAS CONFIGURAÇÕES -->
-        <div id="tab-settings" class="tab-content pt-6 hidden fade-in">
+        <!-- ABA 6: CONFIGURAÇÕES -->
+        <div id="tab-settings" class="tab-content pt-6 hidden">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <!-- Coluna Principal (2/3) -->
-                <div class="md:col-span-2 space-y-6">
-                    <div class="glass-card rounded-2xl shadow-inner p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center"><i
-                                class="fas fa-edit text-primary mr-3"></i>Informações Principais</h2>
+                <div class="md:col-span-2">
+                    <div class="well p-6">
+                        <h2 class="mb-5" style="font-size: var(--text-title);">Informações principais</h2>
                         <form id="updatePartyDetailsForm" data-party-id="{{ party.id }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="space-y-4">
-                                <div><label for="party_name"
-                                        class="block text-sm font-medium text-gray-700 dark:text-gray-300">Nome da
-                                        Festa:</label><input type="text" name="party_name" id="party_name"
-                                        value="{{ party.name }}" required
-                                        class="mt-1 w-full text-sm glass-effect rounded-lg p-2 focus:ring-primary focus:border-primary">
+                                <div>
+                                    <label for="party_name" class="field-label">Nome da festa</label>
+                                    <input type="text" name="party_name" id="party_name" value="{{ party.name }}" required class="field">
                                 </div>
-                                <div><label for="public_description"
-                                        class="block text-sm font-medium text-gray-700 dark:text-gray-300">Descrição
-                                        Pública:</label><textarea name="public_description" id="public_description"
-                                        rows="4"
-                                        class="mt-1 w-full text-sm glass-effect rounded-lg p-2 focus:ring-primary focus:border-primary">{{ party.public_description or '' }}</textarea>
+                                <div>
+                                    <label for="public_description" class="field-label">Descrição pública</label>
+                                    <textarea name="public_description" id="public_description" rows="4" class="field">{{ party.public_description or '' }}</textarea>
                                 </div>
-                                <hr class="dark:border-gray-700">
-                                <div><label for="ticket_price"
-                                        class="block text-sm font-medium text-gray-700 dark:text-gray-300">Preço do
-                                        Ingresso (R$):</label><input type="number" step="0.01" min="0"
-                                        name="ticket_price" id="ticket_price"
-                                        value="{{ '%.2f' | format(party.ticket_price) }}"
-                                        class="mt-1 w-full text-sm glass-effect rounded-lg p-2 focus:ring-primary focus:border-primary">
-                                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Defina 0.00 para ingresso
-                                        gratuito.</p>
+                                <hr style="border-color: var(--color-rule);">
+                                <div>
+                                    <label for="ticket_price" class="field-label">Preço do ingresso (R$)</label>
+                                    <input type="number" step="0.01" min="0" name="ticket_price" id="ticket_price" value="{{ '%.2f' | format(party.ticket_price) }}" class="field fig">
+                                    <p class="text-xs muted mt-1">Defina 0.00 para ingresso gratuito.</p>
                                 </div>
-                                <div class="flex items-center"><input type="checkbox" name="allow_public_purchase"
-                                        id="allow_public_purchase"
-                                        class="h-4 w-4 text-primary rounded border-gray-300 focus:ring-primary" {% if
-                                        party.allow_public_purchase %}checked{% endif %}><label
-                                        for="allow_public_purchase"
-                                        class="ml-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Permitir
-                                        compra direta pela página pública</label></div>
-                                <hr class="dark:border-gray-700">
-                                <div><label for="location"
-                                        class="block text-sm font-medium text-gray-700 dark:text-gray-300">Localização
-                                        do Evento (Endereço):</label><input type="text" name="location" id="location"
-                                        value="{{ party.location or '' }}"
-                                        placeholder="Ex: Rua Exemplo, 123 - Cidade, Estado"
-                                        class="mt-1 w-full text-sm glass-effect rounded-lg p-2 focus:ring-primary focus:border-primary">
+                                <div class="flex items-center gap-2">
+                                    <input type="checkbox" name="allow_public_purchase" id="allow_public_purchase" class="h-4 w-4" {% if party.allow_public_purchase %}checked{% endif %}>
+                                    <label for="allow_public_purchase" class="text-sm font-medium">Permitir compra direta pela página pública</label>
                                 </div>
-                                <div class="grid grid-cols-2 gap-4">
-                                    <div><label for="event_date"
-                                            class="block text-sm font-medium text-gray-700 dark:text-gray-300">Data:</label><input
-                                            type="date" name="event_date" id="event_date"
-                                            value="{{ party.event_date.strftime('%Y-%m-%d') if party.event_date else '' }}"
-                                            class="mt-1 w-full text-sm glass-effect rounded-lg p-2 focus:ring-primary focus:border-primary">
+                                <hr style="border-color: var(--color-rule);">
+                                <div>
+                                    <label for="location" class="field-label">Localização do evento (endereço)</label>
+                                    <input type="text" name="location" id="location" value="{{ party.location or '' }}" placeholder="Ex: Rua Exemplo, 123 - Cidade, Estado" class="field">
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label for="event_date" class="field-label">Data</label>
+                                        <input type="date" name="event_date" id="event_date" value="{{ party.event_date.strftime('%Y-%m-%d') if party.event_date else '' }}" class="field fig">
                                     </div>
-                                    <div><label for="event_time"
-                                            class="block text-sm font-medium text-gray-700 dark:text-gray-300">Hora:</label><input
-                                            type="time" name="event_time" id="event_time"
-                                            value="{{ party.event_time.strftime('%H:%M') if party.event_time else '' }}"
-                                            class="mt-1 w-full text-sm glass-effect rounded-lg p-2 focus:ring-primary focus:border-primary">
+                                    <div>
+                                        <label for="event_time" class="field-label">Hora</label>
+                                        <input type="time" name="event_time" id="event_time" value="{{ party.event_time.strftime('%H:%M') if party.event_time else '' }}" class="field fig">
                                     </div>
                                 </div>
-                                <button type="submit"
-                                    class="w-full bg-gradient-to-r from-primary to-secondary text-white py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale">Salvar
-                                    Alterações</button>
+                                <button type="submit" class="btn btn--ink w-full">
+                                    Salvar alterações
+                                </button>
                             </div>
                         </form>
                     </div>
                 </div>
-                <!-- Coluna Lateral (1/3) -->
+
                 <div class="space-y-6">
-                    <div class="glass-card rounded-2xl shadow-inner p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center"><i
-                                class="fas fa-image text-purple-500 mr-3"></i>Logo & Identidade</h2>
-                        <form id="uploadLogoForm" data-party-id="{{ party.id }}" enctype="multipart/form-data">
+                    <div class="well p-6">
+                        <h2 class="mb-4" style="font-size: var(--text-title);">Logo e identidade</h2>
+                        <form id="uploadLogoForm" data-party-id="{{ party.id }}" enctype="multipart/form-data" class="space-y-3">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            {% if party.logo_filename %}<img id="partyLogoImage"
-                                src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + party.logo_filename) }}?v={{ range(1, 1000) | random }}"
-                                alt="Logo atual"
-                                class="w-24 h-24 rounded-full object-cover my-2 border-2 border-primary mx-auto">{%
-                            endif %}
-                            <input type="file" name="party_logo" id="party_logo"
-                                class="text-sm text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-primary hover:file:bg-blue-100 w-full">
-                            <button type="submit"
-                                class="mt-2 w-full text-sm bg-primary text-white py-2 px-3 rounded-lg hover:bg-secondary"><i
-                                    class="fas fa-upload mr-2"></i>Enviar Logo</button>
+                            {% if party.logo_filename %}
+                            <img id="partyLogoImage" src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + party.logo_filename) }}?v={{ range(1, 1000) | random }}" alt="Logo atual" class="w-24 h-24 rounded-full object-cover mx-auto" style="border: 1px solid var(--color-rule);">
+                            {% endif %}
+                            <input type="file" name="party_logo" id="party_logo" class="text-sm muted w-full">
+                            <button type="submit" class="btn btn--card btn--sm w-full">
+                                <i class="fas fa-upload" aria-hidden="true"></i>
+                                <span>Enviar logo</span>
+                            </button>
                         </form>
                     </div>
-                    <div class="glass-card rounded-2xl shadow-inner p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center"><i
-                                class="fas fa-share-alt text-teal-500 mr-3"></i>Links & Compartilhamento</h2>
-                        <div class="space-y-4">
-                            {% if party.owner == current_user %}<div class="space-y-1"><label
-                                    class="block text-sm font-medium text-gray-700 dark:text-gray-300">Código de
-                                    Colaborador:</label>
-                                <div class="relative"><input type="text" id="shareCode" value="{{ party.share_code }}"
-                                        readonly
-                                        class="w-full text-lg font-mono tracking-widest px-2 py-2 bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 break-all"><button
-                                        onclick="copyToClipboard('#shareCode', '#copyShareBtnIcon')"
-                                        class="absolute right-1 top-1/2 -translate-y-1/2 bg-purple-500 text-white p-2 rounded-md hover:bg-purple-600 transition-colors text-xs"><i
-                                            id="copyShareBtnIcon" class="fas fa-copy"></i></button></div>
-                            </div>{% endif %}
-                            <div class="space-y-1">
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Link da Página
-                                    Pública:</label>
-                                <div class="relative">
-                                    <input type="text" id="shareableLink"
-                                        value="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id, _external=True) }}"
-                                        readonly
-                                        class="w-full text-xs px-2 py-2 bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 break-all">
-                                    <button onclick="copyToClipboard('#shareableLink', '#copyBtnIcon')"
-                                        class="absolute right-1 top-1/2 -translate-y-1/2 bg-primary text-white p-2 rounded-md hover:bg-secondary transition-colors text-xs">
-                                        <i id="copyBtnIcon" class="fas fa-copy"></i>
-                                    </button>
-                                </div>
-                                <a href="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id) }}"
-                                    target="_blank" class="inline-block mt-2 text-sm text-primary hover:underline">
-                                    Abrir página pública <i class="fas fa-external-link-alt ml-1"></i>
-                                </a>
+
+                    <div class="well p-6 space-y-4">
+                        <h2 style="font-size: var(--text-title);">Links e compartilhamento</h2>
+                        {% if party.owner == current_user %}
+                        <div>
+                            <label for="shareCode" class="field-label">Código de colaborador</label>
+                            <div class="relative">
+                                <input type="text" id="shareCode" value="{{ party.share_code }}" readonly class="field fig pr-12">
+                                <button type="button" onclick="copyToClipboard('#shareCode', '#copyShareBtnIcon')" class="icon-btn absolute right-1 top-1/2 -translate-y-1/2" style="width: 34px; height: 34px;" aria-label="Copiar código de colaborador">
+                                    <i id="copyShareBtnIcon" class="fas fa-copy" aria-hidden="true"></i>
+                                </button>
                             </div>
                         </div>
+                        {% endif %}
+
+                        <div>
+                            <label for="shareableLink" class="field-label">Link da página pública</label>
+                            <div class="relative">
+                                <input type="text" id="shareableLink" value="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id, _external=True) }}" readonly class="field fig text-xs pr-12">
+                                <button type="button" onclick="copyToClipboard('#shareableLink', '#copyBtnIcon')" class="icon-btn absolute right-1 top-1/2 -translate-y-1/2" style="width: 34px; height: 34px;" aria-label="Copiar link público">
+                                    <i id="copyBtnIcon" class="fas fa-copy" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <a href="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id) }}" target="_blank" class="inline-block mt-2 text-sm underline">
+                                Abrir página pública <i class="fas fa-external-link-alt ml-1" aria-hidden="true"></i>
+                            </a>
+                        </div>
                     </div>
-                    <div
-                        class="glass-card rounded-2xl shadow-inner p-6 border-2 border-transparent dark:border-transparent hover:border-danger dark:hover:border-danger transition-colors">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center"><i
-                                class="fas fa-exclamation-triangle text-danger mr-3"></i>Zona de Perigo</h2>
-                        <form id="toggleGuestCountForm" data-party-id="{{ party.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label
-                                class="block text-sm font-medium text-gray-700 dark:text-gray-300">Visibilidade da
-                                Contagem de Convidados:</label>
-                            <div class="flex items-center justify-between mt-1"><span
-                                    class="text-sm font-bold {{ 'text-green-500' if party.show_guest_count else 'text-red-500' }}">{%
-                                    if party.show_guest_count %} Visível {% else %} Oculto {% endif %}</span><button
-                                    type="submit"
-                                    class="text-xs bg-gray-500 text-white py-1 px-3 rounded-lg hover:bg-gray-600">{% if
-                                    party.show_guest_count %} Ocultar {% else %} Mostrar {% endif %}</button></div>
+
+                    <div class="well p-6">
+                        <h2 class="mb-3" style="font-size: var(--text-title);">Privacidade da lista</h2>
+                        <form id="toggleGuestCountForm" data-party-id="{{ party.id }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <label class="field-label">Contagem de convidados na página pública</label>
+                            <div class="flex items-center justify-between mt-2">
+                                <span class="status-pill {{ 'status-pill--paid' if party.show_guest_count else 'status-pill--error' }}">
+                                    {% if party.show_guest_count %}Visível{% else %}Oculto{% endif %}
+                                </span>
+                                <button type="submit" class="btn btn--card btn--sm">
+                                    {% if party.show_guest_count %}Ocultar{% else %}Mostrar{% endif %}
+                                </button>
+                            </div>
                         </form>
                     </div>
                 </div>
             </div>
         </div>
     </div>
+</div>
 
-    <!-- MODAIS -->
-    <div id="confirmationModal"
-        class="modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60 hidden opacity-0 visibility-hidden">
-        <div class="modal-content glass-card rounded-2xl shadow-2xl p-6 w-full max-w-md text-center">
-            <h3 id="modalTitle" class="text-xl font-bold text-gray-900 dark:text-white mb-4"></h3>
-            <p id="modalMessage" class="text-gray-600 dark:text-gray-400 mb-6"></p>
-            <div class="flex justify-center gap-4"><button id="modalCancelBtn"
-                    class="bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-200 px-6 py-2 rounded-lg font-semibold hover:opacity-80 transition-opacity">Cancelar</button><button
-                    id="modalConfirmBtn"
-                    class="bg-danger text-white px-6 py-2 rounded-lg font-bold hover:opacity-80 transition-opacity">Confirmar</button>
-            </div>
+<!-- MODAIS -->
+<div id="confirmationModal" class="modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60 hidden opacity-0 visibility-hidden">
+    <div class="modal-content stock p-6 w-full max-w-md text-center">
+        <h3 id="modalTitle" class="mb-3" style="font-size: var(--text-title);"></h3>
+        <p id="modalMessage" class="muted mb-6 text-sm"></p>
+        <div class="flex justify-center gap-3">
+            <button id="modalCancelBtn" type="button" class="btn btn--ghost">Cancelar</button>
+            <button id="modalConfirmBtn" type="button" class="btn btn--danger">Confirmar</button>
         </div>
     </div>
-    <div id="editModal"
-        class="modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60 hidden opacity-0 visibility-hidden">
-        <div class="modal-content glass-card rounded-2xl shadow-2xl p-6 w-full max-w-md">
-            <h3 id="editModalTitle" class="text-xl font-bold text-gray-900 dark:text-white mb-4">Editar Nome do
-                Convidado</h3>
-            <div><label for="editModalInput" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Novo
-                    nome:</label><input type="text" id="editModalInput"
-                    class="mt-1 w-full px-4 py-3 glass-effect rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent">
-            </div>
-            <div class="flex justify-end gap-4 mt-6"><button id="editModalCancelBtn"
-                    class="bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-200 px-6 py-2 rounded-lg font-semibold hover:opacity-80 transition-opacity">Cancelar</button><button
-                    id="editModalConfirmBtn"
-                    class="bg-primary text-white px-6 py-2 rounded-lg font-bold hover:opacity-80 transition-opacity">Salvar</button>
-            </div>
-        </div>
-    </div>
-    <div id="qrCodeModal"
-        class="modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60 hidden opacity-0 visibility-hidden">
-        <div class="modal-content glass-card rounded-2xl shadow-2xl p-6 w-full max-w-xs text-center">
-            <h3 id="qrModalTitle" class="text-lg font-bold text-gray-900 dark:text-white mb-4"></h3><img
-                id="qrModalImage" src="" alt="QR Code" class="mx-auto mb-4 rounded-lg shadow-md w-full max-w-[250px]"><a
-                id="qrModalDownload" href="#" download
-                class="inline-flex items-center space-x-2 bg-primary text-white px-4 py-2 rounded-lg hover:bg-secondary transition-colors"><i
-                    class="fas fa-download"></i><span>Baixar</span></a><button id="qrModalCloseBtn"
-                class="mt-4 text-sm text-gray-500 dark:text-gray-400 hover:underline">Fechar</button>
-        </div>
-    </div>
-    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-3 w-full max-w-xs"></div>
+</div>
 
-</body>
+<div id="editModal" class="modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60 hidden opacity-0 visibility-hidden">
+    <div class="modal-content stock p-6 w-full max-w-md">
+        <h3 id="editModalTitle" class="mb-4" style="font-size: var(--text-title);">Editar nome do convidado</h3>
+        <div>
+            <label for="editModalInput" class="field-label">Novo nome</label>
+            <input type="text" id="editModalInput" class="field">
+        </div>
+        <div class="flex justify-end gap-3 mt-6">
+            <button id="editModalCancelBtn" type="button" class="btn btn--ghost">Cancelar</button>
+            <button id="editModalConfirmBtn" type="button" class="btn btn--ink">Salvar</button>
+        </div>
+    </div>
+</div>
+
+<div id="qrCodeModal" class="modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60 hidden opacity-0 visibility-hidden">
+    <div class="modal-content stock p-6 w-full max-w-xs text-center">
+        <h3 id="qrModalTitle" class="mb-4" style="font-size: var(--text-title);"></h3>
+        <img id="qrModalImage" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="QR Code" class="mx-auto mb-4 rounded-md w-full max-w-[250px]">
+        <div class="flex flex-col gap-2">
+            <a id="qrModalDownload" href="#" download class="btn btn--ink w-full">
+                <i class="fas fa-download" aria-hidden="true"></i>
+                <span>Baixar</span>
+            </a>
+            <button id="qrModalCloseBtn" type="button" class="btn btn--ghost btn--sm w-full">Fechar</button>
+        </div>
+    </div>
+</div>
+
+<div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-3 w-full max-w-xs"></div>
 {% endblock %}
 
 

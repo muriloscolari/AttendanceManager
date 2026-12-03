@@ -2,11 +2,12 @@
 <html lang="pt-BR" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" id="themeColorMeta" content="#040d2a">
+    <meta name="description" content="QRPass: listas de convidados, QR Codes únicos, vendas via Pix e scanner web em tempo real para seus eventos.">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{% block title %}QRPass - Sistema de Controle de Acesso{% endblock %}</title>
+    <title>{% block title %}QRPass - Controle de Acesso para Eventos{% endblock %}</title>
     <script>
-        // Injeta o token CSRF em todas as requisições same-origin mutáveis.
         (function () {
             const meta = document.querySelector('meta[name="csrf-token"]');
             const token = meta ? meta.content : '';
@@ -34,200 +35,137 @@
             };
         })();
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="{{ url_for('static', filename='js/tailwind-3.4.16.js') }}"></script>
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js" integrity="sha384-9MhbyIRcBVQiiC7FSd7T38oJNj2Zh+EfxS7/vjhBi4OOT78NlHSnzM31EZRWR1LZ" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha384-fXdIufVbE9aU7STmdk/DWK0imNOozId9fTwzM/gi0NfPjphEIC3gq0M760UnsKVy" crossorigin="anonymous"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.2.0/css/all.min.css" rel="stylesheet" integrity="sha384-SOnAn/m2fVJCwnbEYgD4xzrPtvsXdElhOVvR8ND1YjB5nhGNwwf7nBQlhfAwHAZC" crossorigin="anonymous">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='logo.png') }}" type="image/x-icon">
     <script>
         tailwind.config = {
             darkMode: 'class',
             theme: {
                 extend: {
-                    colors: {
-                        primary: '#3b82f6',
-                        secondary: '#1e40af',
-                        success: '#10b981',
-                        warning: '#f59e0b',
-                        danger: '#ef4444',
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        mono: ['"Geist Mono"', 'ui-monospace', 'monospace'],
                     },
-                    animation: {
-                        'pulse-slow': 'pulse 6s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    colors: {
+                        primary: 'var(--color-accent)',
+                        secondary: 'var(--color-accent-2)',
+                        success: 'var(--color-success)',
+                        warning: 'var(--color-warning)',
+                        danger: 'var(--color-error)',
                     }
                 }
             }
         }
     </script>
-    <style>
-        .glass-effect {
-            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-        }
-        .dark .glass-effect {
-            background: rgba(0, 0, 0, 0.3);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        .glass-card {
-            backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-            background: rgba(255, 255, 255, 0.9);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-        }
-        .dark .glass-card {
-            background: rgba(17, 24, 39, 0.7); /* Um pouco mais opaco para legibilidade */
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        .glass-header {
-            backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
-            background: rgba(255, 255, 255, 0.8);
-        }
-        .dark .glass-header {
-            background: rgba(0, 0, 0, 0.5);
-        }
-        .hover-scale { transition: transform 0.2s ease; }
-        .hover-scale:hover { transform: scale(1.02); }
-        .logo-image { height: 48px; width: auto; transition: filter 0.3s ease; }
-        .dark .logo-image { filter: brightness(0) invert(1); }
-        .light .logo-image { filter: none; }
-        @media (max-width: 640px) { .logo-image { height: 40px; } }
-        .fade-in { animation: fadeIn 0.5s ease-in; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-
-        /* Estilos para o Modal de Ingresso */
-        .modal-enter {
-            animation: modal-enter 0.3s ease-out;
-        }
-        .modal-leave {
-            animation: modal-leave 0.2s ease-in forwards;
-        }
-        @keyframes modal-enter {
-            from {
-                opacity: 0;
-                transform: scale(0.95);
-            }
-            to {
-                opacity: 1;
-                transform: scale(1);
-            }
-        }
-        @keyframes modal-leave {
-            from {
-                opacity: 1;
-                transform: scale(1);
-            }
-            to {
-                opacity: 0;
-                transform: scale(0.95);
-            }
-        }
-    </style>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js" integrity="sha384-9MhbyIRcBVQiiC7FSd7T38oJNj2Zh+EfxS7/vjhBi4OOT78NlHSnzM31EZRWR1LZ" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha384-fXdIufVbE9aU7STmdk/DWK0imNOozId9fTwzM/gi0NfPjphEIC3gq0M760UnsKVy" crossorigin="anonymous"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.2.0/css/all.min.css" rel="stylesheet" integrity="sha384-SOnAn/m2fVJCwnbEYgD4xzrPtvsXdElhOVvR8ND1YjB5nhGNwwf7nBQlhfAwHAZC" crossorigin="anonymous">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/hallmark.css') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='logo.png') }}" type="image/x-icon">
+    {% block head_extra %}{% endblock %}
 </head>
-<body class="bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-blue-900 dark:to-indigo-900 min-h-screen transition-all duration-300 text-gray-800 dark:text-gray-200 overflow-x-hidden">
-    <div class="fixed inset-0 overflow-hidden pointer-events-none -z-10">
-        <div class="absolute -top-40 -right-40 w-80 h-80 bg-purple-300 dark:bg-purple-600 rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-50 animate-pulse-slow"></div>
-        <div class="absolute -bottom-40 -left-40 w-80 h-80 bg-blue-300 dark:bg-blue-600 rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-50 animate-pulse-slow animation-delay-2000"></div>
-        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-indigo-300 dark:bg-indigo-600 rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-50 animate-pulse-slow animation-delay-4000"></div>
-    </div>
-      <header class="glass-header sticky top-0 z-50 shadow-lg">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <div class="flex items-center justify-between">
-                <a href="{{ url_for('main.landing') }}" class="flex items-center space-x-3">
-                    <img src="{{ url_for('static', filename='logo.png') }}" alt="QRPass Logo" class="logo-image">
-                    <div>
-                        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">QRPass</h1>
-                    </div>
-                </a>
-                <div class="flex items-center space-x-2 sm:space-x-4">
-                    {% if current_user.is_authenticated %}
-                        <a href="{{ url_for('main.dashboard') }}" class="hidden sm:inline-block text-gray-700 dark:text-gray-300 hover:text-primary dark:hover:text-primary-light font-semibold transition-colors">Minhas Festas</a>
-                        <a href="{{ url_for('main.my_invitations') }}" class="hidden sm:inline-block text-gray-700 dark:text-gray-300 hover:text-primary dark:hover:text-primary-light font-semibold transition-colors">Meus Ingressos</a>
-                        <a href="{{ url_for('auth.logout') }}" class="hidden sm:inline-block text-gray-700 dark:text-gray-300 hover:text-primary dark:hover:text-primary-light font-semibold transition-colors">Sair</a>
-                    {% endif %}
-                    {% block header_actions %}
-                        {% endblock %}
-                    <button id="darkModeToggle" class="glass-effect text-gray-700 dark:text-gray-300 p-3 rounded-xl hover:shadow-lg transition-all duration-200 hover-scale">
-                        <i class="fas fa-moon dark:hidden text-lg"></i>
-                        <i class="fas fa-sun hidden dark:inline text-lg"></i>
-                    </button>
-                </div>
-            </div>
+<body {% block body_attrs %}{% endblock %}>
+    <header class="site-nav">
+        <div class="container site-nav__inner">
+            <a href="{{ url_for('main.landing') }}" class="site-nav__brand" aria-label="QRPass Página Inicial">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="" width="36" height="36" class="logo-image">
+                <span>QRPass</span>
+            </a>
+            <nav class="site-nav__links" aria-label="Navegação principal">
+                {% if current_user.is_authenticated %}
+                    <a href="{{ url_for('main.dashboard') }}" class="nav-link hidden md:inline-flex">Minhas Festas</a>
+                    <a href="{{ url_for('main.my_invitations') }}" class="nav-link hidden md:inline-flex">Meus Ingressos</a>
+                    <a href="{{ url_for('auth.logout') }}" class="nav-link hidden md:inline-flex">Sair</a>
+                {% endif %}
+                {% block header_actions %}{% endblock %}
+                {% if request.endpoint not in ('public.public_scanner', 'party.party_manager') %}
+                    <a href="{{ url_for('public.public_scanner') }}" class="btn btn--card btn--sm sm:hidden">
+                        <i class="fas fa-qrcode" aria-hidden="true"></i>
+                        <span>Scanner</span>
+                    </a>
+                {% endif %}
+                <button id="darkModeToggle" type="button" class="icon-btn" aria-label="Alternar tema claro ou escuro">
+                    <i class="fas fa-moon dark:hidden" aria-hidden="true"></i>
+                    <i class="fas fa-sun hidden dark:inline" aria-hidden="true"></i>
+                </button>
+            </nav>
         </div>
     </header>
+    {% if current_user.is_authenticated %}
+    <nav class="md:hidden" aria-label="Atalhos móveis" style="border-bottom: 1px solid var(--color-rule); background-color: var(--color-paper-2);">
+        <div class="container flex items-center justify-between gap-2 py-2 overflow-x-auto">
+            <a href="{{ url_for('main.dashboard') }}" class="nav-link text-xs">Minhas Festas</a>
+            <a href="{{ url_for('main.my_invitations') }}" class="nav-link text-xs">Meus Ingressos</a>
+            <a href="{{ url_for('public.public_scanner') }}" class="nav-link text-xs">Scanner</a>
+            <a href="{{ url_for('auth.logout') }}" class="nav-link text-xs">Sair</a>
+        </div>
+    </nav>
+    {% endif %}
 
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 relative z-10">
+    <main class="{% block main_class %}container py-8{% endblock %}">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
+                <div class="container my-4">
                 {% for category, message in messages %}
-                <div class="mb-4 p-4 rounded-lg text-white font-semibold
-                    {% if category == 'danger' %} bg-red-500/80
-                    {% elif category == 'success' %} bg-green-500/80
-                    {% else %} bg-blue-500/80
-                    {% endif %}">
-                    {{ message }}
-                </div>
+                    <div class="flash-banner {% if category == 'danger' %}flash-banner--danger{% elif category == 'success' %}flash-banner--success{% endif %}" role="status">
+                        {{ message }}
+                    </div>
                 {% endfor %}
+                </div>
             {% endif %}
         {% endwith %}
 
-        {% block content %}
-            {% endblock %}
+        {% block content %}{% endblock %}
     </main>
 
-    <footer class="text-center py-8 px-4">
-        <div class="text-sm text-gray-500 dark:text-gray-400">
-            <a href="{{ url_for('main.landing') }}" class="hover:text-primary">Início</a>
-            <span class="mx-2">·</span>
-            <a href="{{ url_for('main.about') }}" class="hover:text-primary">Sobre</a>
-            <span class="mx-2">·</span>
-            <span>© {{ current_year }} QRPass. Todos os direitos reservados.</span>
+    <footer class="site-footer">
+        <div class="container site-footer__inner">
+            <div class="site-footer__links">
+                <a href="{{ url_for('main.landing') }}">Início</a>
+                <a href="{{ url_for('main.about') }}">Sobre</a>
+                <a href="{{ url_for('public.public_scanner') }}">Scanner</a>
+                <a href="{{ url_for('main.my_invitations') }}">Meus Ingressos</a>
+            </div>
+            <p class="text-sm">QRPass, controle de acesso para eventos ({{ current_year }}).</p>
         </div>
     </footer>
 
-      <script>
-        const html = document.documentElement;
-        const darkModeToggle = document.getElementById('darkModeToggle');
+    <script>
+        (function () {
+            const html = document.documentElement;
+            const darkModeToggle = document.getElementById('darkModeToggle');
 
-        const applyTheme = (isDark) => {
-            const logo = document.querySelector('.logo-image');
-            // Altera a visibilidade dos ícones de sol/lua
-            const sunIcon = darkModeToggle.querySelector('.fa-sun');
-            const moonIcon = darkModeToggle.querySelector('.fa-moon');
+            const applyTheme = (isDark) => {
+                const sunIcon = darkModeToggle.querySelector('.fa-sun');
+                const moonIcon = darkModeToggle.querySelector('.fa-moon');
+                const themeMeta = document.getElementById('themeColorMeta');
+                if (isDark) {
+                    html.classList.add('dark');
+                    if (sunIcon) sunIcon.classList.remove('hidden');
+                    if (moonIcon) moonIcon.classList.add('hidden');
+                    if (themeMeta) themeMeta.setAttribute('content', '#040d2a');
+                } else {
+                    html.classList.remove('dark');
+                    if (sunIcon) sunIcon.classList.add('hidden');
+                    if (moonIcon) moonIcon.classList.remove('hidden');
+                    if (themeMeta) themeMeta.setAttribute('content', '#f3f6fc');
+                }
+            };
 
-            if (isDark) {
-                html.classList.add('dark');
-                if(logo) logo.classList.add('dark');
-                if(sunIcon) sunIcon.classList.remove('hidden');
-                if(moonIcon) moonIcon.classList.add('hidden');
-            } else {
-                html.classList.remove('dark');
-                if(logo) logo.classList.remove('dark');
-                if(sunIcon) sunIcon.classList.add('hidden');
-                if(moonIcon) moonIcon.classList.remove('hidden');
-            }
-        };
+            darkModeToggle.addEventListener('click', () => {
+                const isDark = !html.classList.contains('dark');
+                localStorage.setItem('darkMode', isDark);
+                applyTheme(isDark);
+            });
 
-        const toggleDarkMode = () => {
-            const isDark = !html.classList.contains('dark');
-            // Salva a preferência do usuário
-            localStorage.setItem('darkMode', isDark);
-            applyTheme(isDark);
-        };
-
-        darkModeToggle.addEventListener('click', toggleDarkMode);
-        
-        // --- ALTERAÇÃO PRINCIPAL AQUI ---
-        // Inicializa o tema. O padrão é 'dark' a menos que 'darkMode' esteja explicitamente salvo como 'false'.
-        // Se localStorage.getItem('darkMode') for null (primeira visita) ou 'true', a condição será verdadeira e o tema escuro será aplicado.
-        const initializeTheme = () => {
             const userPreferenceIsLight = localStorage.getItem('darkMode') === 'false';
             applyTheme(!userPreferenceIsLight);
-        };
-
-        initializeTheme();
+        })();
     </script>
 
-    {% block scripts %}
-        {% endblock %}
+    {% block scripts %}{% endblock %}
 </body>
 </html>

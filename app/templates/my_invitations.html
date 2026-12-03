@@ -2,124 +2,95 @@
 {% block title %}Meus Ingressos - QRPass{% endblock %}
 
 {% block content %}
-<style>
-    @keyframes gradient-animation {
-        0% { background-position: 0% 50%; }
-        50% { background-position: 100% 50%; }
-        100% { background-position: 0% 50%; }
-    }
-    .animated-gradient-bg {
-        background: linear-gradient(-45deg, #1e3a8a, #3b82f6, #10b981, #059669);
-        background-size: 400% 400%;
-        animation: gradient-animation 15s ease infinite;
-    }
-    .invitation-card {
-        position: relative;
-        transition: transform 0.3s ease-out, box-shadow 0.3s ease-out;
-    }
-    .invitation-card:hover {
-        transform: translateY(-8px);
-        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
-    }
-    /* Glow effect for cards */
-    .invitation-card::after {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        border-radius: 1rem; /* same as rounded-2xl */
-        box-shadow: 0 0 25px rgba(59, 130, 246, 0);
-        transition: box-shadow 0.3s ease-out;
-        pointer-events: none;
-    }
-    .invitation-card:hover::after {
-        box-shadow: 0 0 35px rgba(59, 130, 246, 0.5);
-    }
-</style>
-
-<div class="container mx-auto px-4 py-8">
-    <h1 class="text-4xl font-bold text-gray-800 dark:text-white mb-2 text-center">Meus Ingressos</h1>
-    <p class="text-center text-gray-600 dark:text-gray-400 mb-10">Seus convites para os melhores eventos.</p>
+<div class="space-y-8 py-4">
+    <div class="pb-5" style="border-bottom: 1px solid var(--color-rule);">
+        <h1 style="font-size: var(--text-section);">Meus Ingressos</h1>
+        <p class="text-sm muted mt-2">Seus convites e ingressos confirmados para eventos.</p>
+    </div>
 
     {% if invitations %}
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {% for invitation in invitations %}
-                <div class="invitation-card glass-card rounded-2xl shadow-lg overflow-hidden flex flex-col justify-between">
+                <article class="stock overflow-hidden flex flex-col justify-between">
                     {% if invitation.party.logo_filename %}
-                        <div class="w-full h-40 bg-gray-200 dark:bg-gray-700 flex items-center justify-center overflow-hidden">
+                        <div class="w-full h-40 overflow-hidden" style="background-color: var(--color-paper-2);">
                             <img src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + invitation.party.logo_filename) }}" alt="Logo da Festa {{ invitation.party.name }}" class="w-full h-full object-cover">
                         </div>
                     {% endif %}
-                    <div class="p-6 flex-grow">
-                        <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">{{ invitation.party.name }}</h2>
-                        <p class="text-lg font-semibold text-primary dark:text-primary-light mb-4">Ingresso para: {{ invitation.name }}</p>
-                        
-                        <div class="space-y-3 text-gray-700 dark:text-gray-300 text-sm mt-4">
-                            <p class="flex items-center"><i class="fas fa-calendar-alt mr-3 w-4 text-center text-primary"></i><strong>Data:</strong><span class="ml-2">{{ invitation.party.formatted_date or 'A ser definida' }}</span></p>
-                            <p class="flex items-center"><i class="fas fa-money-bill-wave mr-3 w-4 text-center text-primary"></i>
-                                <strong>Status:</strong> 
-                                <span class="font-semibold ml-2
-                                    {% if invitation.payment_status == 'paid' %}text-green-500
-                                    {% elif invitation.payment_status in ['pending', 'pending_owner_invite'] %}text-yellow-500
-                                    {% elif invitation.payment_status == 'not_applicable' %}text-blue-500
-                                    {% else %}text-red-500{% endif %}">
-                                    {{ {'paid': 'Pago', 'pending': 'Pendente', 'pending_owner_invite': 'Pendente', 'not_applicable': 'Gratuito', 'failed': 'Falhou'}.get(invitation.payment_status, invitation.payment_status) }}
-                                </span>
-                            </p>
-                            {% if invitation.party.location %}
-                            <p class="flex items-center"><i class="fas fa-map-marker-alt mr-3 w-4 text-center text-primary"></i>
-                                <strong>Local:</strong> 
-                                <a href="{{ generate_google_maps_url(invitation.party.location) }}" target="_blank" class="text-primary hover:underline ml-2 truncate" title="{{ invitation.party.location }}">
-                                    {{ invitation.party.location }}
-                                </a>
-                            </p>
-                            {% endif %}
+                    <div class="p-6 flex-grow space-y-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <h2 style="font-size: var(--text-title);">{{ invitation.party.name }}</h2>
+                                <p class="text-sm muted mt-1">Ingresso para <strong style="color: var(--color-ink);">{{ invitation.name }}</strong></p>
+                            </div>
+                            <span class="status-pill shrink-0
+                                {% if invitation.payment_status == 'paid' %}status-pill--paid
+                                {% elif invitation.payment_status in ['pending', 'pending_owner_invite'] %}status-pill--pending
+                                {% elif invitation.payment_status == 'not_applicable' %}status-pill--accent
+                                {% else %}status-pill--error{% endif %}">
+                                {{ {'paid': 'Pago', 'pending': 'Pendente', 'pending_owner_invite': 'Pendente', 'not_applicable': 'Gratuito', 'failed': 'Falhou'}.get(invitation.payment_status, invitation.payment_status) }}
+                            </span>
                         </div>
+
+                        <dl class="space-y-2 text-sm">
+                            <div class="flex items-center justify-between py-1.5" style="border-bottom: 1px solid var(--color-rule);">
+                                <dt class="muted">Data</dt>
+                                <dd class="fig">{{ invitation.party.formatted_date or 'A definir' }}</dd>
+                            </div>
+                            {% if invitation.party.location %}
+                            <div class="flex items-center justify-between gap-4 py-1.5">
+                                <dt class="muted shrink-0">Local</dt>
+                                <dd class="truncate text-right">
+                                    <a href="{{ generate_google_maps_url(invitation.party.location) }}" target="_blank" class="underline" title="{{ invitation.party.location }}">
+                                        {{ invitation.party.location }}
+                                    </a>
+                                </dd>
+                            </div>
+                            {% endif %}
+                        </dl>
                     </div>
-                     <div class="bg-gray-50 dark:bg-gray-700/50 p-4 mt-4">
+
+                    <div class="p-4" style="background-color: var(--color-paper-2); border-top: 1px solid var(--color-rule);">
                         {% if invitation.payment_status == 'paid' or invitation.payment_status == 'not_applicable' %}
-                            <button onclick='showTicketModal({{ invitation.qr_image_url|tojson }}, {{ ("ingresso_" ~ invitation.party.name ~ "_" ~ invitation.name ~ ".png")|tojson }})'
-                               class="w-full text-center py-3 px-4 border border-transparent rounded-xl shadow-sm text-lg font-bold text-white bg-gradient-to-r from-primary to-secondary hover:shadow-lg transition-all duration-200 hover-scale">
-                                <i class="fas fa-eye mr-2"></i>Mostrar Ingresso
+                            <button type="button" onclick='showTicketModal({{ invitation.qr_image_url|tojson }}, {{ ("ingresso_" ~ invitation.party.name ~ "_" ~ invitation.name ~ ".png")|tojson }})'
+                               class="btn btn--ink w-full">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                                <span>Mostrar Ingresso</span>
                             </button>
                         {% elif invitation.payment_charge_id %}
-                             <a href="{{ url_for('payment.show_ticket_payment', payment_charge_id=invitation.payment_charge_id) }}" 
-                               class="w-full text-center py-3 px-4 border border-transparent rounded-xl shadow-sm text-lg font-bold text-white bg-gradient-to-r from-yellow-500 to-orange-500 hover:shadow-lg transition-all duration-200 hover-scale">
-                                <i class="fas fa-money-check-alt mr-2"></i>Ver Pagamento
+                             <a href="{{ url_for('payment.show_ticket_payment', payment_charge_id=invitation.payment_charge_id) }}" class="btn btn--card w-full">
+                                <i class="fas fa-money-check-alt" aria-hidden="true"></i>
+                                <span>Ver Pagamento</span>
                             </a>
                         {% else %}
-                            <p class="text-sm text-gray-500 dark:text-gray-400 text-center">Pagamento pendente.</p>
+                            <p class="text-sm muted text-center">Pagamento pendente.</p>
                         {% endif %}
                     </div>
-                </div>
+                </article>
             {% endfor %}
         </div>
     {% else %}
-        <div id="emptyState" class="text-center py-16 glass-card rounded-2xl overflow-hidden relative animated-gradient-bg">
-            <div class="relative z-10">
-                <i id="emptyIcon" class="fas fa-ticket-alt fa-4x text-white mb-4 inline-block"></i>
-                <h2 class="text-2xl font-semibold text-white">Sua carteira de ingressos está vazia.</h2>
-                <p class="text-white/80 mt-2 mb-6">Quando você comprar ou receber um ingresso, ele aparecerá aqui.</p>
-            </div>
+        <div id="emptyState" class="well p-12 text-center space-y-3">
+            <i class="fas fa-ticket-alt text-4xl muted" aria-hidden="true"></i>
+            <h2 style="font-size: var(--text-title);">Sua carteira de ingressos está vazia</h2>
+            <p class="text-sm muted">Quando você comprar ou receber um ingresso, ele aparecerá aqui.</p>
         </div>
     {% endif %}
 </div>
 
 <!-- Modal do Ingresso -->
 <div id="ticketModal" class="fixed inset-0 bg-black bg-opacity-75 backdrop-blur-sm flex items-center justify-center z-50 hidden p-4">
-    <div id="modalContent" class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-lg w-full transform transition-all duration-300 scale-95 opacity-0">
+    <div id="modalContent" class="stock max-w-lg w-full overflow-hidden">
         <div class="relative p-4">
-            <button onclick="hideTicketModal()" class="absolute top-4 right-4 text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white transition-colors text-2xl z-10">
-                <i class="fas fa-times-circle"></i>
+            <button type="button" onclick="hideTicketModal()" class="icon-btn absolute top-4 right-4 z-10" aria-label="Fechar modal">
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
-            <img id="ticketImage" src="" alt="Imagem do Ingresso" class="w-full rounded-lg shadow-md">
+            <img id="ticketImage" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Imagem do Ingresso" class="w-full rounded-md">
         </div>
-        <div class="p-6 bg-gray-50 dark:bg-gray-700/50 rounded-b-2xl">
-            <a id="downloadButton" href="#" download
-               class="w-full text-center py-3 px-4 border border-transparent rounded-xl shadow-sm text-lg font-bold text-white bg-gradient-to-r from-green-500 to-emerald-600 hover:shadow-lg transition-all duration-200 hover-scale flex items-center justify-center">
-                <i class="fas fa-download mr-2"></i>Fazer Download
+        <div class="p-4" style="background-color: var(--color-paper-2); border-top: 1px solid var(--color-rule);">
+            <a id="downloadButton" href="#" download class="btn btn--ink w-full">
+                <i class="fas fa-download" aria-hidden="true"></i>
+                <span>Fazer Download</span>
             </a>
         </div>
     </div>
@@ -127,49 +98,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/animejs@3.2.1/lib/anime.min.js" integrity="sha384-fXdIufVbE9aU7STmdk/DWK0imNOozId9fTwzM/gi0NfPjphEIC3gq0M760UnsKVy" crossorigin="anonymous"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const cards = document.querySelectorAll('.invitation-card');
-        
-        if (cards.length > 0) {
-            cards.forEach((card, index) => {
-                // Animação de entrada
-                anime({
-                    targets: card,
-                    translateY: [50, 0],
-                    opacity: [0, 1],
-                    delay: 100 * index,
-                    easing: 'easeOutExpo',
-                    duration: 800
-                });
-            });
-        } else {
-            // Animações para o estado vazio
-            const emptyState = document.getElementById('emptyState');
-            const emptyIcon = document.getElementById('emptyIcon');
-
-            anime({
-                targets: emptyState,
-                opacity: [0, 1],
-                scale: [0.98, 1],
-                duration: 600,
-                easing: 'easeOutCubic'
-            });
-
-            anime({
-                targets: emptyIcon,
-                translateY: ['-8px', '8px'],
-                direction: 'alternate',
-                loop: true,
-                duration: 2000,
-                easing: 'easeInOutSine'
-            });
-        }
-    });
-
     const ticketModal = document.getElementById('ticketModal');
-    const modalContent = document.getElementById('modalContent');
     const ticketImage = document.getElementById('ticketImage');
     const downloadButton = document.getElementById('downloadButton');
 
@@ -178,37 +108,18 @@
         downloadButton.href = imageUrl;
         downloadButton.download = downloadName;
         ticketModal.classList.remove('hidden');
-        
-        anime({
-            targets: modalContent,
-            scale: [0.9, 1],
-            opacity: [0, 1],
-            translateY: [20, 0],
-            duration: 400,
-            easing: 'easeOutCubic'
-        });
     }
 
     function hideTicketModal() {
-        anime({
-            targets: modalContent,
-            scale: [1, 0.95],
-            opacity: [1, 0],
-            translateY: [0, 10],
-            duration: 300,
-            easing: 'easeInCubic',
-            complete: function() {
-                ticketModal.classList.add('hidden');
+        ticketModal.classList.add('hidden');
+    }
+
+    if (ticketModal) {
+        ticketModal.addEventListener('click', function(event) {
+            if (event.target === ticketModal) {
+                hideTicketModal();
             }
         });
     }
-
-    ticketModal.addEventListener('click', function(event) {
-        if (event.target === ticketModal) {
-            hideTicketModal();
-        }
-    });
 </script>
 {% endblock %}
-
-

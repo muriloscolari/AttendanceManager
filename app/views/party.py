@@ -519,13 +519,13 @@ def export_guests_pdf(party_id):
     pdf.add_page()
 
     pdf.draw_stats_summary(stats_for_chart)
-    pdf.ln(10) 
+    pdf.ln(4)
 
     pdf.set_font(pdf.current_font_family, 'B', 11)
-    pdf.cell(0, 10, "Gráfico de Comparecimento", border=0, new_x='LMARGIN', new_y='NEXT', align='L')
-    pdf.ln(1)
+    pdf.set_text_color(*pdf.INK)
+    pdf.cell(0, 8, "Gráfico de comparecimento", border=0, new_x='LMARGIN', new_y='NEXT', align='L')
+    pdf.ln(2)
     pdf.draw_pie_chart(stats_for_chart, pdf.get_y())
-    pdf.ln(0)
 
     if guests_for_table:
         pdf.chapter_body(guests_for_table)

@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" id="themeColorMeta" content="#040d2a">
+    <meta name="description" content="{{ party.public_description or ('Detalhes do evento ' ~ party.name ~ ' no QRPass.') }}">
     <title>{{ party.name }} - Detalhes do Evento</title>
 
     <!-- Metatags OG para compartilhamento -->
@@ -14,209 +16,312 @@
     <meta property="og:url" content="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id, _external=True) }}">
     <meta property="og:type" content="website">
 
-    <!-- Scripts e Estilos -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="{{ url_for('static', filename='js/tailwind-3.4.16.js') }}"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
-    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/color-thief/2.3.0/color-thief.umd.js" integrity="sha384-07Ka54GYFmGT6htTx6GjVUECzNkAlI5knfdu+4zu1L+8M8n+BAsvvVfNDaRc8fMi" crossorigin="anonymous"></script>
-
-    <style>
-        @font-face {
-            font-family: 'Birthstone-Regular';
-            src: url('{{ url_for('static', filename='fonts/Birthstone-Regular.ttf') }}') format('truetype');
-        }
-        @font-face {
-            font-family: 'Ephesis-Regular';
-            src: url('{{ url_for('static', filename='fonts/Ephesis-Regular.ttf') }}') format('truetype');
-        }
-        @font-face {
-            font-family: 'Montserrat-Regular';
-            src: url('{{ url_for('static', filename='fonts/Montserrat-Regular.ttf') }}') format('truetype');
-        }
-        @font-face {
-            font-family: 'Radley-Regular';
-            src: url('{{ url_for('static', filename='fonts/Radley-Regular.ttf') }}') format('truetype');
-        }
-        @font-face {
-            font-family: 'BebasNeue-Regular';
-            src: url('{{ url_for('static', filename='fonts/BebasNeue-Regular.ttf') }}') format('truetype');
-        }
-        @font-face {
-            font-family: 'Cinzel-Regular';
-            src: url('{{ url_for('static', filename='fonts/Cinzel-Regular.ttf') }}') format('truetype');
-        }
-        @font-face {
-            font-family: 'JosefinSans-Regular';
-            src: url('{{ url_for('static', filename='fonts/JosefinSans-Regular.ttf') }}') format('truetype');
-        }
-    </style>
-
     <script>
         tailwind.config = {
             darkMode: 'class',
             theme: {
                 extend: {
-                    colors: {
-                        primary: {
-                            '50': '#eff6ff', '100': '#dbeafe', '200': '#bfdbfe', '300': '#93c5fd', '400': '#60a5fa', '500': '#3b82f6', '600': '#2563eb', '700': '#1d4ed8', '800': '#1e40af', '900': '#1e3a8a',
-                        },
-                        secondary: {
-                            '50': '#f0f9ff', '100': '#e0f2fe', '200': '#bae6fd', '300': '#7dd3fc', '400': '#38bdf8', '500': '#0ea5e9', '600': '#0284c7', '700': '#0369a1', '800': '#075985', '900': '#0c4a6e',
-                        }
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        mono: ['"Geist Mono"', 'ui-monospace', 'monospace'],
                     }
                 }
             }
         }
     </script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/color-thief/2.3.0/color-thief.umd.js" integrity="sha384-07Ka54GYFmGT6htTx6GjVUECzNkAlI5knfdu+4zu1L+8M8n+BAsvvVfNDaRc8fMi" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/hallmark.css') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='logo.png') }}" type="image/x-icon">
+
     <style>
-        body, .bg-circle, #download-btn, .btn-action {
-            transition: background-color 1s ease, background 1s ease, color 0.3s ease;
+        @font-face { font-family: 'Birthstone-Regular'; src: url('{{ url_for('static', filename='fonts/Birthstone-Regular.ttf') }}') format('truetype'); }
+        @font-face { font-family: 'Ephesis-Regular'; src: url('{{ url_for('static', filename='fonts/Ephesis-Regular.ttf') }}') format('truetype'); }
+        @font-face { font-family: 'Montserrat-Regular'; src: url('{{ url_for('static', filename='fonts/Montserrat-Regular.ttf') }}') format('truetype'); }
+        @font-face { font-family: 'Radley-Regular'; src: url('{{ url_for('static', filename='fonts/Radley-Regular.ttf') }}') format('truetype'); }
+        @font-face { font-family: 'BebasNeue-Regular'; src: url('{{ url_for('static', filename='fonts/BebasNeue-Regular.ttf') }}') format('truetype'); }
+        @font-face { font-family: 'Cinzel-Regular'; src: url('{{ url_for('static', filename='fonts/Cinzel-Regular.ttf') }}') format('truetype'); }
+        @font-face { font-family: 'JosefinSans-Regular'; src: url('{{ url_for('static', filename='fonts/JosefinSans-Regular.ttf') }}') format('truetype'); }
+
+        :root {
+            --pc-page-bg: var(--color-paper);
+            --pc-card-bg: var(--color-surface);
+            --pc-ink: var(--color-ink);
+            --pc-muted: var(--color-muted);
+            --pc-rule: var(--color-rule);
+            --pc-accent: var(--color-accent-2);
+            --pc-accent-ink: var(--color-accent-ink);
         }
-        .glass-card {
-            background: rgba(255, 255, 255, 0.7);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border: 1px solid rgba(255, 255, 255, 0.3);
+
+        body.party-card-page {
+            min-height: 100dvh;
+            background: var(--pc-page-bg);
+            color: var(--pc-ink);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: var(--space-lg) var(--space-md);
+            transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out);
         }
-        .dark .glass-card {
-            background: rgba(17, 24, 39, 0.75);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+
+        .party-invite-card {
+            background-color: var(--pc-card-bg);
+            color: var(--pc-ink);
+            border: 1px solid var(--pc-rule);
+            border-radius: var(--radius-card);
+            box-shadow: var(--shadow-elevated);
+            overflow: hidden;
         }
-        .animation-delay-2000 { animation-delay: 2s; }
-        .animation-delay-4000 { animation-delay: 4s; }
+
+        .party-invite-title {
+            color: var(--pc-ink);
+            font-size: clamp(1.85rem, 3vw + 0.75rem, 2.5rem);
+            line-height: 1.1;
+            text-align: center;
+            max-width: none;
+        }
+
+        .party-meta-list {
+            border-top: 1px solid var(--pc-rule);
+            padding-top: var(--space-lg);
+            margin-top: var(--space-lg);
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-md);
+        }
+
+        .party-meta-item {
+            display: flex;
+            align-items: flex-start;
+            gap: var(--space-md);
+        }
+
+        .party-meta-icon {
+            width: 34px;
+            height: 34px;
+            flex-shrink: 0;
+            border-radius: var(--radius-input);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: color-mix(in oklab, var(--pc-accent) 16%, transparent);
+            color: var(--pc-accent);
+        }
+
+        .party-meta-primary {
+            color: var(--pc-ink);
+            font-weight: 600;
+            line-height: 1.35;
+        }
+
+        .party-meta-secondary {
+            color: var(--pc-muted);
+            font-size: var(--text-sm);
+            margin-top: 2px;
+        }
+
+        .party-description {
+            border-top: 1px solid var(--pc-rule);
+            padding-top: var(--space-lg);
+            margin-top: var(--space-lg);
+            color: var(--pc-ink);
+            opacity: 0.92;
+            white-space: pre-wrap;
+        }
+
+        .party-cta-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-xs);
+            width: 100%;
+            min-height: 48px;
+            padding: 0 var(--space-lg);
+            border-radius: var(--radius-input);
+            background-color: var(--pc-accent);
+            color: var(--pc-accent-ink);
+            font-weight: 600;
+            text-decoration: none;
+            transition: transform var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
+        }
+
+        .party-cta-primary:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+
+        .party-cta-secondary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-xs);
+            min-height: 44px;
+            padding: 0 var(--space-lg);
+            border-radius: var(--radius-input);
+            background-color: var(--pc-card-bg);
+            color: var(--pc-ink);
+            border: 1px solid var(--pc-rule);
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+        }
+
+        .party-cta-secondary:hover {
+            border-color: var(--pc-accent);
+            transform: translateY(-1px);
+        }
     </style>
 </head>
-<body class="bg-gray-50 dark:bg-gray-900 min-h-screen flex items-center justify-center p-4 text-gray-800 dark:text-gray-200 font-sans">
-    
-    <div class="fixed inset-0 overflow-hidden pointer-events-none -z-10">
-        <div id="bg-circle-1" class="absolute -top-40 -right-40 w-80 h-80 bg-primary-300 rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-50 animate-pulse"></div>
-        <div id="bg-circle-2" class="absolute -bottom-40 -left-40 w-80 h-80 bg-secondary-300 rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-50 animate-pulse animation-delay-2000"></div>
-        <div id="bg-circle-3" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-indigo-300 rounded-full mix-blend-multiply dark:mix-blend-screen filter blur-3xl opacity-50 animate-pulse animation-delay-4000"></div>
-    </div>
-
+<body class="party-card-page">
     <main class="w-full max-w-lg mx-auto">
-        <div id="invitation-card" class="glass-card rounded-3xl shadow-2xl overflow-hidden">
-            
+        <div id="invitation-card" class="party-invite-card">
             {% if party.logo_filename %}
-            <div id="image-container" class="w-full h-48 bg-gray-200 dark:bg-gray-800">
-                 <img id="party-logo-image" src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + party.logo_filename) }}" 
-                     alt="Logo do Evento" 
+            <div id="image-container" class="w-full h-52" style="background-color: var(--color-paper-2);">
+                <img id="party-logo-image"
+                     src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + party.logo_filename) }}"
+                     alt="Capa de {{ party.name }}"
                      class="w-full h-full object-cover"
                      crossorigin="anonymous">
             </div>
             {% endif %}
 
             <div class="p-6 sm:p-8">
-                <h1 class="text-4xl font-extrabold text-gray-900 dark:text-white tracking-tight text-center" style="font-family: '{{ party.invite_font if party.invite_font else 'Montserrat-Regular' }}', sans-serif;">{{ party.name }}</h1>
-                
-                <div class="mt-8 space-y-5 text-left border-t border-gray-200 dark:border-gray-700/50 pt-6">
-                    
+                <h1 class="party-invite-title" style="font-family: '{{ party.invite_font if party.invite_font else 'Montserrat-Regular' }}', sans-serif;">
+                    {{ party.name }}
+                </h1>
+
+                <div class="party-meta-list">
                     {% if party.event_date %}
-                    <div class="flex items-start">
-                        <div class="flex-shrink-0 w-8 text-center pt-1">
-                            <i class="fas fa-calendar-alt fa-fw text-primary-500 dark:text-primary-400 text-lg"></i>
+                    <div class="party-meta-item">
+                        <div class="party-meta-icon" aria-hidden="true">
+                            <i class="fas fa-calendar-alt"></i>
                         </div>
-                        <div class="flex-1 ml-4">
-                            <p class="font-semibold text-gray-800 dark:text-gray-100">
-                                {{ party.event_date.strftime('%d/%m/%Y') if party.event_date else 'Data a confirmar' }}
-                                {% if party.event_time %}
-                                    às {{ party.event_time.strftime('%H:%M') }}
-                                {% endif %}
+                        <div class="min-w-0 flex-1">
+                            <p class="party-meta-primary fig">
+                                {{ party.event_date.strftime('%d/%m/%Y') if party.event_date else 'Data a confirmar' }}{% if party.event_time %} às {{ party.event_time.strftime('%H:%M') }}{% endif %}
                             </p>
-                            <p id="countdown" class="text-sm text-gray-600 dark:text-gray-400">Calculando...</p>
+                            <p id="countdown" class="party-meta-secondary fig">Calculando...</p>
                         </div>
                     </div>
                     {% endif %}
-                    
+
                     {% if party.location %}
-                    <div class="flex items-start">
-                        <div class="flex-shrink-0 w-8 text-center pt-1">
-                             <i class="fas fa-map-marker-alt fa-fw text-primary-500 dark:text-primary-400 text-lg"></i>
+                    <div class="party-meta-item">
+                        <div class="party-meta-icon" aria-hidden="true">
+                            <i class="fas fa-map-marker-alt"></i>
                         </div>
-                        <div class="flex-1 ml-4">
-                            <a href="{{ generate_google_maps_url(party.location) }}" target="_blank" class="font-semibold text-gray-800 dark:text-gray-100 hover:underline">
+                        <div class="min-w-0 flex-1">
+                            <a href="{{ generate_google_maps_url(party.location) }}" target="_blank" class="party-meta-primary hover:underline block">
                                 {{ party.location }}
                             </a>
-                            <p class="text-sm text-gray-600 dark:text-gray-400">Clique para abrir no mapa</p>
+                            <p class="party-meta-secondary">Clique para abrir no mapa</p>
                         </div>
                     </div>
                     {% endif %}
 
                     {% if party.show_guest_count %}
-                    <div class="flex items-start">
-                        <div class="flex-shrink-0 w-8 text-center pt-1">
-                            <i class="fas fa-users fa-fw text-primary-500 dark:text-primary-400 text-lg"></i>
+                    <div class="party-meta-item">
+                        <div class="party-meta-icon" aria-hidden="true">
+                            <i class="fas fa-users"></i>
                         </div>
-                        <div class="flex-1 ml-4">
-                            <p class="font-semibold text-gray-800 dark:text-gray-100">{{ stats.total_invited }} Convidados</p>
-                            <p class="text-sm text-gray-600 dark:text-gray-400">Confirmados na lista do evento.</p>
+                        <div class="min-w-0 flex-1">
+                            <p class="party-meta-primary fig">{{ stats.total_invited }} Convidados</p>
+                            <p class="party-meta-secondary">Confirmados na lista do evento.</p>
                         </div>
                     </div>
                     {% endif %}
                 </div>
 
                 {% if party.public_description %}
-                <div class="mt-6 border-t border-gray-200 dark:border-gray-700/50 pt-6">
-                    <p class="text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{{ party.public_description }}</p>
+                <div class="party-description">
+                    <p>{{ party.public_description }}</p>
                 </div>
                 {% endif %}
 
-                <!-- CORREÇÃO FINAL: Adicionado 'text-base' para aumentar o tamanho da fonte e melhorar o alinhamento vertical -->
                 {% if party.ticket_price > 0 and party.allow_public_purchase %}
-                <div class="mt-8 text-center">
-                    <a href="{{ url_for('payment.buy_ticket_public', party_id=party.id) }}" 
-                       class="btn-action bg-gradient-to-r from-green-500 to-teal-500 text-white font-bold py-3 px-8 rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 inline-flex items-center justify-center space-x-2 text-base">
-                        <i class="fas fa-ticket-alt"></i>
+                <div class="mt-7">
+                    <a href="{{ url_for('payment.buy_ticket_public', party_id=party.id) }}" class="party-cta-primary btn-action">
+                        <i class="fas fa-ticket-alt" aria-hidden="true"></i>
                         <span>Comprar Ingresso (R$ {{ '%.2f' | format(party.ticket_price) }})</span>
                     </a>
                 </div>
                 {% elif party.ticket_price == 0 and party.allow_public_purchase %}
-                <div class="mt-8 text-center">
-                    <a href="{{ url_for('payment.buy_ticket_public', party_id=party.id) }}" 
-                       class="btn-action bg-gradient-to-r from-green-500 to-teal-500 text-white font-bold py-3 px-8 rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 inline-flex items-center justify-center space-x-2 text-base">
-                        <i class="fas fa-ticket-alt"></i>
+                <div class="mt-7">
+                    <a href="{{ url_for('payment.buy_ticket_public', party_id=party.id) }}" class="party-cta-primary btn-action">
+                        <i class="fas fa-ticket-alt" aria-hidden="true"></i>
                         <span>Obter Ingresso Gratuito</span>
                     </a>
                 </div>
                 {% elif party.ticket_price > 0 and not party.allow_public_purchase %}
-                <div class="mt-8 p-4 bg-yellow-100 dark:bg-yellow-900/50 text-yellow-800 dark:text-yellow-200 rounded-lg text-center">
+                <div class="mt-7 p-4 rounded-lg text-center" style="border: 1px solid var(--pc-rule); background-color: color-mix(in oklab, var(--pc-accent) 10%, transparent);">
                     <p class="font-semibold">Ingressos por convite direto.</p>
-                    <p class="text-sm">Preço do ingresso: R$ {{ '%.2f' | format(party.ticket_price) }}</p>
+                    <p class="party-meta-secondary fig">Preço do ingresso: R$ {{ '%.2f' | format(party.ticket_price) }}</p>
                 </div>
                 {% endif %}
-
             </div>
         </div>
 
-        <!-- CORREÇÃO FINAL: Adicionado 'text-base' para consistência visual -->
-        <div class="mt-6 text-center">
-            <button id="download-btn" class="btn-action bg-primary-600 hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600 text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 w-52 text-base">
-                <i class="fas fa-download mr-2"></i>
-                Salvar Convite
+        <div class="mt-5 flex items-center justify-center gap-3">
+            <button id="download-btn" type="button" class="party-cta-secondary btn-action">
+                <i class="fas fa-download" aria-hidden="true"></i>
+                <span>Salvar Convite</span>
+            </button>
+            <button id="partyThemeToggle" type="button" class="icon-btn" aria-label="Alternar tema claro ou escuro">
+                <i class="fas fa-moon dark:hidden" aria-hidden="true"></i>
+                <i class="fas fa-sun hidden dark:inline" aria-hidden="true"></i>
             </button>
         </div>
-        
-        <footer class="text-center mt-6">
-            <a id="footer-link" href="{{ url_for('main.landing') }}" class="text-sm text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
-                Criado com <strong>QRPass</strong>
+
+        <footer class="text-center mt-5">
+            <a id="footer-link" href="{{ url_for('main.landing') }}" class="text-sm hover:underline" style="color: var(--pc-muted);">
+                Criado com <strong style="color: var(--pc-ink);">QRPass</strong>
             </a>
         </footer>
     </main>
-    
+
     <style id="dynamic-theme-styles"></style>
     <script>
+        (function () {
+            const html = document.documentElement;
+            const toggle = document.getElementById('partyThemeToggle');
+            const applyTheme = (isDark) => {
+                const sun = toggle?.querySelector('.fa-sun');
+                const moon = toggle?.querySelector('.fa-moon');
+                const themeMeta = document.getElementById('themeColorMeta');
+                if (isDark) {
+                    html.classList.add('dark');
+                    if (sun) sun.classList.remove('hidden');
+                    if (moon) moon.classList.add('hidden');
+                    if (themeMeta) themeMeta.setAttribute('content', '#040d2a');
+                } else {
+                    html.classList.remove('dark');
+                    if (sun) sun.classList.add('hidden');
+                    if (moon) moon.classList.remove('hidden');
+                    if (themeMeta) themeMeta.setAttribute('content', '#f3f6fc');
+                }
+            };
+            toggle?.addEventListener('click', () => {
+                const isDark = !html.classList.contains('dark');
+                localStorage.setItem('darkMode', isDark);
+                applyTheme(isDark);
+            });
+            applyTheme(localStorage.getItem('darkMode') !== 'false');
+        })();
+
         document.addEventListener('DOMContentLoaded', () => {
             const downloadButton = document.getElementById('download-btn');
             const invitationCard = document.getElementById('invitation-card');
-            
+
             downloadButton.addEventListener('click', () => {
                 downloadButton.disabled = true;
-                downloadButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Salvando...';
-                
+                downloadButton.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>Salvando...</span>';
+
                 const cardToRender = invitationCard.cloneNode(true);
-                
                 const imageContainer = cardToRender.querySelector('#image-container');
                 const imageElement = cardToRender.querySelector('#party-logo-image');
                 if (imageContainer && imageElement) {
@@ -229,16 +334,16 @@
                 cardToRender.style.position = 'absolute';
                 cardToRender.style.left = '-9999px';
                 cardToRender.style.top = '0px';
-                cardToRender.style.width = invitationCard.offsetWidth + 'px'; 
+                cardToRender.style.width = invitationCard.offsetWidth + 'px';
 
                 document.body.appendChild(cardToRender);
 
-                html2canvas(cardToRender, { 
-                    useCORS: true, 
+                html2canvas(cardToRender, {
+                    useCORS: true,
                     scale: 3,
                     logging: false,
                     allowTaint: true,
-                    backgroundColor: null 
+                    backgroundColor: null
                 }).then(canvas => {
                     const link = document.createElement('a');
                     const partyName = {{ party.name | tojson }}.replace(/[^a-z0-9]/gi, '_').toLowerCase();
@@ -251,36 +356,30 @@
                 }).finally(() => {
                     document.body.removeChild(cardToRender);
                     downloadButton.disabled = false;
-                    downloadButton.innerHTML = '<i class="fas fa-download mr-2"></i>Salvar Convite';
+                    downloadButton.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Salvar Convite</span>';
                 });
             });
 
-            // Contador Regressivo (Lógica mantida)
             const countdownElement = document.getElementById('countdown');
             const eventDateStr = "{{ party.event_date.isoformat() if party.event_date else '' }}";
             const eventTimeStr = "{{ party.event_time.strftime('%H:%M:%S') if party.event_time else '00:00:00' }}";
 
             if (countdownElement && eventDateStr) {
                 const eventDateTime = new Date(`${eventDateStr}T${eventTimeStr}`);
-
                 const updateCountdown = () => {
                     const now = new Date().getTime();
                     const distance = eventDateTime - now;
-
                     if (distance < 0) {
                         countdownElement.textContent = "O evento já começou!";
                         if (window.countdownInterval) clearInterval(window.countdownInterval);
                         return;
                     }
-
                     const days = Math.floor(distance / (1000 * 60 * 60 * 24));
                     const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
                     const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
                     const seconds = Math.floor((distance % (1000 * 60)) / 1000);
-
                     countdownElement.textContent = `Faltam ${days}d ${hours}h ${minutes}m ${seconds}s`;
                 };
-
                 updateCountdown();
                 window.countdownInterval = setInterval(updateCountdown, 1000);
             } else if (countdownElement) {
@@ -288,48 +387,74 @@
             }
         });
     </script>
-    
+
     <script>
-        // Script de Tema Dinâmico (Lógica mantida)
         document.addEventListener('DOMContentLoaded', () => {
             const partyImage = document.getElementById('party-logo-image');
             if (!partyImage) return;
 
             const colorThief = new ColorThief();
-            const toRgbString = (rgbArray) => `rgb(${rgbArray.join(',')})`;
-            const getLuminance = (rgb) => 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+            const relLum = ([r, g, b]) => {
+                const f = (c) => {
+                    const s = c / 255;
+                    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                };
+                return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+            };
+            const contrastRatio = (c1, c2) => {
+                const l1 = relLum(c1), l2 = relLum(c2);
+                return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            };
+            const toRgb = (rgb) => `rgb(${rgb.join(',')})`;
+            const mix = (a, b, t) => a.map((v, i) => Math.round(v * (1 - t) + b[i] * t));
 
             const applyDynamicTheme = () => {
                 try {
-                    const palette = colorThief.getPalette(partyImage, 8);
-                    if (!palette || palette.length < 5) return;
+                    const palette = colorThief.getPalette(partyImage, 6);
+                    if (!palette || palette.length < 3) return;
 
-                    palette.sort((a, b) => getLuminance(b) - getLuminance(a));
+                    // Choose the richest mid-tone color as accent
+                    const accentRaw = palette
+                        .slice()
+                        .sort((a, b) => {
+                            const satA = Math.max(...a) - Math.min(...a);
+                            const satB = Math.max(...b) - Math.min(...b);
+                            return satB - satA;
+                        })[0];
 
-                    const primaryColor = toRgbString(palette[1]);
-                    const secondaryColor = toRgbString(palette[3]); 
-                    const accentColor = toRgbString(palette[4]);
-                    
-                    const lightBgStart = toRgbString(palette[0]);
-                    const lightBgEnd = `rgb(${palette[0].map(c => Math.max(0, c - 20)).join(',')})`;
+                    // Ensure accent reads cleanly on dark surface (>= 4.5 with dark or light text)
+                    const darkCard = mix([15, 21, 36], accentRaw, 0.14);
+                    const darkBg = mix([10, 14, 24], accentRaw, 0.10);
+                    const lightCard = mix([248, 250, 252], accentRaw, 0.04);
+                    const lightBg = mix([238, 242, 248], accentRaw, 0.08);
 
-                    const darkBgStart = toRgbString(palette[palette.length - 1]);
-                    const darkBgEnd = `rgb(${palette[palette.length - 1].map(c => Math.min(255, c + 20)).join(',')})`;
+                    const white = [248, 250, 252];
+                    const ink = [17, 24, 39];
+                    const accentForBtn = contrastRatio(accentRaw, white) >= 4.5 ? accentRaw : mix(accentRaw, [12, 18, 34], 0.35);
+                    const accentForDarkIcon = contrastRatio(accentRaw, darkCard) >= 4.5 ? accentRaw : mix(accentRaw, white, 0.4);
+                    const accentForLightIcon = contrastRatio(accentRaw, lightCard) >= 4.5 ? accentRaw : mix(accentRaw, ink, 0.35);
 
                     const dynamicStyles = `
-                        body { background: linear-gradient(to bottom right, ${lightBgStart}, ${lightBgEnd}); }
-                        .dark body { background: linear-gradient(to bottom right, ${darkBgStart}, ${darkBgEnd}); }
-                        #bg-circle-1 { background-color: ${primaryColor}; }
-                        #bg-circle-2 { background-color: ${secondaryColor}; }
-                        #bg-circle-3 { background-color: ${accentColor}; }
-                        .text-primary-500 { color: ${primaryColor} !important; }
-                        .text-primary-600 { color: ${primaryColor} !important; }
-                        .dark .text-primary-400 { color: ${secondaryColor} !important; }
-                        #download-btn { background: ${primaryColor}; }
-                        #download-btn:hover { background: ${secondaryColor}; }
-                        #footer-link:hover { color: ${primaryColor} !important; }
-                        .dark #footer-link:hover { color: ${secondaryColor} !important; }
-                        .btn-action.bg-gradient-to-r { background-image: linear-gradient(to right, ${primaryColor}, ${secondaryColor}) !important; }
+                        html.dark body.party-card-page {
+                            --pc-page-bg: radial-gradient(85% 90% at 50% 0%, ${toRgb(mix(darkBg, accentRaw, 0.18))}, ${toRgb(darkBg)} 70%);
+                            --pc-card-bg: ${toRgb(darkCard)};
+                            --pc-ink: rgb(243, 246, 252);
+                            --pc-muted: rgb(168, 179, 198);
+                            --pc-rule: rgba(255, 255, 255, 0.12);
+                            --pc-accent: ${toRgb(accentForDarkIcon)};
+                        }
+                        html:not(.dark) body.party-card-page {
+                            --pc-page-bg: radial-gradient(85% 90% at 50% 0%, ${toRgb(mix(lightBg, accentRaw, 0.12))}, ${toRgb(lightBg)} 70%);
+                            --pc-card-bg: ${toRgb(lightCard)};
+                            --pc-ink: rgb(17, 24, 39);
+                            --pc-muted: rgb(75, 85, 99);
+                            --pc-rule: rgba(15, 23, 42, 0.12);
+                            --pc-accent: ${toRgb(accentForLightIcon)};
+                        }
+                        body.party-card-page .party-cta-primary {
+                            background-color: ${toRgb(accentForBtn)};
+                            color: rgb(248, 250, 252);
+                        }
                     `;
                     document.getElementById('dynamic-theme-styles').innerHTML = dynamicStyles;
                 } catch (error) {

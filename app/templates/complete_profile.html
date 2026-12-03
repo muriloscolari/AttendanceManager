@@ -3,40 +3,33 @@
 {% block title %}Complete seu Perfil - QRPass{% endblock %}
 
 {% block content %}
-<div class="flex justify-center items-center py-12">
+<div class="flex justify-center items-center py-10">
     <div class="w-full max-w-md">
-        {# ATENÇÃO AQUI: next=request.args.get('next') foi adicionado ao action #}
-        <form method="POST" action="{{ url_for('main.complete_profile', next=request.args.get('next')) }}" class="glass-card rounded-2xl shadow-2xl p-8 space-y-4">
+        <form method="POST" action="{{ url_for('main.complete_profile', next=request.args.get('next')) }}" class="stock p-8 space-y-5">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <h2 class="text-center text-3xl font-bold text-gray-900 dark:text-white">Complete seu Perfil</h2>
-            <p class="text-center text-gray-600 dark:text-gray-400 !mt-2 !mb-6">
-                Precisamos de mais algumas informações para processar seu pagamento com segurança.
-            </p>
-            
-            <!-- Campo CPF / CNPJ -->
             <div>
-                <label for="tax_id" class="block text-sm font-medium text-gray-700 dark:text-gray-300">CPF / CNPJ (apenas números)</label>
-                {# Tipo "text" e placeholder ajustado para refletir a expectativa de apenas números #}
-                <input type="text" name="tax_id" id="tax_id" required placeholder="Digite apenas números (ex: 12345678900)" value="{{ current_user.tax_id or '' }}"
-                       class="mt-1 block w-full px-4 py-3 glass-effect rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400">
+                <h1 style="font-size: var(--text-section);">Complete seu perfil</h1>
+                <p class="text-sm muted mt-2">
+                    Precisamos de mais algumas informações para processar seu pagamento com segurança.
+                </p>
             </div>
 
-            <!-- Campo Telefone -->
             <div>
-                <label for="cellphone" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Telefone com DDD (apenas números)</label>
-                {# Tipo "text" e placeholder ajustado para refletir a expectativa de apenas números #}
-                <input type="text" name="cellphone" id="cellphone" required placeholder="Digite apenas números (ex: 11987654321)" value="{{ current_user.cellphone or '' }}"
-                       class="mt-1 block w-full px-4 py-3 glass-effect rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400">
+                <label for="tax_id" class="field-label">CPF / CNPJ (apenas números)</label>
+                <input type="text" name="tax_id" id="tax_id" required placeholder="12345678900" value="{{ current_user.tax_id or '' }}" class="field fig">
             </div>
 
-            <div class="pt-4">
-                <button type="submit"
-                        class="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-sm text-lg font-bold text-white bg-gradient-to-r from-primary to-secondary hover:shadow-lg transition-all duration-200 hover-scale">
-                    Salvar e Continuar
-                </button>
+            <div>
+                <label for="cellphone" class="field-label">Telefone com DDD (apenas números)</label>
+                <input type="text" name="cellphone" id="cellphone" required placeholder="11987654321" value="{{ current_user.cellphone or '' }}" class="field fig">
             </div>
-             <p class="text-center text-sm">
-                <a href="{{ url_for('main.dashboard') }}" class="text-gray-500 hover:text-primary">Voltar</a>
+
+            <button type="submit" class="btn btn--ink btn--lg w-full">
+                Salvar e continuar
+            </button>
+
+            <p class="text-center text-sm">
+                <a href="{{ url_for('main.dashboard') }}" class="muted hover:underline">Voltar</a>
             </p>
         </form>
     </div>

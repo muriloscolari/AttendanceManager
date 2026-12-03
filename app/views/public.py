@@ -14,7 +14,7 @@ def public_party_page(shareable_link_id):
 @bp.route('/scanner', methods=['GET', 'POST'])
 def public_scanner():
     if request.method == 'POST':
-        party_code_input = request.form.get('party_code', '').upper()
+        party_code_input = request.form.get('party_code', '').strip().upper()
         party = Party.query.filter_by(party_code=party_code_input).first()
         if party:
             resp = make_response(render_template('scanner.html', party=party))
@@ -24,6 +24,19 @@ def public_scanner():
             return resp
         else:
             flash('Código da festa inválido.', 'danger')
+
+    party_code_param = request.args.get('party_code', '').strip().upper()
+    if party_code_param:
+        party = Party.query.filter_by(party_code=party_code_param).first()
+        if party:
+            resp = make_response(render_template('scanner.html', party=party))
+            resp.set_cookie('party_code', party_code_param, max_age=30*24*60*60,
+                            httponly=True, samesite='Lax', secure=Config.SESSION_COOKIE_SECURE,
+                            path='/')
+            return resp
+        else:
+            flash('Código da festa inválido.', 'danger')
+
     party_code_from_cookie = request.cookies.get('party_code')
     if party_code_from_cookie:
         party = Party.query.filter_by(party_code=party_code_from_cookie).first()

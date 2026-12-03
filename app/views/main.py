@@ -84,6 +84,21 @@ def serve_persistent_file(filename):
             or not filename.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))):
         abort(404)
 
+    import os, mimetypes
+    local_path = os.path.join(current_app.config['STORAGE_BASE_PATH'], filename)
+    if os.path.isfile(local_path):
+        mime_type, _ = mimetypes.guess_type(local_path)
+        if mime_type and mime_type.startswith('image/'):
+            with open(local_path, 'rb') as f:
+                return Response(
+                    f.read(),
+                    mimetype=mime_type,
+                    headers={
+                        'Cache-Control': 'public, max-age=3600',
+                        'X-Content-Type-Options': 'nosniff',
+                    }
+                )
+
     storage = get_storage_service()
     data, content_type = storage.get_file_cached(filename)
 

@@ -1,95 +1,152 @@
 {% extends "layout.html" %}
 {% block title %}Dashboard - QRPass{% endblock %}
-{% block header_actions %}
-    <span class="text-gray-700 dark:text-gray-300 hidden sm:inline">Olá, {{ current_user.username }}!</span>
-    <a href="{{ url_for('auth.logout') }}" class="glass-effect text-danger px-4 py-2 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale flex items-center space-x-2"><i class="fas fa-sign-out-alt"></i><span>Sair</span></a>
-{% endblock %}
-{% block content %}
-<div class="fade-in">
-    <div class="flex justify-between items-center mb-6">
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Seu Dashboard</h1>
-        </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
-        <div class="glass-card rounded-2xl shadow-2xl p-6 dashboard-card">
-            <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">Criar Nova Festa</h2>
-            <form action="{{ url_for('party.create_party') }}" method="POST" class="flex flex-col sm:flex-row gap-4">
+{% block header_actions %}
+    <span class="text-sm muted hidden sm:inline">Olá, {{ current_user.username }}</span>
+    <a href="{{ url_for('auth.logout') }}" class="btn btn--ghost btn--sm">
+        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+        <span>Sair</span>
+    </a>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-10">
+    <div class="flex flex-wrap items-baseline justify-between gap-4 pb-6" style="border-bottom: 1px solid var(--color-rule);">
+        <div>
+            <h1 style="font-size: var(--text-section);">Seu Dashboard</h1>
+            <p class="text-sm muted mt-2">Crie novas festas, entre como colaborador ou gerencie seus eventos ativos.</p>
+        </div>
+        <div class="fig text-sm muted">
+            {{ (owned_parties|length) + (collaborated_parties|length) }} evento(s)
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="well p-6">
+            <h2 class="mb-4" style="font-size: var(--text-title);">Criar nova festa</h2>
+            <form action="{{ url_for('party.create_party') }}" method="POST" class="flex flex-col sm:flex-row gap-3">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="text" name="party_name" placeholder="Nome da sua nova festa" required class="flex-grow w-full px-4 py-3 glass-effect rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400">
-                <button type="submit" class="bg-gradient-to-r from-primary to-secondary text-white px-6 py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale flex items-center justify-center space-x-2"><i class="fas fa-plus"></i><span>Criar</span></button>
+                <label for="new_party_name" class="visually-hidden">Nome da sua nova festa</label>
+                <input id="new_party_name" type="text" name="party_name" placeholder="Nome da sua nova festa" required class="field flex-1">
+                <button type="submit" class="btn btn--ink">
+                    <i class="fas fa-plus" aria-hidden="true"></i>
+                    <span>Criar</span>
+                </button>
             </form>
         </div>
 
-        <div class="glass-card rounded-2xl shadow-2xl p-6 dashboard-card">
-            <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">Colaborar em Festa</h2>
-            <form action="{{ url_for('party.add_collaboration') }}" method="POST" class="flex flex-col sm:flex-row gap-4">
+        <div class="well p-6">
+            <h2 class="mb-4" style="font-size: var(--text-title);">Colaborar em festa</h2>
+            <form action="{{ url_for('party.add_collaboration') }}" method="POST" class="flex flex-col sm:flex-row gap-3">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="text" name="share_code" placeholder="Código de Compartilhamento" required class="flex-grow w-full px-4 py-3 glass-effect rounded-xl focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all duration-200 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400">
-                <button type="submit" class="bg-gradient-to-r from-green-500 to-emerald-600 text-white px-6 py-3 rounded-xl font-semibold hover:shadow-lg transition-all duration-200 hover-scale flex items-center justify-center space-x-2"><i class="fas fa-user-plus"></i><span>Entrar</span></button>
+                <label for="share_code_input" class="visually-hidden">Código de Compartilhamento</label>
+                <input id="share_code_input" type="text" name="share_code" placeholder="Código de compartilhamento" required class="field fig flex-1">
+                <button type="submit" class="btn btn--card">
+                    <i class="fas fa-user-plus" aria-hidden="true"></i>
+                    <span>Entrar</span>
+                </button>
             </form>
         </div>
     </div>
-    
-    <div class="glass-card rounded-2xl shadow-2xl p-6 dashboard-card">
-        <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">Suas Festas</h2>
+
+    <section>
+        <h2 class="mb-6" style="font-size: var(--text-title);">Suas festas</h2>
         {% if owned_parties or collaborated_parties %}
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {% for party in owned_parties %}
-            <div class="glass-effect rounded-xl p-6 flex flex-col justify-between hover-scale shadow-lg border-2 border-primary/50 party-card">
+            <article class="stock p-6 flex flex-col justify-between gap-6">
                 <div>
-                    <div class="flex justify-between items-start">
-                        <h3 class="text-xl font-bold text-gray-900 dark:text-white truncate">{{ party.name }}</h3>
-                        <span class="text-xs font-bold bg-primary text-white px-2 py-1 rounded-full">DONO</span>
+                    <div class="flex items-start justify-between gap-3">
+                        <h3 class="truncate" style="font-size: var(--text-title);">{{ party.name }}</h3>
+                        <span class="status-pill status-pill--accent shrink-0">Dono</span>
                     </div>
-                    <div class="mt-2"><span class="text-sm text-gray-500 dark:text-gray-400">Código do Scanner:</span><span class="ml-2 font-mono text-lg bg-gray-200 dark:bg-gray-700 px-2 py-1 rounded">{{ party.party_code }}</span></div>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">{{ party.guests|length }} convidados</p>
+
+                    <dl class="mt-4 space-y-2 text-sm">
+                        <div class="flex items-center justify-between py-1.5" style="border-bottom: 1px solid var(--color-rule);">
+                            <dt class="muted">Código do scanner</dt>
+                            <dd class="fig font-medium">{{ party.party_code }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between py-1.5" style="border-bottom: 1px solid var(--color-rule);">
+                            <dt class="muted">Convidados</dt>
+                            <dd class="fig font-medium">{{ party.guests|length }}</dd>
+                        </div>
+                        {% if party.formatted_date %}
+                        <div class="flex items-center justify-between py-1.5">
+                            <dt class="muted">Data</dt>
+                            <dd class="fig">{{ party.formatted_date }}</dd>
+                        </div>
+                        {% endif %}
+                    </dl>
                 </div>
-                <div class="mt-6 grid grid-cols-2 gap-2"><a href="{{ url_for('party.party_manager', party_id=party.id) }}" class="text-center w-full bg-primary text-white px-4 py-2 rounded-lg font-semibold hover:bg-secondary transition-colors text-sm"><i class="fas fa-cog mr-1"></i>Gerenciar</a><a href="{{ url_for('public.public_scanner') }}" class="text-center w-full bg-success text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-600 transition-colors text-sm"><i class="fas fa-qrcode mr-1"></i>Scanner</a><a href="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id) }}" target="_blank" class="col-span-2 text-center w-full bg-purple-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-purple-700 transition-colors text-sm"><i class="fas fa-eye mr-1"></i>Ver Página Pública</a></div>
-                <div class="mt-4 text-right"><form action="{{ url_for('party.delete_party', party_id=party.id) }}" method="POST" onsubmit='return confirm("Tem certeza que deseja apagar a festa " + {{ party.name|tojson }} + " e todos os seus dados? Esta ação não pode ser desfeita.");'><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="text-xs text-red-500 hover:text-red-700 dark:hover:text-red-400 font-semibold"><i class="fas fa-trash-alt mr-1"></i>Apagar Festa</button></form></div>
-            </div>
+
+                <div class="space-y-3">
+                    <div class="grid grid-cols-2 gap-2">
+                        <a href="{{ url_for('party.party_manager', party_id=party.id) }}" class="btn btn--ink btn--sm w-full">
+                            <i class="fas fa-cog" aria-hidden="true"></i>
+                            <span>Gerenciar</span>
+                        </a>
+                        <a href="{{ url_for('public.public_scanner', party_code=party.party_code) }}" class="btn btn--card btn--sm w-full">
+                            <i class="fas fa-qrcode" aria-hidden="true"></i>
+                            <span>Scanner</span>
+                        </a>
+                    </div>
+                    <a href="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id) }}" target="_blank" class="btn btn--ghost btn--sm w-full">
+                        <i class="fas fa-eye" aria-hidden="true"></i>
+                        <span>Ver página pública</span>
+                    </a>
+                    <div class="pt-1 text-right">
+                        <form action="{{ url_for('party.delete_party', party_id=party.id) }}" method="POST" onsubmit='return confirm("Tem certeza que deseja apagar a festa " + {{ party.name|tojson }} + " e todos os seus dados? Esta ação não pode ser desfeita.");'>
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn--danger btn--sm">
+                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                <span>Apagar festa</span>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </article>
             {% endfor %}
+
             {% for party in collaborated_parties %}
-            <div class="glass-effect rounded-xl p-6 flex flex-col justify-between hover-scale shadow-lg border-2 border-green-500/50 party-card">
+            <article class="stock p-6 flex flex-col justify-between gap-6">
                 <div>
-                    <div class="flex justify-between items-start">
-                        <h3 class="text-xl font-bold text-gray-900 dark:text-white truncate">{{ party.name }}</h3>
-                        <span class="text-xs font-bold bg-green-500 text-white px-2 py-1 rounded-full">COLABORADOR</span>
+                    <div class="flex items-start justify-between gap-3">
+                        <h3 class="truncate" style="font-size: var(--text-title);">{{ party.name }}</h3>
+                        <span class="status-pill status-pill--paid shrink-0">Colaborador</span>
                     </div>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Dono(a): {{ party.owner.username }}</p>
-                    <div class="mt-2"><span class="text-sm text-gray-500 dark:text-gray-400">Código do Scanner:</span><span class="ml-2 font-mono text-lg bg-gray-200 dark:bg-gray-700 px-2 py-1 rounded">{{ party.party_code }}</span></div>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">{{ party.guests|length }} convidados</p>
+                    <p class="text-sm muted mt-1">Organizador: {{ party.owner.username }}</p>
+
+                    <dl class="mt-4 space-y-2 text-sm">
+                        <div class="flex items-center justify-between py-1.5" style="border-bottom: 1px solid var(--color-rule);">
+                            <dt class="muted">Código do scanner</dt>
+                            <dd class="fig font-medium">{{ party.party_code }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between py-1.5">
+                            <dt class="muted">Convidados</dt>
+                            <dd class="fig font-medium">{{ party.guests|length }}</dd>
+                        </div>
+                    </dl>
                 </div>
-                <div class="mt-6 grid grid-cols-2 gap-2"><a href="{{ url_for('party.party_manager', party_id=party.id) }}" class="text-center w-full bg-primary text-white px-4 py-2 rounded-lg font-semibold hover:bg-secondary transition-colors text-sm"><i class="fas fa-cog mr-1"></i>Gerenciar</a><a href="{{ url_for('public.public_scanner') }}" class="text-center w-full bg-success text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-600 transition-colors text-sm"><i class="fas fa-qrcode mr-1"></i>Scanner</a></div>
-            </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <a href="{{ url_for('party.party_manager', party_id=party.id) }}" class="btn btn--ink btn--sm w-full">
+                        <i class="fas fa-cog" aria-hidden="true"></i>
+                        <span>Gerenciar</span>
+                    </a>
+                    <a href="{{ url_for('public.public_scanner', party_code=party.party_code) }}" class="btn btn--card btn--sm w-full">
+                        <i class="fas fa-qrcode" aria-hidden="true"></i>
+                        <span>Scanner</span>
+                    </a>
+                </div>
+            </article>
             {% endfor %}
         </div>
         {% else %}
-        <div class="text-center py-12 glass-effect rounded-xl"><p class="text-gray-600 dark:text-gray-400">Você ainda não criou ou colabora em nenhuma festa.</p><p class="text-gray-500 dark:text-gray-500 mt-2">Use os formulários acima para começar!</p></div>
+        <div class="well p-12 text-center">
+            <p class="text-base font-medium">Você ainda não criou ou colabora em nenhuma festa.</p>
+            <p class="text-sm muted mt-2">Use os formulários acima para criar seu primeiro evento.</p>
+        </div>
         {% endif %}
-    </div>
+    </section>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        anime.timeline({
-            easing: 'easeOutExpo',
-        })
-        .add({
-            targets: '.dashboard-card',
-            translateY: [-50, 0],
-            opacity: [0, 1],
-            duration: 500,
-            delay: anime.stagger(80)
-        })
-        .add({
-            targets: '.party-card',
-            translateY: [-30, 0],
-            opacity: [0, 1],
-            duration: 400,
-            delay: anime.stagger(50)
-        }, '-=200');
-    });
-</script>
 {% endblock %}

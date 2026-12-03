@@ -84,6 +84,18 @@ class Guest(db.Model):
     @property
     def pix_qr_code_url(self):
         if self.pix_qr_code_filename:
+            import os, base64
+            from flask import current_app
+            base_dir = current_app.config.get('STORAGE_BASE_PATH') or Config.STORAGE_BASE_PATH
+            local_path = os.path.join(
+                base_dir,
+                Config.PAYMENT_QRCODES_FOLDER_NAME,
+                os.path.basename(self.pix_qr_code_filename),
+            )
+            if os.path.isfile(local_path):
+                with open(local_path, 'rb') as f:
+                    encoded = base64.b64encode(f.read()).decode('ascii')
+                return f"data:image/png;base64,{encoded}"
             # Generate presigned URL from S3
             from app.services.storage import get_storage_service
             storage = get_storage_service()

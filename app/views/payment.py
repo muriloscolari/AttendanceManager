@@ -82,7 +82,9 @@ def buy_ticket_owner_invite(purchase_link_id):
     guest = Guest.query.filter_by(purchase_link_id=purchase_link_id).first_or_404()
     party = guest.party
     if guest.payment_status == 'paid':
-        return redirect(url_for('payment.show_ticket_payment', payment_charge_id=guest.payment_charge_id))
+        if guest.payment_charge_id:
+            return redirect(url_for('payment.show_ticket_payment', payment_charge_id=guest.payment_charge_id))
+        return render_template('show_ticket_payment.html', guest=guest, payment_pending=False)
     if guest.payment_charge_id and guest.payment_status in ['pending', 'pending_owner_invite']:
         return redirect(url_for('payment.show_ticket_payment', payment_charge_id=guest.payment_charge_id))
 
@@ -166,7 +168,9 @@ def buy_ticket_public(party_id):
         existing_paid_guest = Guest.query.filter_by(party_id=party_id, purchased_by_user_id=current_user.id, payment_status='paid').first()
         if existing_paid_guest:
             flash(f'Você já possui um ingresso pago para {party.name} em seu nome!', 'info')
-            return redirect(url_for('payment.show_ticket_payment', payment_charge_id=existing_paid_guest.payment_charge_id))
+            if existing_paid_guest.payment_charge_id:
+                return redirect(url_for('payment.show_ticket_payment', payment_charge_id=existing_paid_guest.payment_charge_id))
+            return render_template('show_ticket_payment.html', guest=existing_paid_guest, payment_pending=False)
 
         # Reaproveita cobrança pendente em vez de criar outra e perder o
         # vínculo do webhook com a cobrança anterior (pagamento órfão).
@@ -247,7 +251,7 @@ def check_payment_status(pix_id):
         data = check_abacatepay_status(pix_id)
         status = data.get('status')
 
-        if status == 'PAID':
+        if status in ('PAID', 'APPROVED'):
             if is_guest_ticket_payment.payment_status != 'paid':
                 is_guest_ticket_payment.payment_status = 'paid'
                 if is_guest_ticket_payment.purchase_price is None:
@@ -282,15 +286,22 @@ def _webhook_authenticated():
     """
     Valida o webhook do AbacatePay por segredo compartilhado.
 
-    Aceita `?secret=`, headers de segredo ou assinatura HMAC-SHA256 do corpo
-    (`sha256=<hex>` ou base64). Falha fechado se o segredo não estiver configurado.
+    Aceita `?webhookSecret=` (v2), `?secret=` (v1), headers de segredo ou assinatura
+    HMAC-SHA256 do corpo (`sha256=<hex>` ou base64). Falha fechado se não configurado.
     """
-    secret = Config.ABACATE_WEBHOOK_SECRET or ''
+    import os
+    secret = (
+        current_app.config.get('ABACATE_WEBHOOK_SECRET')
+        or os.environ.get('ABACATE_WEBHOOK_SECRET')
+        or Config.ABACATE_WEBHOOK_SECRET
+        or ''
+    )
     if not secret:
         current_app.logger.error("ABACATE_WEBHOOK_SECRET não configurado; webhook rejeitado.")
         return False
 
-    provided = (request.args.get('secret')
+    provided = (request.args.get('webhookSecret')
+                or request.args.get('secret')
                 or request.headers.get('X-Webhook-Secret')
                 or request.headers.get('X-Abacatepay-Secret')
                 or request.headers.get('X-AbacatePay-Webhook-Secret'))
@@ -325,9 +336,18 @@ def abacatepay_webhook():
         return jsonify({'status': 'error', 'message': 'Invalid payload'}), 400
 
     event_type = payload.get('event')
-    transaction_id = payload['data'].get('id')
+    data_obj = payload['data']
+    if event_type == 'transparent.completed' and isinstance(data_obj.get('transparent'), dict):
+        tx_obj = data_obj['transparent']
+        transaction_id = tx_obj.get('id')
+        paid_amount = tx_obj.get('paidAmount') if tx_obj.get('paidAmount') is not None else tx_obj.get('amount')
+    elif event_type == 'pix_qr_code.paid':
+        transaction_id = data_obj.get('id')
+        paid_amount = data_obj.get('amount')
+    else:
+        return jsonify({'status': 'received', 'message': 'Event not processed'}), 200
 
-    if event_type != 'pix_qr_code.paid' or not isinstance(transaction_id, str) or not transaction_id:
+    if not isinstance(transaction_id, str) or not transaction_id:
         return jsonify({'status': 'received', 'message': 'Event not processed'}), 200
 
     guest = Guest.query.filter_by(payment_charge_id=transaction_id).first()
@@ -341,13 +361,12 @@ def abacatepay_webhook():
         current_app.logger.warning(f"Falha ao confirmar webhook na AbacatePay: {e}")
         return jsonify({'status': 'error', 'message': 'Provider verification failed'}), 502
 
-    if provider_status.get('status') != 'PAID':
+    if provider_status.get('status') not in ('PAID', 'APPROVED'):
         current_app.logger.info(f"Webhook ignorado: cobrança {transaction_id} ainda não está paga.")
         return jsonify({'status': 'received', 'message': 'Payment not confirmed'}), 202
 
     expected_cents = int(round(float(guest.purchase_price if guest.purchase_price is not None
                                     else guest.party.ticket_price or 0) * 100))
-    paid_amount = payload['data'].get('amount')
     if expected_cents > 0 and isinstance(paid_amount, (int, float)) and int(paid_amount) < expected_cents:
         current_app.logger.warning(f"Webhook rejeitado: valor pago menor que o esperado para {transaction_id}.")
         return jsonify({'status': 'error', 'message': 'Amount mismatch'}), 400
