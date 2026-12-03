@@ -9,6 +9,7 @@ services:
       - "5757:5000"
     environment:
       - FLASK_APP=run.py
+      - STORAGE_BASE_PATH=/app/persistent_storage
     env_file:
       - .env
     depends_on:
