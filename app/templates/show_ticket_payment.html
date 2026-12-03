@@ -6,9 +6,10 @@
 <div id="payment-details"
      class="max-w-xl mx-auto stock p-8 text-center space-y-5"
      data-payment-pending="{{ payment_pending | tojson }}"
-     data-pix-id="{{ guest.payment_charge_id or '' }}"
+     data-payment-token="{{ guest.payment_token or guest.payment_charge_id or '' }}"
      data-expired-redirect-url="{% if guest.purchase_link_id %}{{ url_for('payment.buy_ticket_owner_invite', purchase_link_id=guest.purchase_link_id) }}{% elif guest.purchased_by_user_id %}{{ url_for('payment.buy_ticket_public', party_id=guest.party.id) }}{% else %}{{ url_for('public.public_party_page', shareable_link_id=guest.party.shareable_link_id) }}{% endif %}"
-     data-pix-creation-iso="{{ pix_creation_iso or '' }}">
+     data-pix-creation-iso="{{ pix_creation_iso or '' }}"
+     data-pix-expires-iso="{{ pix_expires_iso or '' }}">
 
     {% if payment_pending %}
         <h1 style="font-size: var(--text-section);" class="mx-auto">Aguardando pagamento</h1>
@@ -30,6 +31,14 @@
                 </div>
             </div>
             <p class="text-sm font-medium muted" id="paymentStatusMessage">Verificando status do pagamento...</p>
+            {% if guest.payment_ticket_url %}
+            <div class="pt-1">
+                <a href="{{ guest.payment_ticket_url }}" target="_blank" rel="noopener noreferrer" class="btn btn--card btn--sm">
+                    <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+                    <span>Abrir página Pix no Mercado Pago</span>
+                </a>
+            </div>
+            {% endif %}
         {% else %}
             <p class="font-medium text-lg" style="color: var(--color-error);">Erro ao carregar o QR Code Pix.</p>
             <p class="text-sm muted">{{ error_message or "Não foi possível obter o QR Code Pix. Tente recarregar a página." }}</p>
@@ -123,9 +132,10 @@
         }
 
         // --- Variáveis ---
-        const pixId = paymentDetails.dataset.pixId;
+        const paymentToken = paymentDetails.dataset.paymentToken;
         const expiredRedirectUrl = paymentDetails.dataset.expiredRedirectUrl;
         const pixCreationISO = paymentDetails.dataset.pixCreationIso;
+        const pixExpiresISO = paymentDetails.dataset.pixExpiresIso;
         
         const paymentStatusMessage = document.getElementById('paymentStatusMessage');
         const pixTimerEl = document.getElementById('pix-timer');
@@ -168,14 +178,17 @@
         }
 
         // --- Lógica Principal ---
-        function startPixTimer(creationISO) {
-            if (!creationISO) {
+        function startPixTimer(creationISO, expiresISO) {
+            let endTime;
+            if (expiresISO) {
+                endTime = new Date(expiresISO);
+            } else if (creationISO) {
+                const startTime = new Date(creationISO);
+                endTime = new Date(startTime.getTime() + 3600 * 1000);
+            } else {
                 pixTimerEl.textContent = "Erro: Tempo de expiração indisponível.";
                 return;
             }
-
-            const startTime = new Date(creationISO);
-            const endTime = new Date(startTime.getTime() + 3600 * 1000); // Adiciona 1 hora
 
             // Verifica se já expirou no momento que a página carregou
             if (Date.now() >= endTime) {
@@ -191,23 +204,29 @@
                 if (remaining <= 0) {
                     handleExpiredPayment('timer');
                 } else {
-                    const minutes = Math.floor((remaining / 1000 / 60) % 60);
-                    const seconds = Math.floor((remaining / 1000) % 60);
-                    pixTimerEl.textContent = `Expira em: ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                    const totalSeconds = Math.floor(remaining / 1000);
+                    const hours = Math.floor(totalSeconds / 3600);
+                    const minutes = Math.floor((totalSeconds % 3600) / 60);
+                    const seconds = totalSeconds % 60;
+                    if (hours > 0) {
+                        pixTimerEl.textContent = `Expira em: ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                    } else {
+                        pixTimerEl.textContent = `Expira em: ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                    }
                 }
             }, 1000);
         }
 
         async function checkPaymentStatus() {
-            if (stopAllProcesses || !pixId) return;
+            if (stopAllProcesses || !paymentToken) return;
 
             try {
-                const response = await fetch(`/payment/check_status/${pixId}`);
+                const response = await fetch(`/payment/check_status/${encodeURIComponent(paymentToken)}`);
                 const data = await response.json();
 
                 if (data.status === 'PAID') {
                     handleSuccessfulPayment();
-                } else if (data.status === 'EXPIRED') {
+                } else if (data.status === 'EXPIRED' || data.status === 'REFUNDED') {
                     handleExpiredPayment('polling');
                 } else {
                     pollingTimeout = setTimeout(checkPaymentStatus, 5000);
@@ -220,7 +239,7 @@
 
         // --- Inicialização ---
         if (pixTimerEl) {
-            startPixTimer(pixCreationISO);
+            startPixTimer(pixCreationISO, pixExpiresISO);
             checkPaymentStatus();
         }
     });

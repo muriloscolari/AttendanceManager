@@ -5,6 +5,7 @@ certifi
 charset-normalizer
 click
 contourpy
+cryptography
 cycler
 defusedxml
 dnspython

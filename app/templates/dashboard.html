@@ -21,6 +21,53 @@
         </div>
     </div>
 
+    <div class="stock p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 style="font-size: var(--text-title);">Recebimentos via Mercado Pago (Pix)</h2>
+                {% if current_user.has_active_mercadopago %}
+                <span class="status-pill status-pill--paid">Conectado</span>
+                {% else %}
+                <span class="status-pill status-pill--pending">Não conectado</span>
+                {% endif %}
+            </div>
+            {% if current_user.has_active_mercadopago %}
+            <p class="text-sm muted">
+                Conta vinculada:
+                <strong style="color: var(--color-ink);">{{ current_user.mp_account.mp_email or current_user.mp_account.mp_nickname or ('ID ' ~ current_user.mp_account.mp_user_id) }}</strong>.
+                Os pagamentos Pix das suas festas caem diretamente nesta conta.
+            </p>
+            {% else %}
+            <p class="text-sm muted">
+                Conecte sua conta do Mercado Pago para receber o valor dos ingressos via Pix diretamente na sua conta (necessário ter chave Pix cadastrada no Mercado Pago).
+            </p>
+            {% endif %}
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            {% if current_user.has_active_mercadopago %}
+            <a href="{{ url_for('payment.mercadopago_connect', next=url_for('main.dashboard')) }}" class="btn btn--card btn--sm">
+                <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                <span>Reconectar</span>
+            </a>
+            <form action="{{ url_for('payment.mercadopago_disconnect') }}" method="POST" onsubmit="return confirm('Desconectar sua conta do Mercado Pago? Festas pagas não poderão gerar novos Pix até você reconectar.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('main.dashboard') }}">
+                <button type="submit" class="btn btn--danger btn--sm">
+                    <i class="fas fa-unlink" aria-hidden="true"></i>
+                    <span>Desconectar</span>
+                </button>
+            </form>
+            {% elif mp_configured %}
+            <a href="{{ url_for('payment.mercadopago_connect', next=url_for('main.dashboard')) }}" class="btn btn--ink btn--sm">
+                <i class="fas fa-plug" aria-hidden="true"></i>
+                <span>Conectar Mercado Pago</span>
+            </a>
+            {% else %}
+            <span class="text-xs muted">Credenciais OAuth da plataforma não configuradas no .env</span>
+            {% endif %}
+        </div>
+    </div>
+
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="well p-6">
             <h2 class="mb-4" style="font-size: var(--text-title);">Criar nova festa</h2>
