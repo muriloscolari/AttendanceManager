@@ -122,11 +122,6 @@ main {
   height: 36px;
   width: auto;
   flex-shrink: 0;
-  transition: filter var(--dur-short) var(--ease-out);
-}
-
-html.dark .logo-image {
-  filter: brightness(0) invert(1);
 }
 
 .site-nav__links {
