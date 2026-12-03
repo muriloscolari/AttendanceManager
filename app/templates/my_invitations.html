@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% block title %}Meus Ingressos - QRPass{% endblock %}
+{% block title %}Meus Ingressos - Entriq{% endblock %}
 
 {% block content %}
 <div class="space-y-8 py-4">
@@ -14,7 +14,7 @@
                 <article class="stock overflow-hidden flex flex-col justify-between">
                     {% if invitation.party.logo_filename %}
                         <div class="w-full h-40 overflow-hidden" style="background-color: var(--color-paper-2);">
-                            <img src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + invitation.party.logo_filename) }}" alt="Logo da Festa {{ invitation.party.name }}" class="w-full h-full object-cover">
+                            <img src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + invitation.party.logo_filename) }}" alt="Logo do Evento {{ invitation.party.name }}" class="w-full h-full object-cover">
                         </div>
                     {% endif %}
                     <div class="p-6 flex-grow space-y-4">

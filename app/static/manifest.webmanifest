@@ -1,12 +1,17 @@
 {
-  "name": "QRPass",
-  "short_name": "QRPass",
+  "name": "Entriq",
+  "short_name": "Entriq",
   "description": "Controle de acesso, listas de convidados, venda via Pix e scanner web para eventos.",
   "start_url": "/",
   "display": "browser",
   "theme_color": "#05102e",
   "background_color": "#05102e",
   "icons": [
+    {
+      "src": "/static/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
     {
       "src": "/static/logo.png",
       "sizes": "512x512",

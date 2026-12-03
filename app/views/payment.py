@@ -204,7 +204,7 @@ def mercadopago_callback():
         ).first()
         if existing_other:
             flash(
-                'Esta conta do Mercado Pago já está vinculada a outro usuário do QRPass. Desvincule-a primeiro.',
+                'Esta conta do Mercado Pago já está vinculada a outro usuário da Entriq. Desvincule-a primeiro.',
                 'danger',
             )
             return redirect(next_target)
@@ -268,7 +268,7 @@ def register_guest_for_payment(party_id):
     guest_name = str(data.get('guest_name_for_payment', '')).strip()
 
     if party.ticket_price <= 0:
-        return jsonify({'status': 'error', 'message': 'Defina um preço para o ingresso na seção "Opções da Festa".'}), 400
+        return jsonify({'status': 'error', 'message': 'Defina um preço para o ingresso nas opções do evento.'}), 400
     if not guest_name or len(guest_name) > 100:
         return jsonify({'status': 'error', 'message': 'Nome do convidado para pagamento é obrigatório (até 100 caracteres).'}), 400
 
@@ -289,7 +289,7 @@ def register_guest_for_payment(party_id):
                 }), 400
             return jsonify({
                 'status': 'error',
-                'message': 'O organizador dono desta festa precisa conectar uma conta do Mercado Pago antes de gerar links pagos.',
+                'message': 'O organizador dono deste evento precisa conectar uma conta do Mercado Pago antes de gerar links pagos.',
             }), 400
 
         qr_hash = generate_unique_code(Guest, 'qr_hash', 32, string.ascii_letters + string.digits)
@@ -485,7 +485,7 @@ def buy_ticket_owner_invite(purchase_link_id):
 def buy_ticket_public(party_id):
     party = db.session.get(Party, party_id) or abort(404)
     if not party.allow_public_purchase:
-        flash('Compra de ingressos online não está disponível para esta festa.', 'info')
+        flash('Compra de ingressos online não está disponível para este evento.', 'info')
         return redirect(url_for('public.public_party_page', shareable_link_id=party.shareable_link_id))
 
     if not current_user.is_authenticated:
@@ -528,7 +528,7 @@ def buy_ticket_public(party_id):
 
     provider_name = get_active_provider_name()
     if provider_name == 'mercadopago' and not party.owner.has_active_mercadopago:
-        flash('O organizador desta festa ainda não habilitou o recebimento via Mercado Pago.', 'warning')
+        flash('O organizador deste evento ainda não habilitou o recebimento via Mercado Pago.', 'warning')
         return redirect(url_for('public.public_party_page', shareable_link_id=party.shareable_link_id))
 
     if request.method == 'POST':
@@ -552,7 +552,7 @@ def buy_ticket_public(party_id):
             and existing_pending_guest.pix_qr_code_filename
             and not _is_pix_expired(existing_pending_guest)
         ):
-            flash('Você já possui uma cobrança pendente para esta festa.', 'info')
+            flash('Você já possui uma cobrança pendente para este evento.', 'info')
             return redirect(url_for('payment.show_ticket_payment', payment_token=_public_payment_identifier(existing_pending_guest)))
 
         try:

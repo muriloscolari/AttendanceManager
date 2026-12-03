@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Radiating Rings Hero Page · INSTALANDING.AI (MIT) · https://instalanding.ai/prompt/radiating-rings-hero-page
-  Adapted for QRPass (Controle de Acesso e Ingressos para Eventos).
+  Adapted for Entriq (Controle de Acesso e Ingressos para Eventos).
 -->
 <html lang="pt-BR">
 <head>
@@ -12,10 +12,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="color-scheme" content="dark" />
-<title>QRPass - Controle de acesso para seus eventos</title>
+<title>Entriq - Controle de acesso para seus eventos</title>
 <meta name="description" content="Crie listas de convidados, gere QR Codes únicos, venda ingressos via Pix e valide entradas em tempo real pelo navegador." />
 <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}" />
-<link rel="shortcut icon" href="{{ url_for('static', filename='logo.png') }}" type="image/x-icon" />
+<link rel="icon" href="{{ url_for('static', filename='logo.svg') }}" type="image/svg+xml" />
+<link rel="alternate icon" href="{{ url_for('static', filename='logo.png') }}" type="image/png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -719,8 +720,8 @@ ul { list-style: none; }
 <nav class="nav" aria-label="Principal" data-section="nav">
   <div class="wrap">
     <a class="brand" href="{{ url_for('main.landing') }}">
-      <img src="{{ url_for('static', filename='logo.png') }}" alt="" width="32" height="32" />
-      <span>QRPass</span>
+      <img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="32" height="32" />
+      <span>Entriq</span>
     </a>
     <div class="pillnav" id="pillnav" data-component="pill-nav">
       <span class="glide" id="glide" aria-hidden="true"></span>
@@ -930,8 +931,8 @@ ul { list-style: none; }
               <span class="hot">Código de colaborador</span>
             </div>
           </div>
-          <h3>Convites com a cara da sua festa</h3>
-          <p>Faça o upload da imagem do seu evento e o QRPass extrai a paleta de cores automaticamente para criar uma página pública de convite pronta para compartilhar.</p>
+          <h3>Convites com a cara do seu evento</h3>
+          <p>Faça o upload da imagem do seu evento e a Entriq extrai a paleta de cores automaticamente para criar uma página pública de convite pronta para compartilhar.</p>
         </article>
       </div>
     </div>
@@ -945,7 +946,7 @@ ul { list-style: none; }
         <p>Qualquer smartphone com câmera vira um validador de ingressos com código de acesso de 6 dígitos, sem precisar baixar aplicativo nem fazer login na conta do organizador.</p>
       </div>
       <div class="lat surface rv" id="lat">
-        <div class="lat-key"><span style="--k:#56679a">Lista em papel / planilha</span><span style="--k:#a4d8ff">Scanner Web QRPass</span></div>
+        <div class="lat-key"><span style="--k:#56679a">Lista em papel / planilha</span><span style="--k:#a4d8ff">Scanner Web Entriq</span></div>
         <div class="lat-row"><h3>Validação na fila<small>CÂMERA DO CELULAR</small></h3><div class="bars"><div class="bar o"><i style="--w:85%"></i><span>Busca manual</span></div><div class="bar p"><i style="--w:14%"></i><span>Leitura direta</span></div></div></div>
         <div class="lat-row"><h3>Fraude e cópias<small>SEGURANÇA</small></h3><div class="bars"><div class="bar o"><i style="--w:92%"></i><span>Risco alto</span></div><div class="bar p"><i style="--w:10%"></i><span>Código exclusivo</span></div></div></div>
         <div class="lat-row"><h3>Acesso da equipe<small>PORTARIA</small></h3><div class="bars"><div class="bar o"><i style="--w:74%"></i><span>Troca de arquivos</span></div><div class="bar p"><i style="--w:16%"></i><span>Código 6 dígitos</span></div></div></div>
@@ -964,7 +965,7 @@ ul { list-style: none; }
         <div class="steps">
           <article class="step rv">
             <div>
-              <h3>Crie sua festa</h3>
+              <h3>Crie seu evento</h3>
               <p>No dashboard, informe o nome do evento. O sistema gera automaticamente o código do scanner para a portaria e o código de colaborador para sua equipe.</p>
             </div>
           </article>
@@ -977,7 +978,7 @@ ul { list-style: none; }
           <article class="step rv">
             <div>
               <h3>Escaneie pelo navegador</h3>
-              <p>No dia do evento, acesse o scanner com o código da festa, aponte a câmera para o ingresso e acompanhe os gráficos de entrada ao vivo.</p>
+              <p>No dia do evento, acesse o scanner com o código do evento, aponte a câmera para o ingresso e acompanhe os gráficos de entrada ao vivo.</p>
             </div>
           </article>
         </div>
@@ -1057,7 +1058,7 @@ ul { list-style: none; }
           <p>Gráfico circular e curva horária para acompanhar o pico de entrada.</p>
         </div>
         <div class="stat">
-          <span class="k">Scanner da festa</span>
+          <span class="k">Scanner do evento</span>
           <div class="v"><span>6 dígitos</span></div>
           <div class="viz" aria-hidden="true"><div class="host"><span>/scanner · código FVP421</span></div></div>
           <p>Compartilhe o código apenas com quem vai operar a portaria.</p>
@@ -1071,7 +1072,7 @@ ul { list-style: none; }
     <div class="wrap">
       <div class="sec-head center rv">
         <h2>Comece grátis. Desbloqueie o VIP quando precisar.</h2>
-        <p>Teste o sistema completo gratuitamente e faça upgrade único via Pix se quiser festas e convidados ilimitados.</p>
+        <p>Teste o sistema completo gratuitamente e faça upgrade único via Pix se quiser eventos e convidados ilimitados.</p>
       </div>
       <div class="plans">
         <article class="plan surface rv">
@@ -1091,8 +1092,8 @@ ul { list-style: none; }
           <div class="price">R$ 100<small>/ pagamento único</small></div>
           <p class="tag">Acesso vitalício para produtores e eventos de grande porte.</p>
           <ul>
-            <li>Festas ilimitadas</li>
-            <li>Convidados ilimitados por festa</li>
+            <li>Eventos ilimitados</li>
+            <li>Convidados ilimitados por evento</li>
             <li>Exportação de relatório em PDF</li>
             <li>Venda de ingressos via Pix</li>
             <li>Gráficos completos de check-in</li>
@@ -1104,7 +1105,7 @@ ul { list-style: none; }
           <div class="price">Incluso<small>/ em qualquer plano</small></div>
           <p class="tag">Trabalhe com sua equipe em tempo real na gestão e na entrada.</p>
           <ul>
-            <li>Código de colaborador por festa</li>
+            <li>Código de colaborador por evento</li>
             <li>Múltiplos celulares no scanner</li>
             <li>Carteira "Meus Ingressos" para o público</li>
             <li>Confirmação visual e sonora</li>
@@ -1126,19 +1127,19 @@ ul { list-style: none; }
       <div class="faq rv" style="--rd:.08s">
         <details open>
           <summary>A equipe da portaria precisa baixar aplicativo?</summary>
-          <p>Não. O scanner funciona direto no navegador do celular usando a câmera. Basta abrir a página Scanner e informar o código de 6 dígitos da festa.</p>
+          <p>Não. O scanner funciona direto no navegador do celular usando a câmera. Basta abrir a página Scanner e informar o código de 6 dígitos do evento.</p>
         </details>
         <details>
           <summary>Como funciona a venda de ingressos via Pix?</summary>
-          <p>Nas configurações da festa você define o preço do ingresso e ativa a compra pela página pública (ou gera links individuais). O QRPass gera o QR Code Pix e libera o ingresso automaticamente após a confirmação.</p>
+          <p>Nas configurações do evento você define o preço do ingresso e ativa a compra pela página pública (ou gera links individuais). A Entriq gera o QR Code Pix e libera o ingresso automaticamente após a confirmação.</p>
         </details>
         <details>
           <summary>Um mesmo QR Code pode ser usado duas vezes?</summary>
           <p>Não. Assim que o ingresso é validado na entrada, ele fica marcado com data e hora do check-in. Uma segunda leitura exibe aviso imediato no scanner.</p>
         </details>
         <details>
-          <summary>Posso personalizar o convite público com a arte da minha festa?</summary>
-          <p>Sim. Ao enviar a imagem ou flyer da festa, a página pública extrai a paleta de cores automaticamente e permite escolher entre sete fontes para o título do evento.</p>
+          <summary>Posso personalizar o convite público com a arte do meu evento?</summary>
+          <p>Sim. Ao enviar a imagem ou capa do evento, a página pública extrai a paleta de cores automaticamente e permite escolher entre sete fontes para o título do evento.</p>
         </details>
       </div>
     </div>
@@ -1167,8 +1168,8 @@ ul { list-style: none; }
     <div class="ft-top">
       <div class="ft-brand">
         <a class="brand" href="{{ url_for('main.landing') }}">
-          <img src="{{ url_for('static', filename='logo.png') }}" alt="" width="32" height="32" />
-          <span>QRPass</span>
+          <img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="32" height="32" />
+          <span>Entriq</span>
         </a>
         <p>Sistema de controle de acesso, listas de convidados, venda via Pix e scanner web em tempo real.</p>
       </div>
@@ -1194,7 +1195,7 @@ ul { list-style: none; }
         <div>
           <h4>Informações</h4>
           <ul>
-            <li><a href="{{ url_for('main.about') }}">Sobre o QRPass</a></li>
+            <li><a href="{{ url_for('main.about') }}">Sobre a Entriq</a></li>
             <li><a href="{{ url_for('public.public_party_page', shareable_link_id='festival-verao-sp') }}">Convite Exemplo</a></li>
             <li><a href="mailto:murilovazscolari6@gmail.com">Contato</a></li>
           </ul>
@@ -1203,11 +1204,11 @@ ul { list-style: none; }
     </div>
     <div class="ft-bar">
       <span class="status">Scanner Web operacional</span>
-      <span>© {{ current_year }} QRPass</span>
+      <span>© {{ current_year }} Entriq</span>
       <span class="ft-legal"><a href="{{ url_for('main.about') }}">Sobre</a><a href="{{ url_for('public.public_scanner') }}">Portaria</a></span>
     </div>
   </div>
-  <div class="ft-mark" aria-hidden="true">QRPass</div>
+  <div class="ft-mark" aria-hidden="true">Entriq</div>
 </footer>
 
 <script>

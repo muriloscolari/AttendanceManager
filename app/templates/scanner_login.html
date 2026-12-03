@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 
-{% block title %}Acessar Scanner - QRPass{% endblock %}
+{% block title %}Acessar Scanner - Entriq{% endblock %}
 
 {% block content %}
 <div class="flex justify-center items-center py-10">
@@ -10,11 +10,11 @@
             <div>
                 <h1 style="font-size: var(--text-section);">Acessar scanner</h1>
                 <p class="text-sm muted mt-2">
-                    Digite o código de 6 dígitos da festa fornecido pelo organizador.
+                    Digite o código de 6 dígitos do evento fornecido pelo organizador.
                 </p>
             </div>
             <div>
-                <label for="party_code" class="field-label">Código da festa</label>
+                <label for="party_code" class="field-label">Código do evento</label>
                 <input type="text" name="party_code" id="party_code" required maxlength="6" placeholder="A1B2C3"
                        class="field fig text-center text-2xl tracking-widest uppercase">
             </div>

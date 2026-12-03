@@ -219,7 +219,7 @@ def generate_qr_code_image(qr_data, guest_name, party, output_format='PNG', font
 
         party_h = block_height(party_lines, font_party_name, line_gap=8)
         guest_h = block_height(guest_lines, font_guest_name, line_gap=6)
-        footer_bb = measure_draw.textbbox((0, 0), "Feito com QRPass", font=font_footer)
+        footer_bb = measure_draw.textbbox((0, 0), "Feito com Entriq", font=font_footer)
         footer_h = footer_bb[3] - footer_bb[1]
 
         content_height = PADDING + party_h + SPACING + img_qr.height + SPACING + guest_h + SPACING + footer_h + PADDING
@@ -261,7 +261,7 @@ def generate_qr_code_image(qr_data, guest_name, party, output_format='PNG', font
         card_img.paste(img_qr, ((CARD_WIDTH - img_qr.width) // 2, int(current_y)))
         current_y += img_qr.height + SPACING
         current_y = draw_centered_lines(guest_lines, font_guest_name, GUEST_NAME_COLOR, current_y, line_gap=6) + SPACING
-        draw_centered_lines(["Feito com QRPass"], font_footer, FOOTER_COLOR, current_y, line_gap=0)
+        draw_centered_lines(["Feito com Entriq"], font_footer, FOOTER_COLOR, current_y, line_gap=0)
 
         canvas.paste(card_img, ((canvas_width - CARD_WIDTH) // 2, (canvas_height - card_height) // 2), card_img)
 
@@ -380,7 +380,7 @@ class PDF(FPDF):
         self.set_xy(self.l_margin, 6)
         self.set_font(self.current_font_family, 'B', 9)
         self.set_text_color(164, 216, 255)
-        self.cell(0, 5, 'QRPASS · RELATÓRIO DO EVENTO', border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT, align='L')
+        self.cell(0, 5, 'ENTRIQ · RELATÓRIO DO EVENTO', border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT, align='L')
 
         self.set_x(self.l_margin)
         self.set_font(self.current_font_family, 'B', 15)

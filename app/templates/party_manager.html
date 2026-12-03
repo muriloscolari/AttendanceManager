@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 
-{% block title %}{{ party.name }} - Gerenciador de Festa{% endblock %}
+{% block title %}{{ party.name }} - Gerenciador de Evento - Entriq{% endblock %}
 {% block body_attrs %}data-party-id="{{ party.id }}"{% endblock %}
 
 {% block header_actions %}
@@ -359,7 +359,7 @@
                         </a>
                         {% endif %}
                         {% else %}
-                        <p class="text-sm">O organizador dono desta festa (<strong>{{ party.owner.username }}</strong>) precisa conectar a conta Mercado Pago dele antes de gerar links pagos.</p>
+                        <p class="text-sm">O organizador dono deste evento (<strong>{{ party.owner.username }}</strong>) precisa conectar a conta Mercado Pago dele antes de gerar links pagos.</p>
                         {% endif %}
                     </div>
                     {% elif party.ticket_price > 0 %}
@@ -402,7 +402,7 @@
                 <div class="space-y-5">
                     <div>
                         <h2 style="font-size: var(--text-title);">Escolha a fonte</h2>
-                        <p class="text-sm muted mt-1">Defina a tipografia usada para o nome da festa no convite:</p>
+                        <p class="text-sm muted mt-1">Defina a tipografia usada para o nome do evento no convite:</p>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="font-selection-container"></div>
                     <button id="saveFontButton" type="button" class="btn btn--ink w-full">
@@ -431,7 +431,7 @@
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="space-y-4">
                                 <div>
-                                    <label for="party_name" class="field-label">Nome da festa</label>
+                                    <label for="party_name" class="field-label">Nome do evento</label>
                                     <input type="text" name="party_name" id="party_name" value="{{ party.name }}" required class="field">
                                 </div>
                                 <div>

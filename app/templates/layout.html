@@ -8,9 +8,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
-    <meta name="description" content="QRPass: listas de convidados, QR Codes únicos, vendas via Pix e scanner web em tempo real para seus eventos.">
+    <meta name="description" content="Entriq: listas de convidados, QR Codes únicos, vendas via Pix e scanner web em tempo real para seus eventos.">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{% block title %}QRPass - Controle de Acesso para Eventos{% endblock %}</title>
+    <title>{% block title %}Entriq - Controle de Acesso para Eventos{% endblock %}</title>
     <script>
         (function () {
             const meta = document.querySelector('meta[name="csrf-token"]');
@@ -68,19 +68,20 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha384-fXdIufVbE9aU7STmdk/DWK0imNOozId9fTwzM/gi0NfPjphEIC3gq0M760UnsKVy" crossorigin="anonymous"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.2.0/css/all.min.css" rel="stylesheet" integrity="sha384-SOnAn/m2fVJCwnbEYgD4xzrPtvsXdElhOVvR8ND1YjB5nhGNwwf7nBQlhfAwHAZC" crossorigin="anonymous">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/hallmark.css') }}">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='logo.png') }}" type="image/x-icon">
+    <link rel="icon" href="{{ url_for('static', filename='logo.svg') }}" type="image/svg+xml">
+    <link rel="alternate icon" href="{{ url_for('static', filename='logo.png') }}" type="image/png">
     {% block head_extra %}{% endblock %}
 </head>
 <body {% block body_attrs %}{% endblock %}>
     <header class="site-nav">
         <div class="container site-nav__inner">
-            <a href="{{ url_for('main.landing') }}" class="site-nav__brand" aria-label="QRPass Página Inicial">
-                <img src="{{ url_for('static', filename='logo.png') }}" alt="" width="36" height="36" class="logo-image">
-                <span>QRPass</span>
+            <a href="{{ url_for('main.landing') }}" class="site-nav__brand" aria-label="Entriq Página Inicial">
+                <img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="36" height="36" class="logo-image">
+                <span>Entriq</span>
             </a>
             <nav class="site-nav__links" aria-label="Navegação principal">
                 {% if current_user.is_authenticated %}
-                    <a href="{{ url_for('main.dashboard') }}" class="nav-link hidden md:inline-flex">Minhas Festas</a>
+                    <a href="{{ url_for('main.dashboard') }}" class="nav-link hidden md:inline-flex">Meus Eventos</a>
                     <a href="{{ url_for('main.my_invitations') }}" class="nav-link hidden md:inline-flex">Meus Ingressos</a>
                 {% endif %}
                 {% block header_actions %}{% endblock %}
@@ -106,7 +107,7 @@
     {% if current_user.is_authenticated %}
     <nav class="md:hidden" aria-label="Atalhos móveis" style="border-bottom: 1px solid var(--color-rule); background-color: var(--color-paper-2);">
         <div class="container flex items-center justify-between gap-2 py-2 overflow-x-auto">
-            <a href="{{ url_for('main.dashboard') }}" class="nav-link text-xs">Minhas Festas</a>
+            <a href="{{ url_for('main.dashboard') }}" class="nav-link text-xs">Meus Eventos</a>
             <a href="{{ url_for('main.my_invitations') }}" class="nav-link text-xs">Meus Ingressos</a>
             <a href="{{ url_for('public.public_scanner') }}" class="nav-link text-xs">Scanner</a>
             <a href="{{ url_for('auth.logout') }}" class="nav-link text-xs">Sair</a>
@@ -138,7 +139,7 @@
                 <a href="{{ url_for('public.public_scanner') }}">Scanner</a>
                 <a href="{{ url_for('main.my_invitations') }}">Meus Ingressos</a>
             </div>
-            <p class="text-sm">QRPass, controle de acesso para eventos ({{ current_year }}).</p>
+            <p class="text-sm">Entriq, controle de acesso para eventos ({{ current_year }}).</p>
         </div>
     </footer>
 

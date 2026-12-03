@@ -31,14 +31,14 @@ def allowed_file(filename):
 def create_party():
     party_name = (request.form.get('party_name') or '').strip()
     if not party_name or len(party_name) > 120:
-        flash('O nome da festa não pode ser vazio ou ter mais de 120 caracteres.', 'danger')
+        flash('O nome do evento não pode ser vazio ou ter mais de 120 caracteres.', 'danger')
         return redirect(url_for('main.dashboard'))
 
     new_party = Party(name=party_name, owner=current_user, party_code=generate_unique_code(Party, 'party_code', 6), share_code=generate_unique_code(Party, 'share_code', 8), shareable_link_id=secrets.token_urlsafe(12))
     db.session.add(new_party)
     db.session.commit()
 
-    flash(f'Festa "{party_name}" criada!', 'success')
+    flash(f'Evento "{party_name}" criado!', 'success')
     return redirect(url_for('party.party_manager', party_id=new_party.id))
 
 @bp.route('/add_collaboration', methods=['POST'])
@@ -50,13 +50,13 @@ def add_collaboration():
     if not party:
         flash('Código de compartilhamento inválido.', 'danger')
     elif party.owner == current_user:
-        flash('Você não pode se adicionar como colaborador da sua própria festa.', 'warning')
+        flash('Você não pode se adicionar como colaborador do seu próprio evento.', 'warning')
     elif current_user in party.collaborators:
-        flash('Você já é um colaborador desta festa.', 'info')
+        flash('Você já é um colaborador deste evento.', 'info')
     else:
         party.collaborators.append(current_user)
         db.session.commit()
-        flash(f'Você agora é um colaborador da festa "{party.name}"!', 'success')
+        flash(f'Você agora é um colaborador do evento "{party.name}"!', 'success')
 
     return redirect(url_for('main.dashboard'))
 
@@ -77,7 +77,7 @@ def party_manager(party_id):
 def delete_party(party_id):
     party = db.session.get(Party, party_id) or abort(404)
     if party.user_id != current_user.id:
-        flash("Apenas o dono da festa pode deletá-la.", "danger")
+        flash("Apenas o dono do evento pode deletá-lo.", "danger")
         return redirect(url_for('main.dashboard'))
 
     # Delete logo and guest PIX QR codes from S3 if they exist
@@ -99,7 +99,7 @@ def delete_party(party_id):
     db.session.delete(party)
     db.session.commit()
 
-    flash(f'A festa "{party.name}" foi removida.', 'success')
+    flash(f'O evento "{party.name}" foi removido.', 'success')
     return redirect(url_for('main.dashboard'))
 
 @bp.route('/<int:party_id>/upload_logo', methods=['POST'])
@@ -153,7 +153,7 @@ def upload_logo(party_id):
                     current_app.logger.warning(f"Failed to delete old logo: {e}")
             # Generate presigned URL for immediate display
             logo_url = storage.get_presigned_url(full_key, expiration=3600)
-            return jsonify({'success': True, 'message': 'Logo da festa atualizado!', 'logo_url': logo_url})
+            return jsonify({'success': True, 'message': 'Logo do evento atualizado!', 'logo_url': logo_url})
         else:
             return jsonify({'success': False, 'message': 'Erro ao fazer upload do logo.'}), 500
     else:
@@ -168,7 +168,7 @@ def update_party_details(party_id):
 
     new_party_name = str(data.get('party_name', '')).strip()
     if not new_party_name or len(new_party_name) > 120:
-        return jsonify({'success': False, 'message': 'O nome da festa não pode ser vazio ou ter mais de 120 caracteres.'}), 400
+        return jsonify({'success': False, 'message': 'O nome do evento não pode ser vazio ou ter mais de 120 caracteres.'}), 400
     party.name = new_party_name
 
     public_description = data.get('public_description')
@@ -197,7 +197,7 @@ def update_party_details(party_id):
     ):
         return jsonify({
             'success': False,
-            'message': 'O dono da festa precisa conectar uma conta do Mercado Pago antes de habilitar a venda pública de ingressos pagos.'
+            'message': 'O dono do evento precisa conectar uma conta do Mercado Pago antes de habilitar a venda pública de ingressos pagos.'
         }), 400
 
     party.ticket_price = new_ticket_price
@@ -223,7 +223,7 @@ def update_party_details(party_id):
         party.event_time = None
 
     db.session.commit()
-    return jsonify({'success': True, 'message': 'Informações da festa atualizadas!', 'party_name': party.name})
+    return jsonify({'success': True, 'message': 'Informações do evento atualizadas!', 'party_name': party.name})
 
 @bp.route('/<int:party_id>/toggle_guest_count', methods=['POST'])
 @login_required
@@ -405,10 +405,10 @@ def mark_entered(party_id, qr_hash):
         cookie_code = (request.cookies.get('party_code') or '').upper()
         authorized = bool(cookie_code) and secrets.compare_digest(cookie_code, party.party_code)
     if not authorized:
-        return jsonify({'error': 'Não autorizado a validar ingressos desta festa.'}), 401
+        return jsonify({'error': 'Não autorizado a validar ingressos deste evento.'}), 401
 
     guest = Guest.query.filter_by(qr_hash=qr_hash, party_id=party_id).first()
-    if not guest: return jsonify({'error': 'QR Code inválido para esta festa'}), 404
+    if not guest: return jsonify({'error': 'QR Code inválido para este evento'}), 404
 
     if guest.party.ticket_price > 0 and guest.payment_status not in ('paid', 'not_applicable'):
         return jsonify({

@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 
-{% block title %}Pagamento do Convite - {{ party.name }} - QRPass{% endblock %}
+{% block title %}Pagamento do Convite - {{ party.name }} - Entriq{% endblock %}
 
 {% block content %}
 <div class="max-w-lg mx-auto py-8">
@@ -19,7 +19,7 @@
         {% if mp_unavailable %}
         <div class="flash-banner flash-banner--danger" role="alert">
             <p class="font-semibold">Recebimento temporariamente indisponível</p>
-            <p class="text-sm mt-1">O organizador desta festa ainda não finalizou a conexão com o Mercado Pago.</p>
+            <p class="text-sm mt-1">O organizador deste evento ainda não finalizou a conexão com o Mercado Pago.</p>
         </div>
         {% else %}
         <p class="text-sm muted">Informe seu e-mail e CPF/CNPJ para gerar o código Pix e liberar seu ingresso imediatamente após o pagamento.</p>
@@ -46,7 +46,7 @@
         {% endif %}
 
         <div class="pt-4 text-sm muted" style="border-top: 1px solid var(--color-rule);">
-            <a href="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id) }}" class="underline">Ver detalhes da festa</a>
+            <a href="{{ url_for('public.public_party_page', shareable_link_id=party.shareable_link_id) }}" class="underline">Ver detalhes do evento</a>
         </div>
     </div>
 </div>
