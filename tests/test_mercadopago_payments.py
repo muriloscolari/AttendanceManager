@@ -191,7 +191,7 @@ def test_oauth_connect_pkce_and_callback_security(app_env, client, monkeypatch):
             "public_key": "APP_USR-pub-5544",
             "expires_in": 15552000,
             "live_mode": True,
-            "scope": "offline_access payments write",
+            "scope": "offline_access payments read " + " ".join(f"urn:mp:scope:{i}/read-write" for i in range(30)),
         })
 
     def fake_get(url, headers=None, timeout=None):

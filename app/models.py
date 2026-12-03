@@ -41,7 +41,7 @@ class MercadoPagoAccount(db.Model):
     public_key = db.Column(db.String(255), nullable=True)
     access_token_encrypted = db.Column(db.Text, nullable=False)
     refresh_token_encrypted = db.Column(db.Text, nullable=False)
-    scope = db.Column(db.String(255), nullable=True)
+    scope = db.Column(db.Text, nullable=True)
     live_mode = db.Column(db.Boolean, default=True, nullable=False)
     token_expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
