@@ -410,7 +410,7 @@ def mark_entered(party_id, qr_hash):
     guest = Guest.query.filter_by(qr_hash=qr_hash, party_id=party_id).first()
     if not guest: return jsonify({'error': 'QR Code inválido para esta festa'}), 404
 
-    if guest.party.ticket_price > 0 and guest.payment_status != 'paid':
+    if guest.party.ticket_price > 0 and guest.payment_status not in ('paid', 'not_applicable'):
         return jsonify({
             'id': guest.id, 'name': guest.name, 'qr_hash': guest.qr_hash, 'entered': False,
             'message': f'Ingresso de {guest.name} não foi pago (Status: {guest.payment_status}).',
@@ -463,7 +463,7 @@ def toggle_entry_manually(party_id, qr_hash):
     guest = Guest.query.filter_by(qr_hash=qr_hash, party_id=party_id).first_or_404()
     check_collaboration_permission(guest.party)
 
-    if not guest.entered and guest.payment_status != 'paid' and guest.party.ticket_price > 0:
+    if not guest.entered and guest.payment_status not in ('paid', 'not_applicable') and guest.party.ticket_price > 0:
         return jsonify({'error': 'Ingresso ainda não foi pago.'}), 403
 
     guest.entered = not guest.entered

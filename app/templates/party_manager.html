@@ -729,7 +729,8 @@
                             showToast(data.message, 'success');
                             // Optionally, update the party name in the header if it changed
                             if (data.party_name) {
-                                document.querySelector('h1 .text-primary').textContent = data.party_name;
+                                const partyTitle = document.querySelector('h1');
+                                if (partyTitle) partyTitle.textContent = data.party_name;
                             }
                         } else {
                             showToast(data.message, 'error');

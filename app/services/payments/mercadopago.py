@@ -396,7 +396,11 @@ class MercadoPagoGateway(PaymentGateway):
     def _handle_payment_error(response: requests.Response) -> None:
         text_lower = (response.text or '').lower()
         current_app.logger.error(f"Mercado Pago /v1/payments erro {response.status_code}: {response.text[:300]}")
-        if 'same_user' in text_lower or 'cannot pay to yourself' in text_lower or 'collector' in text_lower and 'payer' in text_lower:
+        if 'user_allowed_only_in_test' in text_lower:
+            raise InvalidPayerError(
+                "A conta Mercado Pago conectada é uma conta de teste (sandbox): o e-mail do comprador também precisa ser de uma conta de teste (@testuser.com)."
+            )
+        if 'same_user' in text_lower or 'cannot pay to yourself' in text_lower or ('collector' in text_lower and 'payer' in text_lower):
             raise SelfPaymentError("O Mercado Pago não permite pagar uma cobrança usando a mesma conta do recebedor.")
         if response.status_code == 400 and ('identification' in text_lower or 'email' in text_lower or 'payer' in text_lower):
             raise InvalidPayerError("Dados do pagador (E-mail ou CPF/CNPJ) rejeitados pelo Mercado Pago.")

@@ -506,3 +506,24 @@ def test_abacatepay_legacy_coexistence(app_env, client, monkeypatch):
     assert res.get_json()["status"] == "PAID"
     db.session.refresh(legacy_guest)
     assert legacy_guest.payment_status == "paid"
+
+
+def test_free_guest_checkin_allowed_in_paid_party(app_env, client):
+    owner = _create_user("owner_free", "owner_free@test.com")
+    party = _create_party(owner, ticket_price=50.0, allow_public=True)
+    _login_client(client, owner.email)
+
+    add_res = client.post(f"/party/api/{party.id}/guests", json={"name": "VIP Cortesia"})
+    assert add_res.status_code == 201
+    qr_hash = add_res.get_json()["qr_hash"]
+
+    # Check-in manual pelo painel funciona
+    toggle_res = client.put(f"/party/api/{party.id}/guests/{qr_hash}/toggle_entry")
+    assert toggle_res.status_code == 200
+    assert toggle_res.get_json()["entered"] is True
+
+    # Desmarca e testa pelo scanner
+    client.put(f"/party/api/{party.id}/guests/{qr_hash}/toggle_entry")
+    scan_res = client.post(f"/party/api/{party.id}/guests/{qr_hash}/enter")
+    assert scan_res.status_code == 200
+    assert scan_res.get_json()["entered"] is True
