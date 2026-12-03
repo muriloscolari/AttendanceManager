@@ -120,5 +120,13 @@ Chega de planilhas e filas! O QRPass é a solução completa e moderna para voc�
         ```
     *   Acesse a URL HTTPS gerada pelo `ngrok` no navegador do seu dispositivo móvel.
 
+## 📄 Licença e Uso
+
+Copyright © 2026 Murilo Scolari. **Todos os direitos reservados (All Rights Reserved).**
+
+Este projeto **não é open-source**. O código-fonte está disponível publicamente neste repositório apenas para fins de **portfólio e avaliação técnica**.
+
+Sem autorização prévia por escrito do autor, **não é permitido** copiar, modificar, redistribuir, hospedar ou utilizar este software (para fins comerciais ou não comerciais). Para mais detalhes, consulte o arquivo [LICENSE](LICENSE).
+
 ---
 Feito com ❤️ por Murilo Scolari
