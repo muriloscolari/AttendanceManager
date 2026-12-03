@@ -2,6 +2,7 @@ import io
 import threading
 from collections import OrderedDict
 import boto3
+from botocore.config import Config as BotoConfig
 from botocore.exceptions import ClientError
 from flask import current_app
 from PIL import Image
@@ -94,7 +95,8 @@ class S3Service:
             's3',
             endpoint_url=Config.B2_ENDPOINT_URL,
             aws_access_key_id=Config.B2_KEY_ID,
-            aws_secret_access_key=Config.B2_APP_KEY
+            aws_secret_access_key=Config.B2_APP_KEY,
+            config=BotoConfig(signature_version='s3v4'),
         )
         self.bucket_name = Config.B2_BUCKET_NAME
 

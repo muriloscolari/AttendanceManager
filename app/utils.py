@@ -46,6 +46,18 @@ def save_base64_as_png(base64_string, charge_id):
         img_io = io.BytesIO(img_data)
         filename = f"{charge_id}.png"
 
+        local_saved = False
+        try:
+            local_dir = _pix_local_dir()
+            os.makedirs(local_dir, exist_ok=True)
+            local_path = os.path.join(local_dir, os.path.basename(filename))
+            with open(local_path, 'wb') as f:
+                f.write(img_data)
+            local_saved = True
+        except Exception as local_err:
+            current_app.logger.warning(f"Erro ao salvar cache local do QR PIX ({local_err}).")
+
+        s3_saved = False
         try:
             storage = get_storage_service()
             full_key = storage.upload_file(
@@ -54,17 +66,13 @@ def save_base64_as_png(base64_string, charge_id):
                 folder=Config.PAYMENT_QRCODES_FOLDER_NAME,
                 content_type="image/png"
             )
-            if full_key:
-                return filename
+            s3_saved = bool(full_key)
         except Exception as s3_err:
-            current_app.logger.warning(f"S3 indisponível para QR PIX ({s3_err}); usando fallback local.")
+            current_app.logger.warning(f"S3 indisponível para QR PIX ({s3_err}); usando cache local.")
 
-        local_dir = _pix_local_dir()
-        os.makedirs(local_dir, exist_ok=True)
-        local_path = os.path.join(local_dir, os.path.basename(filename))
-        with open(local_path, 'wb') as f:
-            f.write(img_data)
-        return filename
+        if local_saved or s3_saved:
+            return filename
+        return None
     except Exception as e:
         current_app.logger.error(f"Erro ao salvar imagem base64 para charge_id {charge_id}: {e}")
         return None
