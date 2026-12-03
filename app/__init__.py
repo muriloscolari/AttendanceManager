@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 from app.config import Config
 from app.extensions import db, login_manager, migrate, csrf
 from app.utils import generate_google_maps_url
@@ -10,6 +11,15 @@ from app.utils import generate_google_maps_url
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
+
+    trust_proxies = int(app.config.get('TRUST_PROXY_COUNT') or 0)
+    if trust_proxies > 0:
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app,
+            x_for=trust_proxies,
+            x_proto=trust_proxies,
+            x_host=trust_proxies,
+        )
 
     # Initialize Extensions
     db.init_app(app)

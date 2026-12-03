@@ -3,8 +3,27 @@ import pytz
 
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY')
+    PAYMENT_PROVIDER = os.environ.get('PAYMENT_PROVIDER', 'mercadopago').strip().lower()
     ABACATE_API_KEY = os.environ.get('ABACATE_API_KEY')
     ABACATE_WEBHOOK_SECRET = os.environ.get('ABACATE_WEBHOOK_SECRET')
+
+    # --- Mercado Pago (Pix + OAuth Marketplace) ---
+    MERCADOPAGO_CLIENT_ID = os.environ.get('MERCADOPAGO_CLIENT_ID')
+    MERCADOPAGO_CLIENT_SECRET = os.environ.get('MERCADOPAGO_CLIENT_SECRET')
+    MERCADOPAGO_REDIRECT_URI = os.environ.get('MERCADOPAGO_REDIRECT_URI')
+    MERCADOPAGO_WEBHOOK_SECRET = os.environ.get('MERCADOPAGO_WEBHOOK_SECRET')
+    MERCADOPAGO_PKCE_ENABLED = os.environ.get('MERCADOPAGO_PKCE_ENABLED', 'true').lower() == 'true'
+    MERCADOPAGO_TEST_MODE = os.environ.get('MERCADOPAGO_TEST_MODE', 'false').lower() == 'true'
+    MERCADOPAGO_PLATFORM_FEE_PERCENT = float(os.environ.get('MERCADOPAGO_PLATFORM_FEE_PERCENT', '0.0') or 0.0)
+    MERCADOPAGO_PIX_EXPIRATION_MINUTES = max(
+        30,
+        min(43200, int(os.environ.get('MERCADOPAGO_PIX_EXPIRATION_MINUTES', '60') or 60)),
+    )
+    MERCADOPAGO_WEBHOOK_TOLERANCE_SECONDS = int(
+        os.environ.get('MERCADOPAGO_WEBHOOK_TOLERANCE_SECONDS', '300') or 300
+    )
+    TOKEN_ENCRYPTION_KEY = os.environ.get('TOKEN_ENCRYPTION_KEY')
+    TRUST_PROXY_COUNT = int(os.environ.get('TRUST_PROXY_COUNT', '1') or 0)
 
     # --- Hardening de sessão e requisições ---
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB

@@ -18,6 +18,8 @@ from app.utils import (
 )
 from app.views import check_collaboration_permission
 from app.services.storage import get_storage_service
+from app.services.payments import get_active_provider_name
+from app.services.payments.mercadopago import MercadoPagoOAuthService
 
 bp = Blueprint('party', __name__)
 
@@ -63,7 +65,12 @@ def add_collaboration():
 def party_manager(party_id):
     party = db.session.get(Party, party_id) or abort(404)
     check_collaboration_permission(party)
-    return render_template('party_manager.html', party=party)
+    return render_template(
+        'party_manager.html',
+        party=party,
+        active_payment_provider=get_active_provider_name(),
+        mp_configured=MercadoPagoOAuthService.is_configured(),
+    )
 
 @bp.route('/<int:party_id>/delete', methods=['POST'])
 @login_required
@@ -175,13 +182,26 @@ def update_party_details(party_id):
 
     try:
         ticket_price_str = str(data.get('ticket_price', '0.0')).replace(',', '.')
-        party.ticket_price = float(ticket_price_str)
-        if party.ticket_price < 0:
+        new_ticket_price = float(ticket_price_str)
+        if new_ticket_price < 0:
             raise ValueError("Preço do ingresso não pode ser negativo.")
     except (ValueError, TypeError):
         return jsonify({'success': False, 'message': 'Preço do ingresso inválido. Use um número (ex: 50.00).'}), 400
 
-    party.allow_public_purchase = bool(data.get('allow_public_purchase'))
+    new_allow_public = bool(data.get('allow_public_purchase'))
+    if (
+        get_active_provider_name() == 'mercadopago'
+        and new_ticket_price > 0
+        and new_allow_public
+        and not party.owner.has_active_mercadopago
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'O dono da festa precisa conectar uma conta do Mercado Pago antes de habilitar a venda pública de ingressos pagos.'
+        }), 400
+
+    party.ticket_price = new_ticket_price
+    party.allow_public_purchase = new_allow_public
 
     event_date_str = data.get('event_date')
     event_time_str = data.get('event_time')
@@ -251,8 +271,9 @@ def serve_qr_code(qr_hash):
             abort(500, description="Falha ao gerar a imagem do QR Code.")
     else:
         flash("O ingresso ainda não foi pago.", "warning")
-        if guest.payment_charge_id:
-            return redirect(url_for('payment.show_ticket_payment', payment_charge_id=guest.payment_charge_id))
+        payment_ident = guest.payment_token or (guest.payment_charge_id if guest.payment_provider == 'abacatepay' else None)
+        if payment_ident and guest.payment_charge_id:
+            return redirect(url_for('payment.show_ticket_payment', payment_token=payment_ident))
         elif guest.purchase_link_id:
             return redirect(url_for('payment.buy_ticket_owner_invite', purchase_link_id=guest.purchase_link_id))
         else:
@@ -484,7 +505,8 @@ def export_guests_csv(party_id):
             'pending_owner_invite': 'Aguardando Pagamento (Dono)',
             'pending': 'Aguardando Pagamento',
             'paid': 'Pago',
-            'failed': 'Pagamento Falhou'
+            'failed': 'Pagamento Falhou',
+            'refunded': 'Estornado',
         }.get(guest.payment_status, guest.payment_status)
 
         purchase_price_export = f"{guest.purchase_price:.2f}".replace('.', ',') if guest.purchase_price is not None else 'N/A'

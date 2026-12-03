@@ -282,50 +282,18 @@ def generate_unique_code(model, field, length=8, chars=string.ascii_uppercase + 
             return code
 
 def _abacate_api_key():
-    return (
-        current_app.config.get('ABACATE_API_KEY')
-        or os.environ.get('ABACATE_API_KEY')
-        or Config.ABACATE_API_KEY
-    )
+    from app.services.payments.abacatepay import _abacate_api_key as _get_key
+    return _get_key()
 
 
 def create_abacatepay_charge(amount, description, customer_info):
-    url = "https://api.abacatepay.com/v2/transparents/create"
-    headers = {"Authorization": f"Bearer {_abacate_api_key()}", "Content-Type": "application/json"}
-    pix_data = {
-        "amount": int(round(amount * 100)),
-        "expiresIn": 3600,
-        "description": description,
-    }
-    if customer_info:
-        pix_data["customer"] = customer_info
-    payload = {
-        "method": "PIX",
-        "data": pix_data,
-    }
-    current_app.logger.info("Chamando AbacatePay v2 /transparents/create para cobrança PIX.")
-    response = requests.post(url, json=payload, headers=headers, timeout=10)
-    if not response.ok:
-        current_app.logger.error(f"AbacatePay v2 create erro {response.status_code}: {response.text}")
-    response.raise_for_status()
-    data = response.json().get('data', {})
-    if not all([data.get('brCodeBase64'), data.get('brCode'), data.get('id')]):
-        raise ValueError("Resposta da API de PIX incompleta ou sem dados do QR Code.")
-    return data
+    from app.services.payments.abacatepay import create_abacatepay_charge_raw
+    return create_abacatepay_charge_raw(amount, description, customer_info)
+
 
 def check_abacatepay_status(charge_id):
-    url = "https://api.abacatepay.com/v2/transparents/check"
-    headers = {"Authorization": f"Bearer {_abacate_api_key()}"}
-    params = {"id": charge_id}
-    current_app.logger.info(f"Chamando AbacatePay v2 /transparents/check para charge_id: {charge_id}")
-    response = requests.get(url, headers=headers, params=params, timeout=10)
-    if not response.ok:
-        current_app.logger.error(f"AbacatePay v2 check erro {response.status_code}: {response.text}")
-    response.raise_for_status()
-    data = response.json().get('data', {})
-    if not data.get('status'):
-        raise ValueError("Resposta da API de PIX incompleta (status ausente).")
-    return data
+    from app.services.payments.abacatepay import check_abacatepay_status_raw
+    return check_abacatepay_status_raw(charge_id)
 
 def generate_google_maps_url(location_query):
     if not location_query: return None
@@ -578,7 +546,8 @@ class PDF(FPDF):
                 'pending_owner_invite': 'Aguard. Pgto.',
                 'pending': 'Aguard. Pgto.',
                 'paid': 'Pago',
-                'failed': 'Falhou'
+                'failed': 'Falhou',
+                'refunded': 'Estornado',
             }.get(guest_obj.payment_status, guest_obj.payment_status)
 
             purchase_price_display = f"R$ {guest_obj.purchase_price:.2f}" if guest_obj.purchase_price is not None else '-'
