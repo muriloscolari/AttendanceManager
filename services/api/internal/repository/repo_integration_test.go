@@ -25,7 +25,14 @@ func testRepo(t *testing.T) *Repo {
 	}
 
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatalf("parse db url: %v", err)
+	}
+	// Keep the test pool small to catch transaction/pool deadlocks like the
+	// ones a low-CPU CI runner exposes.
+	cfg.MaxConns = 4
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}

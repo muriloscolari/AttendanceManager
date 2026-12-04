@@ -381,7 +381,7 @@ func (r *Repo) GuestCapacity(ctx context.Context, partyID int64) (*int, int, err
 }
 
 func (r *Repo) createFreeGuestRow(ctx context.Context, q guestQuerier, partyID, addedByID int64, name string, purchasedByID *int64, paymentStatus string, priceCents int64) (int64, error) {
-	qrHash, err := r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
+	qrHash, err := r.generateUniqueCodeQ(ctx, q, "guest", "qr_hash", 32, mixedAlphaNum)
 	if err != nil {
 		return 0, err
 	}
@@ -435,11 +435,11 @@ type PaymentChargeParams struct {
 }
 
 func (r *Repo) createPendingOwnerInviteGuestRow(ctx context.Context, q guestQuerier, partyID, addedByID int64, name, provider, paymentToken string, priceCents int64) (int64, error) {
-	qrHash, err := r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
+	qrHash, err := r.generateUniqueCodeQ(ctx, q, "guest", "qr_hash", 32, mixedAlphaNum)
 	if err != nil {
 		return 0, err
 	}
-	purchaseLink, err := r.generateUniqueCode(ctx, "guest", "purchase_link_id", 24, upperAlphaNum)
+	purchaseLink, err := r.generateUniqueCodeQ(ctx, q, "guest", "purchase_link_id", 24, upperAlphaNum)
 	if err != nil {
 		return 0, err
 	}
@@ -489,14 +489,14 @@ func (r *Repo) GenerateGuestQRHash(ctx context.Context) (string, error) {
 func (r *Repo) createPaymentGuestRow(ctx context.Context, q guestQuerier, partyID, addedByID int64, name, qrHash, paymentStatus string, p PaymentChargeParams, purchasedByID *int64, withPurchaseLink bool) (int64, error) {
 	if qrHash == "" {
 		var err error
-		qrHash, err = r.GenerateGuestQRHash(ctx)
+		qrHash, err = r.generateUniqueCodeQ(ctx, q, "guest", "qr_hash", 32, mixedAlphaNum)
 		if err != nil {
 			return 0, err
 		}
 	}
 	var purchaseLink *string
 	if withPurchaseLink {
-		pl, err := r.generateUniqueCode(ctx, "guest", "purchase_link_id", 24, upperAlphaNum)
+		pl, err := r.generateUniqueCodeQ(ctx, q, "guest", "purchase_link_id", 24, upperAlphaNum)
 		if err != nil {
 			return 0, err
 		}
@@ -1309,11 +1309,19 @@ const (
 )
 
 func (r *Repo) generateUniqueCode(ctx context.Context, table, column string, length int, alphabet string) (string, error) {
+	return r.generateUniqueCodeQ(ctx, r.pool, table, column, length, alphabet)
+}
+
+// generateUniqueCodeQ runs the uniqueness probe on the provided querier. Inside
+// a transaction this must be the transaction itself; using the pool there can
+// deadlock when every pool connection is held by transactions waiting on the
+// same row lock.
+func (r *Repo) generateUniqueCodeQ(ctx context.Context, q guestQuerier, table, column string, length int, alphabet string) (string, error) {
 	for i := 0; i < 20; i++ {
 		code := randomFromAlphabet(length, alphabet)
-		q := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE %s = $1)`, table, column)
+		query := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE %s = $1)`, table, column)
 		var exists bool
-		if err := r.pool.QueryRow(ctx, q, code).Scan(&exists); err != nil {
+		if err := q.QueryRow(ctx, query, code).Scan(&exists); err != nil {
 			return "", err
 		}
 		if !exists {
