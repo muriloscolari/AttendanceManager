@@ -1,0 +1,80 @@
+- generic [ref=f7e1]:
+  - banner [ref=f7e2]:
+    - generic [ref=f7e3]:
+      - link "Entriq Página Inicial" [ref=f7e4] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f7e5]: Entriq
+      - navigation "Navegação principal" [ref=f7e6]:
+        - link "Meus Eventos" [ref=f7e7] [cursor=pointer]:
+          - /url: /dashboard
+        - link "Meus Ingressos" [ref=f7e8] [cursor=pointer]:
+          - /url: /my_invitations
+        - link "Dashboard" [ref=f7e9] [cursor=pointer]:
+          - /url: /dashboard
+          - generic [aria-hidden] [ref=f7e10]: 
+        - link "Abrir Scanner" [ref=f7e12] [cursor=pointer]:
+          - /url: /scanner?party_code=YVWXOF
+          - generic [aria-hidden] [ref=f7e13]: 
+        - link "Sair" [ref=f7e15] [cursor=pointer]:
+          - /url: /auth/logout
+          - generic [aria-hidden] [ref=f7e16]: 
+        - button "Alternar tema claro ou escuro" [ref=f7e18] [cursor=pointer]:
+          - text: 
+          - generic [aria-hidden] [ref=f7e19]: 
+  - main [ref=f7e20]:
+    - status [ref=f7e22]: Festa "QA E2E" criada!
+    - generic [ref=f7e23]:
+      - generic [ref=f7e24]:
+        - generic [ref=f7e25]:
+          - paragraph [ref=f7e26]: Gerenciamento do evento
+          - heading "QA E2E" [level=1] [ref=f7e27]
+        - generic [ref=f7e29]:
+          - text: Scanner
+          - generic [ref=f7e30]: YVWXOF
+      - generic [ref=f7e31]:
+        - generic [ref=f7e32]:
+          - button "Dashboard" [ref=f7e33] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e34]: 
+          - button "Análise de Check-in" [ref=f7e36] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e37]: 
+          - button "Lista de Convidados" [ref=f7e39] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e40]: 
+          - button "Adicionar e Convidar" [active] [ref=f7e42] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e43]: 
+          - button "Customizar Convite" [ref=f7e45] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e46]: 
+          - button "Configurações" [ref=f7e48] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e49]: 
+        - text:          
+        - generic [ref=f7e93]:
+          - generic [ref=f7e94]:
+            - heading "Adicionar convidado gratuito" [level=2] [ref=f7e95]
+            - generic [ref=f7e97]:
+              - generic [ref=f7e98]:
+                - generic [ref=f7e99]: Nome do convidado
+                - textbox "Nome do convidado" [ref=f7e100]
+              - button "Adicionar" [ref=f7e101] [cursor=pointer]:
+                - generic [aria-hidden] [ref=f7e102]: +
+            - text: 
+          - generic [ref=f7e104]:
+            - heading "Convidar para pagar ingresso" [level=2] [ref=f7e105]
+            - alert [ref=f7e106]:
+              - paragraph [ref=f7e107]: Conta Mercado Pago não conectada
+              - paragraph [ref=f7e108]: Para gerar links de pagamento Pix direto para sua conta, conecte seu Mercado Pago primeiro.
+              - link "Conectar Mercado Pago" [ref=f7e109] [cursor=pointer]:
+                - /url: /oauth/mercadopago/connect?next=/party/6
+                - generic [aria-hidden] [ref=f7e110]: 
+        - text:        
+    - text: 
+  - contentinfo [ref=f7e84]:
+    - generic [ref=f7e85]:
+      - generic [ref=f7e86]:
+        - link "Início" [ref=f7e87] [cursor=pointer]:
+          - /url: /
+        - link "Sobre" [ref=f7e88] [cursor=pointer]:
+          - /url: /about
+        - link "Scanner" [ref=f7e89] [cursor=pointer]:
+          - /url: /scanner
+        - link "Meus Ingressos" [ref=f7e90] [cursor=pointer]:
+          - /url: /my_invitations
+      - paragraph [ref=f7e91]: Entriq, controle de acesso para eventos (2026).

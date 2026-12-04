@@ -1,0 +1,120 @@
+- generic [active] [ref=f7e1]:
+  - banner [ref=f7e2]:
+    - generic [ref=f7e3]:
+      - link "Entriq Página Inicial" [ref=f7e4] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f7e5]: Entriq
+      - navigation "Navegação principal" [ref=f7e6]:
+        - link "Meus Eventos" [ref=f7e7] [cursor=pointer]:
+          - /url: /dashboard
+        - link "Meus Ingressos" [ref=f7e8] [cursor=pointer]:
+          - /url: /my_invitations
+        - link "Dashboard" [ref=f7e9] [cursor=pointer]:
+          - /url: /dashboard
+          - generic [aria-hidden] [ref=f7e10]: 
+        - link "Abrir Scanner" [ref=f7e12] [cursor=pointer]:
+          - /url: /scanner?party_code=YVWXOF
+          - generic [aria-hidden] [ref=f7e13]: 
+        - link "Sair" [ref=f7e15] [cursor=pointer]:
+          - /url: /auth/logout
+          - generic [aria-hidden] [ref=f7e16]: 
+        - button "Alternar tema claro ou escuro" [ref=f7e18] [cursor=pointer]:
+          - text: 
+          - generic [aria-hidden] [ref=f7e19]: 
+  - main [ref=f7e20]:
+    - status [ref=f7e22]: Festa "QA E2E" criada!
+    - generic [ref=f7e23]:
+      - generic [ref=f7e24]:
+        - generic [ref=f7e25]:
+          - paragraph [ref=f7e26]: Gerenciamento do evento
+          - heading "QA E2E" [level=1] [ref=f7e27]
+        - generic [ref=f7e29]:
+          - text: Scanner
+          - generic [ref=f7e30]: YVWXOF
+      - generic [ref=f7e31]:
+        - generic [ref=f7e32]:
+          - button "Dashboard" [ref=f7e33] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e34]: 
+          - button "Análise de Check-in" [ref=f7e36] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e37]: 
+          - button "Lista de Convidados" [ref=f7e39] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e40]: 
+          - button "Adicionar e Convidar" [ref=f7e42] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e43]: 
+          - button "Customizar Convite" [ref=f7e45] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e46]: 
+          - button "Configurações" [ref=f7e48] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e49]: 
+        - text:  
+        - generic [ref=f7e119]:
+          - generic [ref=f7e120]:
+            - generic [ref=f7e121]:
+              - heading "Lista de convidados" [level=2] [ref=f7e122]
+              - generic [ref=f7e123]: "1"
+            - generic [ref=f7e124]:
+              - button "Exportar CSV" [ref=f7e125] [cursor=pointer]:
+                - generic [aria-hidden] [ref=f7e126]: 
+              - button "Exportar PDF" [ref=f7e128] [cursor=pointer]:
+                - generic [aria-hidden] [ref=f7e129]: 
+          - generic [ref=f7e131]:
+            - generic [ref=f7e132]: Buscar convidado por nome
+            - generic [aria-hidden] [ref=f7e133]: 
+            - textbox "Buscar convidado por nome" [ref=f7e134]:
+              - /placeholder: Buscar por nome...
+          - table [ref=f7e137]:
+            - rowgroup [ref=f7e138]:
+              - row [ref=f7e139]:
+                - columnheader "Nome " [ref=f7e140] [cursor=pointer]:
+                  - text: Nome
+                  - generic [ref=f7e141]: 
+                - columnheader "Pagamento " [ref=f7e142] [cursor=pointer]:
+                  - text: Pagamento
+                  - generic [ref=f7e143]: 
+                - columnheader "Comprado por " [ref=f7e144] [cursor=pointer]:
+                  - text: Comprado por
+                  - generic [ref=f7e145]: 
+                - columnheader "Status " [ref=f7e146] [cursor=pointer]:
+                  - text: Status
+                  - generic [ref=f7e147]: 
+                - columnheader "Check-in " [ref=f7e148] [cursor=pointer]:
+                  - text: Check-in
+                  - generic [ref=f7e149]: 
+                - columnheader "Ações" [ref=f7e150]
+            - rowgroup [ref=f7e151]:
+              - row [ref=f7e213]:
+                - cell "Convidado QA Editado" [ref=f7e214]
+                - cell " Gratuito" [ref=f7e215]:
+                  - generic [ref=f7e216]:
+                    - generic [ref=f7e217]: 
+                    - text: Gratuito
+                - cell "N/A" [ref=f7e218]
+                - cell " Entrou" [ref=f7e219]:
+                  - generic [ref=f7e220]:
+                    - generic [ref=f7e221]: 
+                    - text: Entrou
+                - cell "04/12/2026 02:20:29" [ref=f7e222]
+                - cell [ref=f7e223]:
+                  - generic [ref=f7e224]:
+                    - button "" [ref=f7e225] [cursor=pointer]
+                    - button "" [ref=f7e227] [cursor=pointer]
+                    - button "" [ref=f7e229] [cursor=pointer]
+                    - button "" [ref=f7e231] [cursor=pointer]
+          - text:      
+          - navigation "Paginação" [ref=f7e172]
+        - text: +          
+    - text: 
+    - generic [ref=f7e211]:
+      - generic [ref=f7e212]: Nome do convidado atualizado.
+      - generic [ref=f7e233]: "Status de Convidado QA Editado alterado: marcado(a) como PRESENTE."
+  - contentinfo [ref=f7e84]:
+    - generic [ref=f7e85]:
+      - generic [ref=f7e86]:
+        - link "Início" [ref=f7e87] [cursor=pointer]:
+          - /url: /
+        - link "Sobre" [ref=f7e88] [cursor=pointer]:
+          - /url: /about
+        - link "Scanner" [ref=f7e89] [cursor=pointer]:
+          - /url: /scanner
+        - link "Meus Ingressos" [ref=f7e90] [cursor=pointer]:
+          - /url: /my_invitations
+      - paragraph [ref=f7e91]: Entriq, controle de acesso para eventos (2026).

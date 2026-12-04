@@ -1,0 +1,49 @@
+- generic [active] [ref=f4e1]:
+  - banner [ref=f4e2]:
+    - generic [ref=f4e3]:
+      - link "Entriq Página Inicial" [ref=f4e4] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f4e5]: Entriq
+      - navigation "Navegação principal" [ref=f4e6]:
+        - text: 
+        - button "Alternar tema claro ou escuro" [ref=f4e7] [cursor=pointer]:
+          - text: 
+          - generic [aria-hidden] [ref=f4e8]: 
+  - main [ref=f4e9]:
+    - generic [ref=f4e12]:
+      - generic [ref=f4e13]:
+        - heading "Criar conta" [level=1] [ref=f4e14]
+        - paragraph [ref=f4e15]: Configure seus eventos e listas em minutos.
+      - generic [ref=f4e16]:
+        - generic [ref=f4e17]:
+          - generic [ref=f4e18]: Nome
+          - textbox "Nome" [ref=f4e19]
+        - generic [ref=f4e20]:
+          - generic [ref=f4e21]: Sobrenome
+          - textbox "Sobrenome" [ref=f4e22]
+      - generic [ref=f4e23]:
+        - generic [ref=f4e24]: Email
+        - textbox "Email" [ref=f4e25]:
+          - /placeholder: seu@email.com
+        - paragraph [ref=f4e26]
+      - generic [ref=f4e27]:
+        - generic [ref=f4e28]: Senha
+        - textbox "Senha" [ref=f4e29]
+        - paragraph [ref=f4e34]: Use pelo menos 8 caracteres.
+      - button "Registrar" [ref=f4e35] [cursor=pointer]
+      - paragraph [ref=f4e36]:
+        - text: Já tem uma conta?
+        - link "Faça login" [ref=f4e37] [cursor=pointer]:
+          - /url: /auth/login
+  - contentinfo [ref=f4e38]:
+    - generic [ref=f4e39]:
+      - generic [ref=f4e40]:
+        - link "Início" [ref=f4e41] [cursor=pointer]:
+          - /url: /
+        - link "Sobre" [ref=f4e42] [cursor=pointer]:
+          - /url: /about
+        - link "Scanner" [ref=f4e43] [cursor=pointer]:
+          - /url: /scanner
+        - link "Meus Ingressos" [ref=f4e44] [cursor=pointer]:
+          - /url: /my_invitations
+      - paragraph [ref=f4e45]: Entriq, controle de acesso para eventos (2026).

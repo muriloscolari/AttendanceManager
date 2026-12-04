@@ -268,21 +268,18 @@
                     <p class="font-semibold">Vendas pausadas pelo organizador.</p>
                     <p class="party-meta-secondary">Volte mais tarde para comprar seu ingresso.</p>
                 </div>
-                {% elif party.ticket_price > 0 and party.allow_public_purchase %}
+                {% elif party.allow_public_purchase %}
                 <div class="party-card-action mt-7">
                     <a href="/buy_ticket/party/{{ party.id }}" class="party-cta-primary btn-action">
                         <i class="fas fa-ticket-alt" aria-hidden="true"></i>
+                        {% if party.ticket_price > 0 %}
                         <span>Comprar Ingresso (R$ {{ party.ticket_price|floatformat:2 }})</span>
-                    </a>
-                </div>
-                {% elif party.ticket_price == 0 and party.allow_public_purchase %}
-                <div class="party-card-action mt-7">
-                    <a href="/buy_ticket/party/{{ party.id }}" class="party-cta-primary btn-action">
-                        <i class="fas fa-ticket-alt" aria-hidden="true"></i>
+                        {% else %}
                         <span>Obter Ingresso Gratuito</span>
+                        {% endif %}
                     </a>
                 </div>
-                {% elif party.ticket_price > 0 and not party.allow_public_purchase %}
+                {% elif party.ticket_price > 0 %}
                 <div class="party-card-action mt-7 p-4 rounded-lg text-center" style="border: 1px solid var(--pc-rule); background-color: color-mix(in oklab, var(--pc-accent) 10%, transparent);">
                     <p class="font-semibold">Ingressos por convite direto.</p>
                     <p class="party-meta-secondary fig">Preço do ingresso: R$ {{ party.ticket_price|floatformat:2 }}</p>

@@ -1,0 +1,163 @@
+- generic [ref=f7e1]:
+  - banner [ref=f7e2]:
+    - generic [ref=f7e3]:
+      - link "Entriq Página Inicial" [ref=f7e4] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f7e5]: Entriq
+      - navigation "Navegação principal" [ref=f7e6]:
+        - link "Meus Eventos" [ref=f7e7] [cursor=pointer]:
+          - /url: /dashboard
+        - link "Meus Ingressos" [ref=f7e8] [cursor=pointer]:
+          - /url: /my_invitations
+        - link "Dashboard" [ref=f7e9] [cursor=pointer]:
+          - /url: /dashboard
+          - generic [aria-hidden] [ref=f7e10]: 
+        - link "Abrir Scanner" [ref=f7e12] [cursor=pointer]:
+          - /url: /scanner?party_code=YVWXOF
+          - generic [aria-hidden] [ref=f7e13]: 
+        - link "Sair" [ref=f7e15] [cursor=pointer]:
+          - /url: /auth/logout
+          - generic [aria-hidden] [ref=f7e16]: 
+        - button "Alternar tema claro ou escuro" [ref=f7e18] [cursor=pointer]:
+          - text: 
+          - generic [aria-hidden] [ref=f7e19]: 
+  - main [ref=f7e20]:
+    - status [ref=f7e22]: Festa "QA E2E" criada!
+    - generic [ref=f7e23]:
+      - generic [ref=f7e24]:
+        - generic [ref=f7e25]:
+          - paragraph [ref=f7e26]: Gerenciamento do evento
+          - heading "QA E2E" [level=1] [ref=f7e27]
+        - generic [ref=f7e29]:
+          - text: Scanner
+          - generic [ref=f7e30]: YVWXOF
+      - generic [ref=f7e31]:
+        - generic [ref=f7e32]:
+          - button "Dashboard" [ref=f7e33] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e34]: 
+          - button "Análise de Check-in" [ref=f7e36] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e37]: 
+          - button "Lista de Convidados" [ref=f7e39] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e40]: 
+          - button "Adicionar e Convidar" [ref=f7e42] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e43]: 
+          - button "Customizar Convite" [ref=f7e45] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e46]: 
+          - button "Configurações" [ref=f7e48] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f7e49]: 
+        - text:                       +  
+        - generic [ref=f7e256]:
+          - generic [ref=f7e258]:
+            - heading "Informações principais" [level=2] [ref=f7e259]
+            - generic [ref=f7e261]:
+              - generic [ref=f7e262]:
+                - generic [ref=f7e263]: Nome do evento
+                - textbox "Nome do evento" [ref=f7e264]: QA E2E
+              - generic [ref=f7e265]:
+                - generic [ref=f7e266]: Descrição pública
+                - textbox "Descrição pública" [ref=f7e267]: Evento de teste automatizado com descrição pública.
+              - separator [ref=f7e268]
+              - generic [ref=f7e269]:
+                - generic [ref=f7e270]: Preço do ingresso (R$)
+                - spinbutton "Preço do ingresso (R$)" [ref=f7e271]: "0.00"
+                - paragraph [ref=f7e272]: Defina 0.00 para ingresso gratuito.
+              - generic [ref=f7e273]:
+                - generic [ref=f7e274]: Limite de convidados
+                - spinbutton "Limite de convidados" [ref=f7e275]: "5"
+                - paragraph [ref=f7e276]:
+                  - text: "Deixe vazio para não limitar. Ocupados agora:"
+                  - strong [ref=f7e277]: "0"
+                  - text: .
+              - generic [ref=f7e278]:
+                - checkbox "Permitir compra direta pela página pública" [checked] [active] [ref=f7e279]
+                - generic [ref=f7e280]: Permitir compra direta pela página pública
+              - generic [ref=f7e281]:
+                - generic [ref=f7e282]:
+                  - generic [aria-hidden] [ref=f7e283]: 
+                  - text: Conta Mercado Pago do organizador não vinculada.
+                - link "Conectar agora" [ref=f7e284] [cursor=pointer]:
+                  - /url: /oauth/mercadopago/connect?next=/party/6
+              - separator [ref=f7e285]
+              - generic [ref=f7e286]:
+                - generic [ref=f7e287]: Localização do evento (endereço)
+                - textbox "Localização do evento (endereço)" [ref=f7e288]:
+                  - /placeholder: "Ex: Rua Exemplo, 123 - Cidade, Estado"
+                  - text: Praça da Sé, São Paulo - SP
+              - generic [ref=f7e289]:
+                - generic [ref=f7e290]:
+                  - generic [ref=f7e291]: Data
+                  - textbox "Data" [ref=f7e292]: 2026-12-20
+                - generic [ref=f7e293]:
+                  - generic [ref=f7e294]: Hora
+                  - textbox "Hora" [ref=f7e295]: 20:00
+              - button "Salvar alterações" [ref=f7e296] [cursor=pointer]
+          - generic [ref=f7e297]:
+            - generic [ref=f7e298]:
+              - heading "Logo e identidade" [level=2] [ref=f7e299]
+              - generic [ref=f7e300]:
+                - generic [ref=f7e301]:
+                  - img "Logo atual" [ref=f7e344]
+                  - text: 
+                - button "Choose File" [ref=f7e304]
+                - button "Enviar logo" [ref=f7e305] [cursor=pointer]:
+                  - generic [aria-hidden] [ref=f7e345]: 
+            - generic [ref=f7e308]:
+              - heading "Links e compartilhamento" [level=2] [ref=f7e309]
+              - generic [ref=f7e310]:
+                - generic [ref=f7e311]: Código de colaborador
+                - generic [ref=f7e312]:
+                  - textbox "Código de colaborador" [ref=f7e313]: ZOC6DFKG
+                  - button "Copiar código de colaborador" [ref=f7e314] [cursor=pointer]:
+                    - generic [aria-hidden] [ref=f7e315]: 
+              - generic [ref=f7e316]:
+                - generic [ref=f7e317]: Link da página pública
+                - generic [ref=f7e318]:
+                  - textbox "Link da página pública" [ref=f7e319]: https://qrpass.muriloscolari.me/p/FcTPkhRUEbdUNh2r
+                  - button "Copiar link público" [ref=f7e320] [cursor=pointer]:
+                    - generic [aria-hidden] [ref=f7e321]: 
+                - link "Abrir página pública" [ref=f7e322] [cursor=pointer]:
+                  - /url: /p/FcTPkhRUEbdUNh2r
+                  - text: Abrir página pública
+                  - generic [aria-hidden] [ref=f7e323]: 
+            - generic [ref=f7e324]:
+              - heading "Privacidade da lista" [level=2] [ref=f7e325]
+              - generic [ref=f7e326]:
+                - generic [ref=f7e327]: Contagem de convidados na página pública
+                - generic [ref=f7e328]:
+                  - generic [ref=f7e329]: Visível
+                  - button "Ocultar" [ref=f7e330] [cursor=pointer]
+            - generic [ref=f7e331]:
+              - heading "Vendas de ingresso" [level=2] [ref=f7e332]
+              - generic [ref=f7e333]: Ativas
+              - generic [ref=f7e335]:
+                - generic [ref=f7e336]:
+                  - generic [ref=f7e337]:
+                    - generic [ref=f7e338]: Pausar por
+                    - combobox "Pausar por" [ref=f7e339]:
+                      - option "1 hora"
+                      - option "24 horas" [selected]
+                      - option "7 dias"
+                      - option "Indefinidamente"
+                      - option "Personalizado..."
+                  - button "Pausar vendas públicas" [ref=f7e340] [cursor=pointer]:
+                    - generic [aria-hidden] [ref=f7e341]: 
+                - text: 
+                - paragraph [ref=f7e343]: A pausa bloqueia apenas a compra pública. Links de convite gerados por você continuam funcionando.
+    - text: 
+    - generic [ref=f7e211]:
+      - generic [ref=f7e212]: Nome do convidado atualizado.
+      - generic [ref=f7e233]: "Status de Convidado QA Editado alterado: marcado(a) como PRESENTE."
+      - generic [ref=f7e254]: Fonte do convite atualizada com sucesso!
+      - generic [ref=f7e347]: Logo da festa atualizado!
+  - contentinfo [ref=f7e84]:
+    - generic [ref=f7e85]:
+      - generic [ref=f7e86]:
+        - link "Início" [ref=f7e87] [cursor=pointer]:
+          - /url: /
+        - link "Sobre" [ref=f7e88] [cursor=pointer]:
+          - /url: /about
+        - link "Scanner" [ref=f7e89] [cursor=pointer]:
+          - /url: /scanner
+        - link "Meus Ingressos" [ref=f7e90] [cursor=pointer]:
+          - /url: /my_invitations
+      - paragraph [ref=f7e91]: Entriq, controle de acesso para eventos (2026).

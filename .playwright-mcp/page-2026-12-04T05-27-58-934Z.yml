@@ -1,0 +1,93 @@
+- generic [active] [ref=f19e1]:
+  - banner [ref=f19e2]:
+    - generic [ref=f19e3]:
+      - link "Entriq Página Inicial" [ref=f19e4] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f19e5]: Entriq
+      - navigation "Navegação principal" [ref=f19e6]:
+        - link "Meus Eventos" [ref=f19e7] [cursor=pointer]:
+          - /url: /dashboard
+        - link "Meus Ingressos" [ref=f19e8] [cursor=pointer]:
+          - /url: /my_invitations
+        - link "Dashboard" [ref=f19e9] [cursor=pointer]:
+          - /url: /dashboard
+          - generic [aria-hidden] [ref=f19e10]: 
+        - link "Abrir Scanner" [ref=f19e12] [cursor=pointer]:
+          - /url: /scanner?party_code=YVWXOF
+          - generic [aria-hidden] [ref=f19e13]: 
+        - link "Sair" [ref=f19e15] [cursor=pointer]:
+          - /url: /auth/logout
+          - generic [aria-hidden] [ref=f19e16]: 
+        - button "Alternar tema claro ou escuro" [ref=f19e18] [cursor=pointer]:
+          - text: 
+          - generic [aria-hidden] [ref=f19e19]: 
+  - main [ref=f19e20]:
+    - generic [ref=f19e21]:
+      - generic [ref=f19e22]:
+        - generic [ref=f19e23]:
+          - paragraph [ref=f19e24]: Gerenciamento do evento
+          - heading "QA E2E" [level=1] [ref=f19e25]
+        - generic [ref=f19e26]:
+          - generic [ref=f19e27]:
+            - text: Scanner
+            - generic [ref=f19e28]: YVWXOF
+          - generic [ref=f19e29]: 20/12/2026 · 20:00
+      - generic [ref=f19e30]:
+        - generic [ref=f19e31]:
+          - button "Dashboard" [ref=f19e32] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f19e33]: 
+          - button "Análise de Check-in" [ref=f19e35] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f19e36]: 
+          - button "Lista de Convidados" [ref=f19e38] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f19e39]: 
+          - button "Adicionar e Convidar" [ref=f19e41] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f19e42]: 
+          - button "Customizar Convite" [ref=f19e44] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f19e45]: 
+          - button "Configurações" [ref=f19e47] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f19e48]: 
+        - generic [ref=f19e51]:
+          - generic [ref=f19e52]:
+            - generic [ref=f19e53]:
+              - heading "Estatísticas em tempo real" [level=2] [ref=f19e54]
+              - button "Atualizar estatísticas" [ref=f19e55] [cursor=pointer]:
+                - generic [aria-hidden] [ref=f19e56]: 
+            - generic [ref=f19e57]:
+              - generic [ref=f19e58]:
+                - generic [ref=f19e59]: Total convidados
+                - generic [ref=f19e60]: "-"
+              - generic [ref=f19e61]:
+                - generic [ref=f19e62]: Entraram
+                - generic [ref=f19e63]: "-"
+              - generic [ref=f19e64]:
+                - generic [ref=f19e65]: Não entraram
+                - generic [ref=f19e66]: "-"
+              - generic [ref=f19e67]:
+                - generic [ref=f19e68]: Comparecimento
+                - generic [ref=f19e69]: "-%"
+              - generic [ref=f19e70]:
+                - generic [ref=f19e71]: Faturamento
+                - generic [ref=f19e72]: R$ -
+          - generic [ref=f19e73]:
+            - heading "Gráfico de comparecimento" [level=3] [ref=f19e75]
+            - generic [ref=f19e78]:
+              - heading "Ações rápidas" [level=3] [ref=f19e79]
+              - generic [ref=f19e80]:
+                - link "Adicionar convidado" [ref=f19e81] [cursor=pointer]:
+                  - /url: "#"
+                - link "Ver página pública" [ref=f19e82] [cursor=pointer]:
+                  - /url: /p/FcTPkhRUEbdUNh2r
+        - text:            +          
+    - text: 
+  - contentinfo [ref=f19e83]:
+    - generic [ref=f19e84]:
+      - generic [ref=f19e85]:
+        - link "Início" [ref=f19e86] [cursor=pointer]:
+          - /url: /
+        - link "Sobre" [ref=f19e87] [cursor=pointer]:
+          - /url: /about
+        - link "Scanner" [ref=f19e88] [cursor=pointer]:
+          - /url: /scanner
+        - link "Meus Ingressos" [ref=f19e89] [cursor=pointer]:
+          - /url: /my_invitations
+      - paragraph [ref=f19e90]: Entriq, controle de acesso para eventos (2026).

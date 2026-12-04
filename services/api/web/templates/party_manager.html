@@ -1270,6 +1270,7 @@
                 link.rel = 'noopener noreferrer';
                 link.className = 'bg-yellow-500 text-white p-2 rounded-md text-xs hover:bg-yellow-600 transition-colors';
                 link.title = 'Ver Página de Pagamento';
+                link.setAttribute('aria-label', 'Ver página de pagamento');
                 link.innerHTML = '<i class="fas fa-link"></i>';
                 return link;
             }
@@ -1284,6 +1285,7 @@
         const button = document.createElement('button');
         button.className = 'bg-blue-500 text-white p-2 rounded-md text-xs hover:bg-blue-600 transition-colors';
         button.title = 'Ver QR Code';
+        button.setAttribute('aria-label', 'Ver QR Code');
         button.innerHTML = '<i class="fas fa-qrcode"></i>';
         button.addEventListener('click', () => showQrCodeModal(guest.name, guest.qr_image_url));
         return button;
@@ -1293,6 +1295,7 @@
         const button = document.createElement('button');
         button.className = 'bg-gray-400 text-white p-2 rounded-md text-xs cursor-not-allowed';
         button.title = title;
+        button.setAttribute('aria-label', title);
         button.disabled = true;
         button.innerHTML = '<i class="fas fa-qrcode"></i>';
         return button;
@@ -1306,6 +1309,7 @@
         const editButton = document.createElement('button');
         editButton.className = 'bg-yellow-500 text-white p-2 rounded-md text-xs hover:bg-yellow-600 transition-colors';
         editButton.title = 'Editar';
+        editButton.setAttribute('aria-label', 'Editar nome do convidado');
         editButton.innerHTML = '<i class="fas fa-edit"></i>';
         editButton.addEventListener('click', () => showEditModal({
             currentName: guest.name,
@@ -1316,6 +1320,7 @@
         const toggleButton = document.createElement('button');
         toggleButton.className = (guest.entered ? 'bg-orange-500 hover:bg-orange-600' : 'bg-green-500 hover:bg-green-600') + ' text-white p-2 rounded-md text-xs transition-colors';
         toggleButton.title = guest.entered ? 'Marcar Saída' : 'Marcar Entrada';
+        toggleButton.setAttribute('aria-label', guest.entered ? 'Marcar saída' : 'Marcar entrada');
         toggleButton.innerHTML = `<i class="fas fa-${guest.entered ? 'user-minus' : 'user-check'}"></i>`;
         toggleButton.addEventListener('click', () => toggleGuestEntry(guest.qr_hash));
         actions.appendChild(toggleButton);
@@ -1323,6 +1328,7 @@
         const deleteButton = document.createElement('button');
         deleteButton.className = 'bg-red-500 text-white p-2 rounded-md text-xs hover:bg-red-600 transition-colors';
         deleteButton.title = 'Remover';
+        deleteButton.setAttribute('aria-label', 'Remover convidado');
         deleteButton.innerHTML = '<i class="fas fa-trash"></i>';
         deleteButton.addEventListener('click', () => confirmDeleteGuest(guest.qr_hash, guest.name));
         actions.appendChild(deleteButton);

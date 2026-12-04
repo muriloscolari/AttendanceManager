@@ -1,0 +1,86 @@
+- generic [active] [ref=f6e1]:
+  - banner [ref=f6e2]:
+    - generic [ref=f6e3]:
+      - link "Entriq Página Inicial" [ref=f6e4] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f6e5]: Entriq
+      - navigation "Navegação principal" [ref=f6e6]:
+        - link "Meus Eventos" [ref=f6e7] [cursor=pointer]:
+          - /url: /dashboard
+        - link "Meus Ingressos" [ref=f6e8] [cursor=pointer]:
+          - /url: /my_invitations
+        - generic [ref=f6e9]: Olá, Colab Teste
+        - link "Sair" [ref=f6e10] [cursor=pointer]:
+          - /url: /auth/logout
+          - generic [aria-hidden] [ref=f6e11]: 
+        - text: 
+        - button "Alternar tema claro ou escuro" [ref=f6e13] [cursor=pointer]:
+          - text: 
+          - generic [aria-hidden] [ref=f6e14]: 
+  - main [ref=f6e15]:
+    - status [ref=f6e17]: Você agora é um colaborador da festa "QA E2E"!
+    - generic [ref=f6e18]:
+      - generic [ref=f6e19]:
+        - generic [ref=f6e20]:
+          - heading "Seu Dashboard" [level=1] [ref=f6e21]
+          - paragraph [ref=f6e22]: Crie novos eventos, entre como colaborador ou gerencie seus eventos ativos.
+        - generic [ref=f6e23]: 1 evento(s)
+      - generic [ref=f6e24]:
+        - generic [ref=f6e25]:
+          - generic [ref=f6e26]:
+            - heading "Recebimentos via Mercado Pago (Pix)" [level=2] [ref=f6e27]
+            - generic [ref=f6e28]: Não conectado
+          - paragraph [ref=f6e29]: Conecte sua conta do Mercado Pago para receber o valor dos ingressos via Pix diretamente na sua conta (necessário ter chave Pix cadastrada no Mercado Pago).
+        - link "Conectar Mercado Pago" [ref=f6e31] [cursor=pointer]:
+          - /url: /oauth/mercadopago/connect?next=/dashboard
+          - generic [aria-hidden] [ref=f6e32]: 
+      - generic [ref=f6e34]:
+        - generic [ref=f6e35]:
+          - heading "Criar novo evento" [level=2] [ref=f6e36]
+          - generic [ref=f6e37]:
+            - generic [ref=f6e38]: Nome do seu novo evento
+            - textbox "Nome do seu novo evento" [ref=f6e39]
+            - button "Criar" [ref=f6e40] [cursor=pointer]:
+              - generic [aria-hidden] [ref=f6e41]: +
+        - generic [ref=f6e43]:
+          - heading "Colaborar em evento" [level=2] [ref=f6e44]
+          - generic [ref=f6e45]:
+            - generic [ref=f6e46]: Código de Compartilhamento
+            - textbox "Código de Compartilhamento" [ref=f6e47]:
+              - /placeholder: Código de compartilhamento
+            - button "Entrar" [ref=f6e48] [cursor=pointer]:
+              - generic [aria-hidden] [ref=f6e49]: 
+      - generic [ref=f6e51]:
+        - heading "Seus eventos" [level=2] [ref=f6e52]
+        - article [ref=f6e54]:
+          - generic [ref=f6e55]:
+            - generic [ref=f6e56]:
+              - heading "QA E2E" [level=3] [ref=f6e57]
+              - generic [ref=f6e58]: Colaborador
+            - paragraph [ref=f6e59]: "Organizador:"
+            - generic [ref=f6e60]:
+              - generic [ref=f6e61]:
+                - term [ref=f6e62]: Código do scanner
+                - definition [ref=f6e63]: YVWXOF
+              - generic [ref=f6e64]:
+                - term [ref=f6e65]: Convidados
+                - definition [ref=f6e66]: "0"
+          - generic [ref=f6e67]:
+            - link "Gerenciar" [ref=f6e68] [cursor=pointer]:
+              - /url: /party/6
+              - generic [aria-hidden] [ref=f6e69]: 
+            - link "Scanner" [ref=f6e71] [cursor=pointer]:
+              - /url: /scanner?party_code=YVWXOF
+              - generic [aria-hidden] [ref=f6e72]: 
+  - contentinfo [ref=f6e74]:
+    - generic [ref=f6e75]:
+      - generic [ref=f6e76]:
+        - link "Início" [ref=f6e77] [cursor=pointer]:
+          - /url: /
+        - link "Sobre" [ref=f6e78] [cursor=pointer]:
+          - /url: /about
+        - link "Scanner" [ref=f6e79] [cursor=pointer]:
+          - /url: /scanner
+        - link "Meus Ingressos" [ref=f6e80] [cursor=pointer]:
+          - /url: /my_invitations
+      - paragraph [ref=f6e81]: Entriq, controle de acesso para eventos (2026).

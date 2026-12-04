@@ -276,6 +276,12 @@ func (r *Repo) DeleteParty(ctx context.Context, partyID int64) error {
 	return err
 }
 
+func (r *Repo) CountGuests(ctx context.Context, partyID int64) (int64, error) {
+	var count int64
+	err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM guest WHERE party_id = $1`, partyID).Scan(&count)
+	return count, err
+}
+
 func (r *Repo) GetPartyStats(ctx context.Context, partyID int64) (models.PartyStats, error) {
 	const q = `
 		SELECT

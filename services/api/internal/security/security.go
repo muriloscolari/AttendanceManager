@@ -19,11 +19,11 @@ const (
 
 func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 	const csp = "default-src 'self'; " +
-		"script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " +
+		"script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://static.cloudflareinsights.com; " +
 		"style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://api.fontshare.com https://fonts.googleapis.com; " +
 		"img-src 'self' data: blob: https:; " +
 		"font-src 'self' data: https://cdnjs.cloudflare.com https://cdn.fontshare.com https://fonts.gstatic.com; " +
-		"connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; " +
+		"connect-src 'self' https://cloudflareinsights.com; media-src 'self' blob:; worker-src 'self' blob:; " +
 		"frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

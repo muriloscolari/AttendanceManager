@@ -1,0 +1,50 @@
+- generic [ref=f5e1]:
+  - banner [ref=f5e2]:
+    - generic [ref=f5e3]:
+      - link "Entriq Página Inicial" [ref=f5e4] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f5e5]: Entriq
+      - navigation "Navegação principal" [ref=f5e6]:
+        - text: 
+        - button "Alternar tema claro ou escuro" [ref=f5e7] [cursor=pointer]:
+          - text: 
+          - generic [aria-hidden] [ref=f5e8]: 
+  - main [ref=f5e9]:
+    - generic [ref=f5e12]:
+      - generic [ref=f5e13]:
+        - heading "Criar conta" [level=1] [ref=f5e14]
+        - paragraph [ref=f5e15]: Configure seus eventos e listas em minutos.
+      - generic [ref=f5e16]:
+        - generic [ref=f5e17]:
+          - generic [ref=f5e18]: Nome
+          - textbox "Nome" [ref=f5e19]: QA
+        - generic [ref=f5e20]:
+          - generic [ref=f5e21]: Sobrenome
+          - textbox "Sobrenome" [ref=f5e22]: Automated
+      - generic [ref=f5e23]:
+        - generic [ref=f5e24]: Email
+        - textbox "Email" [ref=f5e25]:
+          - /placeholder: seu@email.com
+          - text: qa.1796361522012@example.com
+        - paragraph [ref=f5e26]: E-mail disponível.
+      - generic [ref=f5e27]:
+        - generic [ref=f5e28]: Senha
+        - textbox "Senha" [active] [ref=f5e29]: senha12345
+        - paragraph [ref=f5e34]: Senha aceita. Para ficar mais forte, use 12 ou mais caracteres.
+      - button "Registrar" [ref=f5e35] [cursor=pointer]
+      - paragraph [ref=f5e36]:
+        - text: Já tem uma conta?
+        - link "Faça login" [ref=f5e37] [cursor=pointer]:
+          - /url: /auth/login
+  - contentinfo [ref=f5e38]:
+    - generic [ref=f5e39]:
+      - generic [ref=f5e40]:
+        - link "Início" [ref=f5e41] [cursor=pointer]:
+          - /url: /
+        - link "Sobre" [ref=f5e42] [cursor=pointer]:
+          - /url: /about
+        - link "Scanner" [ref=f5e43] [cursor=pointer]:
+          - /url: /scanner
+        - link "Meus Ingressos" [ref=f5e44] [cursor=pointer]:
+          - /url: /my_invitations
+      - paragraph [ref=f5e45]: Entriq, controle de acesso para eventos (2026).

@@ -3,11 +3,13 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -202,6 +204,18 @@ func TestFreeMultiTicketPurchaseCreatesOrder(t *testing.T) {
 		t.Fatalf("enable public purchase: %v", err)
 	}
 
+	// The public page must expose the free-ticket CTA when public purchase is on.
+	publicResp, err := ts.Client().Get(ts.URL + "/p/" + party.ShareableLinkID)
+	if err != nil {
+		t.Fatalf("get public page: %v", err)
+	}
+	publicBody := new(strings.Builder)
+	_, _ = io.Copy(publicBody, publicResp.Body)
+	_ = publicResp.Body.Close()
+	if !strings.Contains(publicBody.String(), "Obter Ingresso Gratuito") {
+		t.Fatal("public page should show the free ticket CTA")
+	}
+
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
 	client := noRedirectClient(t, ts.URL, buyer.ID, csrf)
 	resp := formPost(t, client, ts.URL+"/buy_ticket/party/"+strconv.FormatInt(party.ID, 10), url.Values{
@@ -306,6 +320,18 @@ func TestPaidMultiTicketOrderAndWebhook(t *testing.T) {
 		t.Fatalf("set details: %v", err)
 	}
 
+	// The public page must expose the paid-ticket CTA when public purchase is on.
+	publicResp, err := ts.Client().Get(ts.URL + "/p/" + party.ShareableLinkID)
+	if err != nil {
+		t.Fatalf("get public page: %v", err)
+	}
+	publicBody := new(strings.Builder)
+	_, _ = io.Copy(publicBody, publicResp.Body)
+	_ = publicResp.Body.Close()
+	if !strings.Contains(publicBody.String(), "Comprar Ingresso") {
+		t.Fatal("public page should show the paid ticket CTA")
+	}
+
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
 	client := noRedirectClient(t, ts.URL, buyer.ID, csrf)
 	resp := formPost(t, client, ts.URL+"/buy_ticket/party/"+strconv.FormatInt(party.ID, 10), url.Values{
@@ -377,5 +403,79 @@ func TestPaidMultiTicketOrderAndWebhook(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("guest name was not updated: %+v", renamed)
+	}
+}
+
+func TestFaviconIsServed(t *testing.T) {
+	srv := newTestServer(t, "http://127.0.0.1:1")
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+
+	resp, err := ts.Client().Get(ts.URL + "/favicon.ico")
+	if err != nil {
+		t.Fatalf("get favicon: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("favicon status = %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "image/png") {
+		t.Fatalf("favicon content-type = %q", ct)
+	}
+}
+
+func TestDashboardShowsGuestCountAndOwnerName(t *testing.T) {
+	srv := newTestServer(t, "http://127.0.0.1:1")
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+	ctx := context.Background()
+
+	owner, err := srv.Repo.CreateUser(ctx, "Dono", "Dashboard", "dash@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	collab, err := srv.Repo.CreateUser(ctx, "Colab", "Dashboard", "dash-collab@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create collaborator: %v", err)
+	}
+	party, err := srv.Repo.CreateParty(ctx, "Dashboard Party", owner.ID)
+	if err != nil {
+		t.Fatalf("create party: %v", err)
+	}
+	if _, err := srv.Repo.AddCollaborator(ctx, party.ID, collab.ID); err != nil {
+		t.Fatalf("add collaborator: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := srv.Repo.CreateFreeGuest(ctx, party.ID, owner.ID, fmt.Sprintf("Guest %d", i), nil, "not_applicable", 0); err != nil {
+			t.Fatalf("create guest: %v", err)
+		}
+	}
+
+	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
+	ownerClient := noRedirectClient(t, ts.URL, owner.ID, csrf)
+	resp, err := ownerClient.Get(ts.URL + "/dashboard")
+	if err != nil {
+		t.Fatalf("owner dashboard: %v", err)
+	}
+	body := new(strings.Builder)
+	_, _ = io.Copy(body, resp.Body)
+	_ = resp.Body.Close()
+	if !regexp.MustCompile(`Convidados</dt>\s*<dd[^>]*>2</dd>`).MatchString(body.String()) {
+		t.Fatalf("owner dashboard should show 2 guests")
+	}
+
+	collabClient := noRedirectClient(t, ts.URL, collab.ID, csrf)
+	resp, err = collabClient.Get(ts.URL + "/dashboard")
+	if err != nil {
+		t.Fatalf("collaborator dashboard: %v", err)
+	}
+	body.Reset()
+	_, _ = io.Copy(body, resp.Body)
+	_ = resp.Body.Close()
+	if !strings.Contains(body.String(), "Organizador: Dono Dashboard") {
+		t.Fatalf("collaborator dashboard should show the owner name")
+	}
+	if !regexp.MustCompile(`Convidados</dt>\s*<dd[^>]*>2</dd>`).MatchString(body.String()) {
+		t.Fatalf("collaborator dashboard should show 2 guests")
 	}
 }

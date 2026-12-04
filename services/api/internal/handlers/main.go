@@ -92,11 +92,22 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 
 	ownedMaps := make([]map[string]any, 0, len(owned))
 	for _, p := range owned {
-		ownedMaps = append(ownedMaps, partyToMap(p))
+		pm := partyToMap(p)
+		if count, err := s.Repo.CountGuests(r.Context(), p.ID); err == nil {
+			pm["guest_count"] = count
+		}
+		ownedMaps = append(ownedMaps, pm)
 	}
 	collabMaps := make([]map[string]any, 0, len(collab))
 	for _, p := range collab {
-		collabMaps = append(collabMaps, partyToMap(p))
+		pm := partyToMap(p)
+		if count, err := s.Repo.CountGuests(r.Context(), p.ID); err == nil {
+			pm["guest_count"] = count
+		}
+		if owner, err := s.Repo.GetUserByID(r.Context(), p.UserID); err == nil {
+			pm["owner"] = map[string]any{"username": owner.DisplayName()}
+		}
+		collabMaps = append(collabMaps, pm)
 	}
 
 	mpAcc, err := s.Repo.GetMercadoPagoAccountByUserID(r.Context(), user.ID)
