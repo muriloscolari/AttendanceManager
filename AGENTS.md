@@ -12,7 +12,7 @@ O **Entriq** (anteriormente QRPass) é uma aplicação web SaaS para gerenciamen
 > 1. **`services/api` (Go):** API principal, regras de negócio, autenticação, banco PostgreSQL, check-in atômico, storage S3/Backblaze B2, pagamentos/webhooks Pix e renderização do frontend SSR.
 > 2. **`services/media` (Python FastAPI):** microserviço interno **100% stateless** (sem acesso ao banco de dados e sem porta exposta no host), dedicado exclusivamente à renderização de convites em imagem (`Pillow` + `qrcode`) e relatórios PDF (`fpdf2` + `matplotlib`).
 
-*(O diretório legado `app/` permanece na branch apenas como referência histórica durante a transição; todo código ativo roda a partir de `services/api/` e `services/media/`.)*
+*(O backend Python/Flask legado foi removido definitivamente; todo o código ativo roda a partir de `services/api/` e `services/media/`.)*
 
 ---
 
