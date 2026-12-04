@@ -125,18 +125,19 @@ func TestLocalStorageRoundTrip(t *testing.T) {
 func pngWithDimensions(w, h uint32) []byte {
 	var out bytes.Buffer
 	out.Write([]byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a})
-	ihdr := make([]byte, 13)
+	const ihdrLen = 13
+	ihdr := make([]byte, ihdrLen)
 	binary.BigEndian.PutUint32(ihdr[0:4], w)
 	binary.BigEndian.PutUint32(ihdr[4:8], h)
 	ihdr[8] = 8 // bit depth
 	ihdr[9] = 2 // color type (RGB)
 	var chunk bytes.Buffer
-	_ = binary.Write(&chunk, binary.BigEndian, uint32(len(ihdr)))
+	_ = binary.Write(&chunk, binary.BigEndian, uint32(ihdrLen))
 	chunk.WriteString("IHDR")
 	chunk.Write(ihdr)
 	crc := crc32.NewIEEE()
-	crc.Write([]byte("IHDR"))
-	crc.Write(ihdr)
+	_, _ = crc.Write([]byte("IHDR"))
+	_, _ = crc.Write(ihdr)
 	_ = binary.Write(&chunk, binary.BigEndian, crc.Sum32())
 	out.Write(chunk.Bytes())
 	return out.Bytes()
