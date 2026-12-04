@@ -1,1 +1,1 @@
-# QRPass stateless media rendering service.
+# Entriq stateless media rendering service.

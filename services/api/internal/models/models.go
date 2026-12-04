@@ -1,14 +1,29 @@
 package models
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type User struct {
 	ID           int64   `json:"id"`
 	Username     string  `json:"username"`
+	FirstName    string  `json:"first_name"`
+	LastName     string  `json:"last_name"`
 	PasswordHash string  `json:"-"`
 	Email        string  `json:"email"`
 	TaxID        *string `json:"tax_id,omitempty"`
 	Cellphone    *string `json:"cellphone,omitempty"`
+}
+
+// DisplayName is the public name shown across the app. It falls back to the
+// legacy username for accounts created before the first/last name migration.
+func (u User) DisplayName() string {
+	name := strings.TrimSpace(strings.TrimSpace(u.FirstName) + " " + strings.TrimSpace(u.LastName))
+	if name != "" {
+		return name
+	}
+	return u.Username
 }
 
 type MercadoPagoAccount struct {
@@ -55,6 +70,18 @@ type Party struct {
 	EventDate           *time.Time `json:"event_date,omitempty"`
 	EventTime           *string    `json:"event_time,omitempty"`
 	InviteFont          string     `json:"invite_font"`
+	MaxGuests           *int       `json:"max_guests,omitempty"`
+	SalesPaused         bool       `json:"sales_paused"`
+	SalesPausedUntil    *time.Time `json:"sales_paused_until,omitempty"`
+}
+
+// SalesPausedAt reports whether ticket sales are paused at the given instant.
+// A pause with no deadline is indefinite; a past deadline is treated as open.
+func (p Party) SalesPausedAt(now time.Time) bool {
+	if !p.SalesPaused {
+		return false
+	}
+	return p.SalesPausedUntil == nil || p.SalesPausedUntil.After(now)
 }
 
 func (p Party) TicketPriceFloat() float64 {
@@ -120,6 +147,32 @@ func (g Guest) PurchasePriceFloat() *float64 {
 	}
 	v := float64(*g.PurchasePriceCents) / 100.0
 	return &v
+}
+
+type TicketOrder struct {
+	ID                    int64      `json:"id"`
+	PartyID               int64      `json:"party_id"`
+	BuyerUserID           int64      `json:"buyer_user_id"`
+	PublicToken           string     `json:"public_token"`
+	Quantity              int        `json:"quantity"`
+	UnitPriceCents        int64      `json:"unit_price_cents"`
+	TotalPriceCents       int64      `json:"total_price_cents"`
+	PaymentStatus         string     `json:"payment_status"`
+	PaymentProvider       string     `json:"payment_provider"`
+	PaymentChargeID       *string    `json:"payment_charge_id,omitempty"`
+	PaymentToken          *string    `json:"payment_token,omitempty"`
+	PixQRCodeFilename     *string    `json:"pix_qr_code_filename,omitempty"`
+	PixEMVCode            *string    `json:"pix_emv_code,omitempty"`
+	PixCreatedAt          *time.Time `json:"pix_created_at,omitempty"`
+	PixExpiresAt          *time.Time `json:"pix_expires_at,omitempty"`
+	PaymentTicketURL      *string    `json:"payment_ticket_url,omitempty"`
+	PaymentIdempotencyKey *string    `json:"payment_idempotency_key,omitempty"`
+	CreatedAt             time.Time  `json:"created_at"`
+	PaidAt                *time.Time `json:"paid_at,omitempty"`
+}
+
+func (o TicketOrder) TotalPriceFloat() float64 {
+	return float64(o.TotalPriceCents) / 100.0
 }
 
 type PartyStats struct {

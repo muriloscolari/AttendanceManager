@@ -72,7 +72,7 @@ func TestSSRPartyFlow(t *testing.T) {
 	defer media.Close()
 
 	srv := newTestServer(t, media.URL)
-	owner, err := srv.Repo.CreateUser(context.Background(), "ssrowner", "ssrowner@example.com", "hash")
+	owner, err := srv.Repo.CreateUser(context.Background(), "ssrowner", "Test", "ssrowner@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestLogoUploadAndMapsLink(t *testing.T) {
 	defer media.Close()
 
 	srv := newTestServer(t, media.URL)
-	owner, err := srv.Repo.CreateUser(context.Background(), "logowner", "logowner@example.com", "hash")
+	owner, err := srv.Repo.CreateUser(context.Background(), "logowner", "Test", "logowner@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
@@ -315,7 +315,7 @@ func TestLogoUploadAndMapsLink(t *testing.T) {
 	}
 
 	location := "Av. Paulista, 1000 - São Paulo, SP"
-	if err := srv.Repo.UpdatePartyDetails(context.Background(), party.ID, party.Name, nil, &location, 0, false, nil, nil); err != nil {
+	if err := srv.Repo.UpdatePartyDetails(context.Background(), party.ID, party.Name, nil, &location, 0, false, nil, nil, nil); err != nil {
 		t.Fatalf("update party location: %v", err)
 	}
 	resp, err = client.Get(ts.URL + "/p/" + party.ShareableLinkID)

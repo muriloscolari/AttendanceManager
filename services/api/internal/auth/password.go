@@ -13,6 +13,24 @@ import (
 	"golang.org/x/crypto/scrypt"
 )
 
+const (
+	MinPasswordLength = 8
+	// bcrypt rejects inputs longer than 72 bytes.
+	MaxPasswordBytes = 72
+)
+
+// ValidatePassword returns a user-facing error message, or an empty string when
+// the password is acceptable.
+func ValidatePassword(password string) string {
+	if len(password) < MinPasswordLength {
+		return "A senha deve ter pelo menos 8 caracteres."
+	}
+	if len([]byte(password)) > MaxPasswordBytes {
+		return "A senha deve ter no máximo 72 caracteres."
+	}
+	return ""
+}
+
 func HashPassword(password string) (string, error) {
 	b, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {

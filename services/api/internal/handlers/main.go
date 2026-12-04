@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
@@ -28,7 +29,11 @@ func partyToMap(p models.Party) map[string]any {
 	if p.Location != nil {
 		loc = *p.Location
 	}
-	return map[string]any{
+	salesPausedUntil := ""
+	if p.SalesPausedUntil != nil {
+		salesPausedUntil = p.SalesPausedUntil.Format(time.RFC3339)
+	}
+	m := map[string]any{
 		"id":                    p.ID,
 		"name":                  p.Name,
 		"party_code":            p.PartyCode,
@@ -51,7 +56,13 @@ func partyToMap(p models.Party) map[string]any {
 		"PublicDescription":     desc,
 		"Name":                  p.Name,
 		"invite_font":           p.InviteFont,
+		"sales_paused":          p.SalesPausedAt(time.Now()),
+		"sales_paused_until":    salesPausedUntil,
 	}
+	if p.MaxGuests != nil {
+		m["max_guests"] = fmt.Sprintf("%d", *p.MaxGuests)
+	}
+	return m
 }
 
 func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +161,7 @@ func (s *Server) handleMyInvitations(w http.ResponseWriter, r *http.Request) {
 			"payment_provider":   t.Guest.PaymentProvider,
 			"payment_charge_id":  chargeID,
 			"payment_token":      payToken,
+			"order_public_token": derefString(t.OrderPublicToken),
 			"entered":            t.Guest.Entered,
 			"party":              pm,
 			"PartyFormattedDate": party.FormattedDate(),
@@ -165,9 +177,20 @@ func (s *Server) handleMyInvitations(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCompleteProfile(w http.ResponseWriter, r *http.Request) {
 	user := auth.UserFromContext(r.Context())
 	if r.Method == http.MethodPost {
+		firstName := strings.TrimSpace(r.FormValue("first_name"))
+		lastName := strings.TrimSpace(r.FormValue("last_name"))
+		if firstName == "" && lastName == "" {
+			firstName, lastName = user.FirstName, user.LastName
+		}
 		taxID := strings.TrimSpace(r.FormValue("tax_id"))
 		cellphone := strings.TrimSpace(r.FormValue("cellphone"))
 
+		if firstName == "" || lastName == "" || len(firstName) > 80 || len(lastName) > 80 {
+			s.Renderer.Render(w, r, "complete_profile.html", map[string]any{
+				"flash_messages": []web.FlashMessage{{Category: "danger", Message: "Informe nome e sobrenome válidos."}},
+			})
+			return
+		}
 		if taxID == "" || cellphone == "" {
 			s.Renderer.Render(w, r, "complete_profile.html", map[string]any{
 				"flash_messages": []web.FlashMessage{{Category: "danger", Message: "CPF e Telefone são obrigatórios."}},
@@ -200,6 +223,10 @@ func (s *Server) handleCompleteProfile(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err := s.Repo.UpdateUserProfile(r.Context(), user.ID, taxID, cellphone); err != nil {
+			http.Error(w, "Erro ao atualizar perfil", http.StatusInternalServerError)
+			return
+		}
+		if err := s.Repo.UpdateUserName(r.Context(), user.ID, firstName, lastName); err != nil {
 			http.Error(w, "Erro ao atualizar perfil", http.StatusInternalServerError)
 			return
 		}

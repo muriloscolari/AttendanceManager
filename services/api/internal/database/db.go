@@ -3,6 +3,8 @@ package database
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,8 +32,27 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 }
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, migrations.InitialSQL); err != nil {
-		return fmt.Errorf("run initial migration: %w", err)
+	entries, err := fs.ReadDir(migrations.SQLFiles, ".")
+	if err != nil {
+		return fmt.Errorf("list migrations: %w", err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		names = append(names, entry.Name())
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		sqlBytes, err := migrations.SQLFiles.ReadFile(name)
+		if err != nil {
+			return fmt.Errorf("read migration %s: %w", name, err)
+		}
+		if _, err := pool.Exec(ctx, string(sqlBytes)); err != nil {
+			return fmt.Errorf("run migration %s: %w", name, err)
+		}
 	}
 	return nil
 }

@@ -15,6 +15,16 @@
             </div>
 
             <div>
+                <label for="first_name" class="field-label">Nome</label>
+                <input type="text" name="first_name" id="first_name" required maxlength="80" value="{{ current_user.FirstName }}" class="field">
+            </div>
+
+            <div>
+                <label for="last_name" class="field-label">Sobrenome</label>
+                <input type="text" name="last_name" id="last_name" required maxlength="80" value="{{ current_user.LastName }}" class="field">
+            </div>
+
+            <div>
                 <label for="tax_id" class="field-label">CPF / CNPJ (apenas números)</label>
                 <input type="text" name="tax_id" id="tax_id" required placeholder="12345678900" value="{{ current_user.TaxID }}" class="field fig">
             </div>

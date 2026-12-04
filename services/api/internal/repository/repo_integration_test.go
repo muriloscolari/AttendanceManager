@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"sync"
 	"testing"
@@ -49,11 +51,11 @@ func TestUserAndPartyLifecycle(t *testing.T) {
 	repo := testRepo(t)
 	ctx := context.Background()
 
-	owner, err := repo.CreateUser(ctx, "owner", "owner@example.com", "hash")
+	owner, err := repo.CreateUser(ctx, "owner", "Test", "owner@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create owner: %v", err)
 	}
-	other, err := repo.CreateUser(ctx, "other", "other@example.com", "hash")
+	other, err := repo.CreateUser(ctx, "other", "Test", "other@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create other: %v", err)
 	}
@@ -98,7 +100,7 @@ func TestUserAndPartyLifecycle(t *testing.T) {
 	loc := "Rua A"
 	eventDate := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	eventTime := "20:00"
-	if err := repo.UpdatePartyDetails(ctx, party.ID, "Festa Nova", &desc, &loc, 1234, true, &eventDate, &eventTime); err != nil {
+	if err := repo.UpdatePartyDetails(ctx, party.ID, "Festa Nova", &desc, &loc, 1234, true, &eventDate, &eventTime, nil); err != nil {
 		t.Fatalf("update details: %v", err)
 	}
 	updated, err := repo.GetPartyByID(ctx, party.ID)
@@ -114,7 +116,7 @@ func TestAtomicCheckInPreventsDoubleEntry(t *testing.T) {
 	repo := testRepo(t)
 	ctx := context.Background()
 
-	owner, err := repo.CreateUser(ctx, "owner2", "owner2@example.com", "hash")
+	owner, err := repo.CreateUser(ctx, "owner2", "Test", "owner2@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
@@ -161,7 +163,7 @@ func TestRefreshSessionRotation(t *testing.T) {
 	repo := testRepo(t)
 	ctx := context.Background()
 
-	user, err := repo.CreateUser(ctx, "rotuser", "rot@example.com", "hash")
+	user, err := repo.CreateUser(ctx, "rotuser", "Test", "rot@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
@@ -197,7 +199,7 @@ func TestGuestListingStatsAndPayments(t *testing.T) {
 	repo := testRepo(t)
 	ctx := context.Background()
 
-	owner, err := repo.CreateUser(ctx, "statsowner", "stats@example.com", "hash")
+	owner, err := repo.CreateUser(ctx, "statsowner", "Test", "stats@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
@@ -274,7 +276,7 @@ func TestMercadoPagoAccountUpsert(t *testing.T) {
 	repo := testRepo(t)
 	ctx := context.Background()
 
-	user, err := repo.CreateUser(ctx, "mpowner", "mp@example.com", "hash")
+	user, err := repo.CreateUser(ctx, "mpowner", "Test", "mp@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
@@ -308,7 +310,7 @@ func TestCreatePaymentGuestKeepsProvidedQRHash(t *testing.T) {
 	repo := testRepo(t)
 	ctx := context.Background()
 
-	owner, err := repo.CreateUser(ctx, "payowner", "payowner@example.com", "hash")
+	owner, err := repo.CreateUser(ctx, "payowner", "Test", "payowner@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
@@ -336,5 +338,125 @@ func TestCreatePaymentGuestKeepsProvidedQRHash(t *testing.T) {
 	found, err := repo.GetGuestByChargeIDAndProvider(ctx, "charge-123", "mercadopago")
 	if err != nil || found.ID != guest.ID {
 		t.Fatalf("charge lookup failed: %v %+v", err, found)
+	}
+}
+
+func TestGuestCapacityIsAtomic(t *testing.T) {
+	repo := testRepo(t)
+	ctx := context.Background()
+
+	owner, err := repo.CreateUser(ctx, "capowner", "Test", "cap@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	party, err := repo.CreateParty(ctx, "Capacidade", owner.ID)
+	if err != nil {
+		t.Fatalf("create party: %v", err)
+	}
+	max := 1
+	if err := repo.UpdatePartyDetails(ctx, party.ID, party.Name, nil, nil, 0, true, nil, nil, &max); err != nil {
+		t.Fatalf("set capacity: %v", err)
+	}
+
+	const workers = 8
+	var wg sync.WaitGroup
+	results := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, err := repo.CreateFreeGuestWithCapacity(ctx, party.ID, owner.ID, fmt.Sprintf("Convidado %d", i), nil, "not_applicable", 0)
+			results <- err
+		}(i)
+	}
+	wg.Wait()
+	close(results)
+
+	success, exceeded := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			success++
+		case errors.Is(err, ErrCapacityExceeded):
+			exceeded++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if success != 1 || exceeded != workers-1 {
+		t.Fatalf("capacity race: success=%d exceeded=%d", success, exceeded)
+	}
+}
+
+func TestTicketOrderLifecycle(t *testing.T) {
+	repo := testRepo(t)
+	ctx := context.Background()
+
+	owner, err := repo.CreateUser(ctx, "orderowner", "Test", "order@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	party, err := repo.CreateParty(ctx, "Pedidos", owner.ID)
+	if err != nil {
+		t.Fatalf("create party: %v", err)
+	}
+	max := 3
+	if err := repo.UpdatePartyDetails(ctx, party.ID, party.Name, nil, nil, 1000, true, nil, nil, &max); err != nil {
+		t.Fatalf("set capacity: %v", err)
+	}
+
+	order, err := repo.CreateTicketOrder(ctx, party.ID, owner.ID, []string{"Ana", "Bia"}, 1000, "mercadopago", false)
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+	if order.Quantity != 2 || order.TotalPriceCents != 2000 || order.PaymentStatus != "pending" {
+		t.Fatalf("unexpected order: %+v", order)
+	}
+	guests, err := repo.ListGuestsByOrderID(ctx, order.ID)
+	if err != nil || len(guests) != 2 {
+		t.Fatalf("list order guests: len=%d err=%v", len(guests), err)
+	}
+	for _, g := range guests {
+		if g.PaymentStatus != "pending" || g.PurchasePriceCents == nil || *g.PurchasePriceCents != 1000 {
+			t.Fatalf("unexpected pending guest: %+v", g)
+		}
+	}
+
+	changed, err := repo.MarkTicketOrderPaid(ctx, order.ID)
+	if err != nil || !changed {
+		t.Fatalf("mark paid: changed=%v err=%v", changed, err)
+	}
+	paid, err := repo.GetTicketOrderByID(ctx, order.ID)
+	if err != nil || paid.PaymentStatus != "paid" || paid.PaidAt == nil {
+		t.Fatalf("order not paid: %+v err=%v", paid, err)
+	}
+	guests, _ = repo.ListGuestsByOrderID(ctx, order.ID)
+	for _, g := range guests {
+		if g.PaymentStatus != "paid" {
+			t.Fatalf("guest not paid: %+v", g)
+		}
+	}
+	changed, err = repo.MarkTicketOrderPaid(ctx, order.ID)
+	if err != nil || changed {
+		t.Fatalf("second mark paid must be idempotent: changed=%v err=%v", changed, err)
+	}
+
+	if _, err := repo.CreateTicketOrder(ctx, party.ID, owner.ID, []string{"Carla", "Duda"}, 1000, "mercadopago", false); !errors.Is(err, ErrCapacityExceeded) {
+		t.Fatalf("expected capacity error, got %v", err)
+	}
+
+	max = 4
+	if err := repo.UpdatePartyDetails(ctx, party.ID, party.Name, nil, nil, 1000, true, nil, nil, &max); err != nil {
+		t.Fatalf("raise capacity: %v", err)
+	}
+	expiring, err := repo.CreateTicketOrder(ctx, party.ID, owner.ID, []string{"Eva"}, 1000, "mercadopago", false)
+	if err != nil {
+		t.Fatalf("create expiring order: %v", err)
+	}
+	if err := repo.MarkTicketOrderExpired(ctx, expiring.ID); err != nil {
+		t.Fatalf("expire order: %v", err)
+	}
+	if _, err := repo.CreateTicketOrder(ctx, party.ID, owner.ID, []string{"Fábio", "Gabi"}, 1000, "mercadopago", false); err != nil {
+		t.Fatalf("expired order should release slots: %v", err)
 	}
 }

@@ -10,6 +10,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from fpdf import FPDF, XPos, YPos
 
+from .branding import APP_NAME_UPPER
+
 FONTS_DIR = Path(__file__).resolve().parent.parent / "fonts"
 BRASILIA_TZ = ZoneInfo("America/Sao_Paulo")
 
@@ -47,7 +49,13 @@ class EventReportPDF(FPDF):
         self.set_font(self.current_font_family, "B", 9)
         self.set_text_color(164, 216, 255)
         self.cell(
-            0, 5, "QRPASS · RELATÓRIO DO EVENTO", border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT, align="L"
+            0,
+            5,
+            f"{APP_NAME_UPPER} · RELATÓRIO DO EVENTO",
+            border=0,
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
+            align="L",
         )
 
         self.set_x(self.l_margin)

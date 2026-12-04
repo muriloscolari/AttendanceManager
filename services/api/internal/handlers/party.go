@@ -119,6 +119,15 @@ func (s *Server) handlePartyManager(w http.ResponseWriter, r *http.Request) {
 	pm["owner"] = map[string]any{
 		"has_active_mercadopago": ownerHasMP,
 	}
+	if maxGuests, used, capErr := s.Repo.GuestCapacity(r.Context(), party.ID); capErr == nil {
+		pm["guest_count"] = used
+		if maxGuests != nil {
+			pm["guest_limit"] = *maxGuests
+		}
+	}
+	if party.SalesPausedUntil != nil {
+		pm["sales_paused_until_display"] = party.SalesPausedUntil.In(s.BRLoc).Format("02/01/2006 15:04")
+	}
 
 	s.Renderer.Render(w, r, "party_manager.html", map[string]any{
 		"party":                   pm,
@@ -299,7 +308,17 @@ func (s *Server) handleUpdatePartyDetails(w http.ResponseWriter, r *http.Request
 		eventTime = &str
 	}
 
-	if err := s.Repo.UpdatePartyDetails(r.Context(), party.ID, partyName, publicDesc, location, priceCents, allowPublic, eventDate, eventTime); err != nil {
+	var maxGuests *int
+	if v, exists := data["max_guests"]; exists && v != nil && strings.TrimSpace(fmt.Sprintf("%v", v)) != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(fmt.Sprintf("%v", v)))
+		if err != nil || n < 0 || n > 1000000 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Limite de convidados inválido."})
+			return
+		}
+		maxGuests = &n
+	}
+
+	if err := s.Repo.UpdatePartyDetails(r.Context(), party.ID, partyName, publicDesc, location, priceCents, allowPublic, eventDate, eventTime, maxGuests); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "message": "Erro ao atualizar festa."})
 		return
 	}
@@ -449,6 +468,69 @@ func (s *Server) handleFontSelection(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleSalesPause(w http.ResponseWriter, r *http.Request) {
+	party, user, ok := s.loadAuthorizedParty(w, r, true)
+	if !ok {
+		return
+	}
+	if party.UserID != user.ID {
+		writeJSON(w, http.StatusForbidden, map[string]any{"success": false, "message": "Apenas o dono do evento pode pausar as vendas."})
+		return
+	}
+
+	var body struct {
+		Action        string `json:"action"`
+		DurationHours *int   `json:"duration_hours"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Payload inválido."})
+		return
+	}
+
+	if body.Action == "resume" {
+		if err := s.Repo.UpdateSalesPause(r.Context(), party.ID, false, nil); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "message": "Erro ao retomar as vendas."})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success":            true,
+			"message":            "Vendas retomadas.",
+			"sales_paused":       false,
+			"sales_paused_until": nil,
+		})
+		return
+	}
+
+	if body.Action != "pause" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Ação inválida."})
+		return
+	}
+
+	var until *time.Time
+	if body.DurationHours != nil && *body.DurationHours > 0 {
+		if *body.DurationHours > 8760 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "A pausa pode durar no máximo 365 dias."})
+			return
+		}
+		t := time.Now().Add(time.Duration(*body.DurationHours) * time.Hour)
+		until = &t
+	}
+	if err := s.Repo.UpdateSalesPause(r.Context(), party.ID, true, until); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "message": "Erro ao pausar as vendas."})
+		return
+	}
+	untilISO := ""
+	if until != nil {
+		untilISO = until.In(s.BRLoc).Format(time.RFC3339)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":            true,
+		"message":            "Vendas pausadas.",
+		"sales_paused":       true,
+		"sales_paused_until": untilISO,
+	})
+}
+
 func (s *Server) handleGuests(w http.ResponseWriter, r *http.Request) {
 	party, user, ok := s.loadAuthorizedParty(w, r, true)
 	if !ok {
@@ -464,7 +546,11 @@ func (s *Server) handleGuests(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "O nome do convidado é obrigatório e deve ter até 100 caracteres."})
 			return
 		}
-		g, err := s.Repo.CreateFreeGuest(r.Context(), party.ID, user.ID, name, nil, "not_applicable", 0)
+		g, err := s.Repo.CreateFreeGuestWithCapacity(r.Context(), party.ID, user.ID, name, nil, "not_applicable", 0)
+		if errors.Is(err, repository.ErrCapacityExceeded) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "O limite de convidados deste evento foi atingido."})
+			return
+		}
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro ao criar convidado."})
 			return

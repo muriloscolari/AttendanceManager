@@ -5,6 +5,8 @@ from pathlib import Path
 import qrcode
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from .branding import APP_NAME
+
 # Defense in depth: o API já valida/redimensiona logos, mas o serviço de mídia
 # também recusa imagens que tentariam esgotar memória (decompression bombs).
 Image.MAX_IMAGE_PIXELS = 25_000_000
@@ -153,7 +155,7 @@ def render_invite_png(
 
     party_h = block_height(party_lines, font_party, gap=8)
     guest_h = block_height(guest_lines, font_guest, gap=6)
-    footer_bb = measure_draw.textbbox((0, 0), "Feito com QRPass", font=font_footer)
+    footer_bb = measure_draw.textbbox((0, 0), f"Feito com {APP_NAME}", font=font_footer)
     footer_h = footer_bb[3] - footer_bb[1]
 
     content_height = (
@@ -209,7 +211,7 @@ def render_invite_png(
     current_y = (
         draw_centered_lines(guest_lines, font_guest, guest_name_color, current_y, line_gap=6) + spacing
     )
-    draw_centered_lines(["Feito com QRPass"], font_footer, footer_color, current_y, line_gap=0)
+    draw_centered_lines([f"Feito com {APP_NAME}"], font_footer, footer_color, current_y, line_gap=0)
 
     canvas.paste(card_img, ((canvas_width - card_width) // 2, (canvas_height - card_height) // 2), card_img)
 

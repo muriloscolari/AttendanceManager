@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.invite_renderer import ALLOWED_FONTS, render_invite_png
 from app.pdf_renderer import render_event_pdf
 
-app = FastAPI(title="QRPass Media Service", version="1.0.0")
+app = FastAPI(title="Entriq Media Service", version="1.0.0")
 
 
 def verify_internal_token(x_internal_token: Annotated[str | None, Header()] = None) -> None:

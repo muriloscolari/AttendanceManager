@@ -11,7 +11,7 @@
         </div>
 
         <div class="well p-4 flex items-center justify-between">
-            <span class="text-sm muted">Valor do ingresso</span>
+            <span class="text-sm muted">Valor por ingresso</span>
             {% if party.ticket_price > 0 %}
             <span class="fig text-2xl font-medium" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
             {% else %}
@@ -19,30 +19,114 @@
             {% endif %}
         </div>
 
-        <p class="text-sm muted">Confirme seu nome para emissão do ingresso. Se você já está logado, seu nome de usuário será sugerido.</p>
+        <p class="text-sm muted">
+            Escolha quantos ingressos quer comprar e informe o nome de cada pessoa.
+            Você não precisa criar conta para os convidados.
+        </p>
 
-        <form method="POST" class="space-y-4">
+        <form method="POST" class="space-y-4" id="multiTicketForm">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
             <div>
-                <label for="guest_name" class="field-label">Seu nome para o ingresso</label>
-                <input type="text" id="guest_name" name="guest_name" placeholder="Nome completo"
-                       value="{% if is_authenticated %}{{ current_user.Username }}{% endif %}"
-                       required class="field">
+                <label for="quantity" class="field-label">Quantidade de ingressos</label>
+                <select id="quantity" name="quantity" class="field fig">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                    <option value="10">10</option>
+                </select>
+                <p class="text-xs muted mt-1">Máximo de {{ max_quantity }} ingressos por compra.</p>
             </div>
+
+            <div id="guestNames" class="space-y-3" data-default-name="{{ guest_name_default }}" data-unit-price="{{ party.ticket_price }}"></div>
+
+            <div class="well p-4 flex items-center justify-between" id="totalRow" {% if party.ticket_price == 0 %}style="display:none;"{% endif %}>
+                <span class="text-sm muted">Total</span>
+                <span class="fig text-xl font-medium" id="totalPrice" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
+            </div>
+
             <button type="submit" class="btn btn--ink btn--lg w-full">
                 {% if party.ticket_price > 0 %}
                 Gerar Pix para pagamento
                 {% else %}
-                Obter ingresso gratuito
+                Obter ingressos gratuitos
                 {% endif %}
             </button>
         </form>
 
         <div class="pt-4 text-sm muted space-y-1" style="border-top: 1px solid var(--color-rule);">
-            <p>Você será redirecionado para o pagamento (se aplicável) ou para o seu QR Code.</p>
+            <p>Você será redirecionado para o pagamento (se aplicável) ou para os seus ingressos.</p>
             <p class="pt-2">Já tem uma conta? <a href="/auth/login{{ next_query }}" class="underline font-medium" style="color: var(--color-ink);">Faça login</a></p>
             <p>Não tem uma conta? <a href="/auth/signup{{ next_query }}" class="underline font-medium" style="color: var(--color-ink);">Cadastre-se</a></p>
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const maxQuantity = {{ max_quantity|default:10 }};
+        const quantitySelect = document.getElementById('quantity');
+        const container = document.getElementById('guestNames');
+        const defaultName = container.dataset.defaultName || '';
+        const unitPrice = parseFloat(container.dataset.unitPrice) || 0;
+        const totalPrice = document.getElementById('totalPrice');
+        const totalRow = document.getElementById('totalRow');
+        const form = document.getElementById('multiTicketForm');
+
+        function formatBRL(value) {
+            return 'R$ ' + value.toFixed(2).replace('.', ',');
+        }
+
+        function renderNameFields() {
+            const quantity = Math.min(Math.max(parseInt(quantitySelect.value, 10) || 1, 1), maxQuantity);
+            container.innerHTML = '';
+            for (let i = 1; i <= quantity; i++) {
+                const wrapper = document.createElement('div');
+                const label = document.createElement('label');
+                label.className = 'field-label';
+                label.setAttribute('for', 'guest_name_' + i);
+                label.textContent = i === 1 ? 'Seu nome no ingresso' : 'Nome do convidado ' + i;
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'field';
+                input.id = 'guest_name_' + i;
+                input.name = 'guest_name_' + i;
+                input.maxLength = 100;
+                input.required = true;
+                input.autocomplete = i === 1 ? 'name' : 'off';
+                input.value = i === 1 ? defaultName : '';
+                wrapper.appendChild(label);
+                wrapper.appendChild(input);
+                container.appendChild(wrapper);
+            }
+            if (totalRow) {
+                totalRow.style.display = unitPrice > 0 ? 'flex' : 'none';
+                if (totalPrice) totalPrice.textContent = formatBRL(unitPrice * quantity);
+            }
+        }
+
+        quantitySelect.addEventListener('change', renderNameFields);
+
+        form.addEventListener('submit', function (event) {
+            const inputs = container.querySelectorAll('input[name^="guest_name_"]');
+            for (const input of inputs) {
+                if (!input.value.trim()) {
+                    event.preventDefault();
+                    input.focus();
+                    return;
+                }
+            }
+        });
+
+        renderNameFields();
+    })();
+</script>
 {% endblock %}

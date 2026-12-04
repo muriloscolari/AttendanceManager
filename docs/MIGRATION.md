@@ -51,9 +51,10 @@ Go (`services/api` + `services/media`).
    APP_PORT=5757 docker compose up -d --build --wait
    ```
 
-   Na inicialização a API aplica `services/api/migrations/001_initial.sql`, que é
-   idempotente: cria o que falta, adiciona colunas e faz o backfill de
-   `ticket_price_cents` / `purchase_price_cents` a partir dos valores em reais.
+   Na inicialização a API aplica, em ordem, `services/api/migrations/001_initial.sql`
+   a `004_ticket_orders.sql`. Todas são idempotentes: criam o que falta, adicionam
+   colunas, fazem o backfill de valores em reais e criam o modelo de pedidos
+   multi-ingresso.
 
 4. Verifique:
 

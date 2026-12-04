@@ -1,6 +1,9 @@
 package migrations
 
-import _ "embed"
+import "embed"
 
-//go:embed 001_initial.sql
-var InitialSQL string
+// SQLFiles contains every idempotent migration executed at application startup.
+// Files are applied in lexicographic order.
+//
+//go:embed *.sql
+var SQLFiles embed.FS

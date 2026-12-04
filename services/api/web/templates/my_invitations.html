@@ -57,6 +57,11 @@
                                 <i class="fas fa-eye" aria-hidden="true"></i>
                                 <span>Mostrar Ingresso</span>
                             </button>
+                        {% elif invitation.order_public_token %}
+                            <a href="/show_ticket_order/{{ invitation.order_public_token }}" class="btn btn--card w-full">
+                                <i class="fas fa-receipt" aria-hidden="true"></i>
+                                <span>Ver Pedido</span>
+                            </a>
                         {% elif invitation.payment_charge_id and (invitation.payment_token or invitation.payment_provider == 'abacatepay') %}
                             <a href="/show_ticket_payment/{% if invitation.payment_token %}{{ invitation.payment_token }}{% else %}{{ invitation.payment_charge_id }}{% endif %}" class="btn btn--card w-full">
                                 <i class="fas fa-money-check-alt" aria-hidden="true"></i>

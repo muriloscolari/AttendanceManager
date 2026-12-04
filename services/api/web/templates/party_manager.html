@@ -444,6 +444,13 @@
                                     <input type="number" step="0.01" min="0" name="ticket_price" id="ticket_price" value="{{ party.ticket_price|floatformat:2 }}" class="field fig">
                                     <p class="text-xs muted mt-1">Defina 0.00 para ingresso gratuito.</p>
                                 </div>
+                                <div>
+                                    <label for="max_guests" class="field-label">Limite de convidados</label>
+                                    <input type="number" min="0" step="1" name="max_guests" id="max_guests" value="{{ party.max_guests|default:'' }}" class="field fig" placeholder="Sem limite">
+                                    <p class="text-xs muted mt-1">
+                                        Deixe vazio para não limitar. Ocupados agora: <strong>{{ party.guest_count|default:0 }}</strong>{% if party.guest_limit %} de {{ party.guest_limit }}{% endif %}.
+                                    </p>
+                                </div>
                                 <div class="flex items-center gap-2">
                                     <input type="checkbox" name="allow_public_purchase" id="allow_public_purchase" class="h-4 w-4" {% if party.allow_public_purchase %}checked{% endif %}>
                                     <label for="allow_public_purchase" class="text-sm font-medium">Permitir compra direta pela página pública</label>
@@ -557,6 +564,48 @@
                             </div>
                         </form>
                     </div>
+
+                    {% if is_owner %}
+                    <div class="well p-6" id="salesPauseCard" data-party-id="{{ party.id }}">
+                        <h2 class="mb-3" style="font-size: var(--text-title);">Vendas de ingresso</h2>
+                        <div class="flex items-center justify-between gap-3 mb-4">
+                            <span id="salesPauseStatus" class="status-pill {% if party.sales_paused %}status-pill--error{% else %}status-pill--paid{% endif %}">
+                                {% if party.sales_paused %}Pausadas{% else %}Ativas{% endif %}
+                            </span>
+                            <span id="salesPauseUntil" class="text-xs muted text-right">
+                                {% if party.sales_paused and party.sales_paused_until_display %}Até {{ party.sales_paused_until_display }}{% elif party.sales_paused %}Sem prazo{% endif %}
+                            </span>
+                        </div>
+
+                        <div id="salesPauseControls" class="space-y-3">
+                            <div id="pauseOptions" class="{% if party.sales_paused %}hidden{% endif %} space-y-3">
+                                <div>
+                                    <label for="pauseDuration" class="field-label">Pausar por</label>
+                                    <select id="pauseDuration" class="field">
+                                        <option value="1">1 hora</option>
+                                        <option value="24" selected>24 horas</option>
+                                        <option value="168">7 dias</option>
+                                        <option value="indefinite">Indefinidamente</option>
+                                        <option value="custom">Personalizado...</option>
+                                    </select>
+                                </div>
+                                <div id="customPauseWrapper" class="hidden">
+                                    <label for="customPauseHours" class="field-label">Duração em horas</label>
+                                    <input type="number" id="customPauseHours" min="1" max="8760" step="1" value="48" class="field fig">
+                                </div>
+                                <button type="button" id="pauseSalesButton" class="btn btn--danger w-full">
+                                    <i class="fas fa-pause" aria-hidden="true"></i>
+                                    <span>Pausar vendas públicas</span>
+                                </button>
+                            </div>
+                            <button type="button" id="resumeSalesButton" class="btn btn--ink w-full {% if not party.sales_paused %}hidden{% endif %}">
+                                <i class="fas fa-play" aria-hidden="true"></i>
+                                <span>Retomar vendas</span>
+                            </button>
+                            <p class="text-xs muted">A pausa bloqueia apenas a compra pública. Links de convite gerados por você continuam funcionando.</p>
+                        </div>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -647,6 +696,90 @@
                         showToast('Ocorreu um erro.', 'error');
                     });
             });
+        }
+
+        // Sales pause controls
+        const salesPauseCard = document.getElementById('salesPauseCard');
+        if (salesPauseCard) {
+            const partyId = salesPauseCard.dataset.partyId;
+            const durationSelect = document.getElementById('pauseDuration');
+            const customWrapper = document.getElementById('customPauseWrapper');
+            const customHours = document.getElementById('customPauseHours');
+            const pauseOptions = document.getElementById('pauseOptions');
+            const pauseButton = document.getElementById('pauseSalesButton');
+            const resumeButton = document.getElementById('resumeSalesButton');
+            const statusPill = document.getElementById('salesPauseStatus');
+            const untilLabel = document.getElementById('salesPauseUntil');
+
+            if (durationSelect) {
+                durationSelect.addEventListener('change', function () {
+                    customWrapper.classList.toggle('hidden', this.value !== 'custom');
+                });
+            }
+
+            function updatePauseUI(paused, untilText) {
+                statusPill.textContent = paused ? 'Pausadas' : 'Ativas';
+                statusPill.className = paused
+                    ? 'status-pill status-pill--error'
+                    : 'status-pill status-pill--paid';
+                untilLabel.textContent = paused ? (untilText || 'Sem prazo') : '';
+                pauseOptions.classList.toggle('hidden', paused);
+                resumeButton.classList.toggle('hidden', !paused);
+            }
+
+            function sendPause(payload) {
+                return fetch(`/party/${partyId}/sales_pause`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                }).then(response => response.json().then(data => ({ response, data })));
+            }
+
+            if (pauseButton) {
+                pauseButton.addEventListener('click', function () {
+                    let duration = durationSelect.value;
+                    if (duration === 'custom') {
+                        duration = customHours.value;
+                    }
+                    const payload = { action: 'pause' };
+                    if (duration !== 'indefinite') {
+                        const hours = Number(duration);
+                        if (!Number.isFinite(hours) || hours < 1) {
+                            showToast('Informe uma duração válida em horas.', 'error');
+                            return;
+                        }
+                        payload.duration_hours = hours;
+                    }
+                    pauseButton.disabled = true;
+                    sendPause(payload).then(({ data }) => {
+                        if (!data.success) {
+                            showToast(data.message || 'Erro ao pausar as vendas.', 'error');
+                            return;
+                        }
+                        const untilText = data.sales_paused_until
+                            ? 'Até ' + new Date(data.sales_paused_until).toLocaleString('pt-BR')
+                            : 'Sem prazo';
+                        updatePauseUI(true, untilText);
+                        showToast(data.message, 'success');
+                    }).catch(() => showToast('Ocorreu um erro ao pausar as vendas.', 'error'))
+                      .finally(() => { pauseButton.disabled = false; });
+                });
+            }
+
+            if (resumeButton) {
+                resumeButton.addEventListener('click', function () {
+                    resumeButton.disabled = true;
+                    sendPause({ action: 'resume' }).then(({ data }) => {
+                        if (!data.success) {
+                            showToast(data.message || 'Erro ao retomar as vendas.', 'error');
+                            return;
+                        }
+                        updatePauseUI(false, '');
+                        showToast(data.message, 'success');
+                    }).catch(() => showToast('Ocorreu um erro ao retomar as vendas.', 'error'))
+                      .finally(() => { resumeButton.disabled = false; });
+                });
+            }
         }
 
         // Handle logo upload form

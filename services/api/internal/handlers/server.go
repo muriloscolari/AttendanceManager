@@ -63,6 +63,7 @@ func NewServer(
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	authLimiter := security.NewRateLimiter(10, 10)
+	availabilityLimiter := security.NewRateLimiter(60, 30)
 	paymentLimiter := security.NewRateLimiter(20, 20)
 	r.Use(security.RealIPMiddleware(s.Cfg.TrustProxyCount))
 	r.Use(middleware.Recoverer)
@@ -86,6 +87,7 @@ func (s *Server) Router() http.Handler {
 	// Auth SSR routes
 	r.With(authLimiter.Middleware).HandleFunc("/auth/login", s.handleLogin)
 	r.With(authLimiter.Middleware).HandleFunc("/auth/signup", s.handleSignup)
+	r.With(availabilityLimiter.Middleware).Post("/auth/email_availability", s.handleEmailAvailability)
 	r.With(auth.RequireAuthPage).Get("/auth/logout", s.handleLogout)
 
 	// Public & Scanner routes
@@ -102,6 +104,7 @@ func (s *Server) Router() http.Handler {
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/upload_logo", s.handleUploadLogo)
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/update_details", s.handleUpdatePartyDetails)
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/toggle_guest_count", s.handleToggleGuestCount)
+		pr.With(auth.RequireAuthPage).Post("/{partyID}/sales_pause", s.handleSalesPause)
 		pr.With(auth.RequireAuthPage, paymentLimiter.Middleware).Post("/{partyID}/register_guest_for_payment", s.handleRegisterGuestForPayment)
 
 		pr.Get("/qr/{qrHash}.png", s.handleServeQRCode)
@@ -129,6 +132,9 @@ func (s *Server) Router() http.Handler {
 	// Payment routes
 	r.With(paymentLimiter.Middleware).HandleFunc("/buy_ticket/owner_invite/{purchaseLinkID}", s.handleBuyTicketOwnerInvite)
 	r.With(paymentLimiter.Middleware).HandleFunc("/buy_ticket/party/{partyID}", s.handleBuyTicketPublic)
+	r.Get("/show_ticket_order/{orderToken}", s.handleShowTicketOrder)
+	r.With(auth.RequireAuthPage).Post("/show_ticket_order/{orderToken}/guests/{qrHash}/name", s.handleRenameOrderGuest)
+	r.Get("/payment/check_order_status/{orderToken}", s.handleCheckOrderStatus)
 	r.Get("/show_ticket_payment/{paymentToken}", s.handleShowTicketPayment)
 	r.Get("/payment/check_status/{paymentToken}", s.handleCheckPaymentStatus)
 	r.Post("/webhooks/abacatepay", s.handleAbacatepayWebhook)

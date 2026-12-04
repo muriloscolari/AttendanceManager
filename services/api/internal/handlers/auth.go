@@ -6,7 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -38,7 +38,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 		user, err := s.Repo.GetUserByEmail(r.Context(), email)
 		if err == nil && password != "" && auth.VerifyPassword(password, user.PasswordHash) {
-			pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.Username)
+			pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
 			if err != nil {
 				http.Error(w, "Internal server error", http.StatusInternalServerError)
 				return
@@ -66,34 +66,48 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 
 	nextPage := r.URL.Query().Get("next")
 	if r.Method == http.MethodPost {
-		username := strings.TrimSpace(r.FormValue("username"))
-		email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
+		firstName := strings.TrimSpace(r.FormValue("first_name"))
+		lastName := strings.TrimSpace(r.FormValue("last_name"))
+		legacyName := firstName == "" && lastName == ""
+		// Legacy clients may still submit a single username field.
+		if legacyName {
+			firstName, lastName = splitLegacyName(r.FormValue("username"))
+		}
+		email := normalizeEmail(r.FormValue("email"))
 		password := r.FormValue("password")
 
-		redirectBack := "/auth/signup"
-		if nextPage != "" {
-			redirectBack += "?next=" + url.QueryEscape(nextPage)
+		renderError := func(message string) {
+			s.Renderer.Render(w, r, "signup.html", map[string]any{
+				"first_name":     firstName,
+				"last_name":      lastName,
+				"email":          email,
+				"flash_messages": []web.FlashMessage{{Category: "danger", Message: message}},
+			})
 		}
 
-		if username == "" || email == "" || len(password) < 8 {
-			web.AddFlash(w, "danger", "Informe usuário, email e uma senha com pelo menos 8 caracteres.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, redirectBack, http.StatusFound) //nolint:gosec // fixed local path
+		if firstName == "" {
+			renderError("Informe seu nome e sobrenome.")
 			return
 		}
-		if len(username) > 80 || len(email) > 120 {
-			web.AddFlash(w, "danger", "Usuário ou email muito longo.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, redirectBack, http.StatusFound) //nolint:gosec // fixed local path
+		if lastName == "" && !legacyName {
+			renderError("Informe seu nome e sobrenome.")
+			return
+		}
+		if len(firstName) > 80 || len(lastName) > 80 {
+			renderError("Nome ou sobrenome muito longo.")
+			return
+		}
+		if !isValidEmail(email) || len(email) > 120 {
+			renderError("Informe um e-mail válido.")
+			return
+		}
+		if msg := auth.ValidatePassword(password); msg != "" {
+			renderError(msg)
 			return
 		}
 
-		if _, err := s.Repo.GetUserByUsername(r.Context(), username); !errors.Is(err, repository.ErrNotFound) {
-			web.AddFlash(w, "danger", "Este nome de usuário já existe.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, redirectBack, http.StatusFound)
-			return
-		}
 		if _, err := s.Repo.GetUserByEmail(r.Context(), email); !errors.Is(err, repository.ErrNotFound) {
-			web.AddFlash(w, "danger", "Este email já está em uso.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, redirectBack, http.StatusFound)
+			renderError("Este email já está em uso.")
 			return
 		}
 
@@ -102,13 +116,13 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		user, err := s.Repo.CreateUser(r.Context(), username, email, hash)
+		user, err := s.Repo.CreateUser(r.Context(), firstName, lastName, email, hash)
 		if err != nil {
 			http.Error(w, "Erro ao criar usuário", http.StatusInternalServerError)
 			return
 		}
 
-		pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.Username)
+		pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
 		if err != nil {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
@@ -153,7 +167,7 @@ func (s *Server) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Email ou senha inválidos"})
 		return
 	}
-	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.Username)
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
@@ -164,22 +178,33 @@ func (s *Server) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAPIRegister(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Username string `json:"username"`
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		FirstName string `json:"first_name"`
+		LastName  string `json:"last_name"`
+		Username  string `json:"username"` // legacy clients
+		Email     string `json:"email"`
+		Password  string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Payload inválido"})
 		return
 	}
-	username := strings.TrimSpace(body.Username)
-	email := strings.ToLower(strings.TrimSpace(body.Email))
-	if username == "" || email == "" || len(body.Password) < 8 || len(username) > 80 || len(email) > 120 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Dados inválidos"})
+	firstName := strings.TrimSpace(body.FirstName)
+	lastName := strings.TrimSpace(body.LastName)
+	legacyName := firstName == "" && lastName == ""
+	if legacyName {
+		firstName, lastName = splitLegacyName(body.Username)
+	}
+	email := normalizeEmail(body.Email)
+	if firstName == "" || (lastName == "" && !legacyName) || len(firstName) > 80 || len(lastName) > 80 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Informe nome e sobrenome válidos"})
 		return
 	}
-	if _, err := s.Repo.GetUserByUsername(r.Context(), username); !errors.Is(err, repository.ErrNotFound) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "Usuário já existe"})
+	if !isValidEmail(email) || len(email) > 120 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "E-mail inválido"})
+		return
+	}
+	if msg := auth.ValidatePassword(body.Password); msg != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
 		return
 	}
 	if _, err := s.Repo.GetUserByEmail(r.Context(), email); !errors.Is(err, repository.ErrNotFound) {
@@ -191,12 +216,12 @@ func (s *Server) handleAPIRegister(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
 	}
-	user, err := s.Repo.CreateUser(r.Context(), username, email, hash)
+	user, err := s.Repo.CreateUser(r.Context(), firstName, lastName, email, hash)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro ao criar usuário"})
 		return
 	}
-	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.Username)
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
@@ -236,7 +261,7 @@ func (s *Server) handleAPIRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.Username)
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
@@ -247,5 +272,67 @@ func (s *Server) handleAPIRefresh(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAPIMe(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFromContext(r.Context())
-	writeJSON(w, http.StatusOK, u)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":         u.ID,
+		"username":   u.DisplayName(),
+		"name":       u.DisplayName(),
+		"first_name": u.FirstName,
+		"last_name":  u.LastName,
+		"email":      u.Email,
+		"tax_id":     u.TaxID,
+		"cellphone":  u.Cellphone,
+	})
+}
+
+// handleEmailAvailability powers the live signup check. It intentionally uses
+// POST so the CSRF middleware protects it and a dedicated rate limiter applies.
+func (s *Server) handleEmailAvailability(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Payload inválido"})
+		return
+	}
+	email := normalizeEmail(body.Email)
+	w.Header().Set("Cache-Control", "no-store")
+	if !isValidEmail(email) || len(email) > 120 {
+		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "available": false})
+		return
+	}
+	_, err := s.Repo.GetUserByEmail(r.Context(), email)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Erro interno"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"valid":     true,
+		"available": errors.Is(err, repository.ErrNotFound),
+	})
+}
+
+func normalizeEmail(raw string) string {
+	return strings.ToLower(strings.TrimSpace(raw))
+}
+
+func isValidEmail(raw string) bool {
+	if raw == "" || strings.ContainsAny(raw, " \t\r\n") {
+		return false
+	}
+	addr, err := mail.ParseAddress(raw)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(addr.Address, raw)
+}
+
+func splitLegacyName(raw string) (string, string) {
+	fields := strings.Fields(strings.TrimSpace(raw))
+	if len(fields) == 0 {
+		return "", ""
+	}
+	if len(fields) == 1 {
+		return fields[0], ""
+	}
+	return fields[0], strings.Join(fields[1:], " ")
 }

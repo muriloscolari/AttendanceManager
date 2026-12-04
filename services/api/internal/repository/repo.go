@@ -16,7 +16,8 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("not found")
+	ErrNotFound         = errors.New("not found")
+	ErrCapacityExceeded = errors.New("guest capacity exceeded")
 )
 
 type Repo struct {
@@ -34,10 +35,12 @@ func (r *Repo) Ping(ctx context.Context) error {
 
 // --- Users ---
 
-func (r *Repo) GetUserByID(ctx context.Context, id int64) (*models.User, error) {
-	const q = `SELECT id, username, password_hash, email, tax_id, cellphone FROM "user" WHERE id = $1`
+const userSelectCols = `id, COALESCE(username, ''), COALESCE(first_name, ''), COALESCE(last_name, ''),
+	password_hash, email, tax_id, cellphone`
+
+func scanUser(row pgx.Row) (*models.User, error) {
 	var u models.User
-	err := r.pool.QueryRow(ctx, q, id).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Email, &u.TaxID, &u.Cellphone)
+	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.TaxID, &u.Cellphone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -45,41 +48,31 @@ func (r *Repo) GetUserByID(ctx context.Context, id int64) (*models.User, error) 
 		return nil, err
 	}
 	return &u, nil
+}
+
+func (r *Repo) GetUserByID(ctx context.Context, id int64) (*models.User, error) {
+	q := `SELECT ` + userSelectCols + ` FROM "user" WHERE id = $1`
+	return scanUser(r.pool.QueryRow(ctx, q, id))
 }
 
 func (r *Repo) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
-	const q = `SELECT id, username, password_hash, email, tax_id, cellphone FROM "user" WHERE email = $1`
-	var u models.User
-	err := r.pool.QueryRow(ctx, q, email).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Email, &u.TaxID, &u.Cellphone)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
+	q := `SELECT ` + userSelectCols + ` FROM "user" WHERE email = $1`
+	return scanUser(r.pool.QueryRow(ctx, q, email))
 }
 
 func (r *Repo) GetUserByUsername(ctx context.Context, username string) (*models.User, error) {
-	const q = `SELECT id, username, password_hash, email, tax_id, cellphone FROM "user" WHERE username = $1`
-	var u models.User
-	err := r.pool.QueryRow(ctx, q, username).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Email, &u.TaxID, &u.Cellphone)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
+	q := `SELECT ` + userSelectCols + ` FROM "user" WHERE username = $1`
+	return scanUser(r.pool.QueryRow(ctx, q, username))
 }
 
-func (r *Repo) CreateUser(ctx context.Context, username, email, passwordHash string) (*models.User, error) {
-	const q = `INSERT INTO "user" (username, email, password_hash) VALUES ($1, $2, $3) RETURNING id`
+func (r *Repo) CreateUser(ctx context.Context, firstName, lastName, email, passwordHash string) (*models.User, error) {
+	const q = `INSERT INTO "user" (first_name, last_name, email, password_hash)
+		VALUES ($1, $2, $3, $4) RETURNING id`
 	var id int64
-	if err := r.pool.QueryRow(ctx, q, username, email, passwordHash).Scan(&id); err != nil {
+	if err := r.pool.QueryRow(ctx, q, firstName, lastName, email, passwordHash).Scan(&id); err != nil {
 		return nil, err
 	}
-	return &models.User{ID: id, Username: username, Email: email, PasswordHash: passwordHash}, nil
+	return &models.User{ID: id, FirstName: firstName, LastName: lastName, Email: email, PasswordHash: passwordHash}, nil
 }
 
 func (r *Repo) IsTaxIDUsedByOther(ctx context.Context, taxID string, excludeUserID int64) (bool, error) {
@@ -95,11 +88,18 @@ func (r *Repo) UpdateUserProfile(ctx context.Context, userID int64, taxID, cellp
 	return err
 }
 
+func (r *Repo) UpdateUserName(ctx context.Context, userID int64, firstName, lastName string) error {
+	const q = `UPDATE "user" SET first_name = $1, last_name = $2 WHERE id = $3`
+	_, err := r.pool.Exec(ctx, q, firstName, lastName, userID)
+	return err
+}
+
 // --- Parties ---
 
 const partySelectCols = `id, name, party_code, created_at, user_id, logo_filename, shareable_link_id,
 	public_description, show_guest_count, share_code, COALESCE(ticket_price_cents, ROUND(ticket_price * 100)::BIGINT),
-	allow_public_purchase, location, event_date, event_time::text, invite_font`
+	allow_public_purchase, location, event_date, event_time::text, invite_font,
+	max_guests, sales_paused, sales_paused_until`
 
 func scanParty(row pgx.Row) (*models.Party, error) {
 	var p models.Party
@@ -107,7 +107,7 @@ func scanParty(row pgx.Row) (*models.Party, error) {
 		&p.ID, &p.Name, &p.PartyCode, &p.CreatedAt, &p.UserID, &p.LogoFilename,
 		&p.ShareableLinkID, &p.PublicDescription, &p.ShowGuestCount, &p.ShareCode,
 		&p.TicketPriceCents, &p.AllowPublicPurchase, &p.Location, &p.EventDate,
-		&p.EventTime, &p.InviteFont,
+		&p.EventTime, &p.InviteFont, &p.MaxGuests, &p.SalesPaused, &p.SalesPausedUntil,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -166,7 +166,8 @@ func (r *Repo) ListCollaboratedParties(ctx context.Context, userID int64) ([]mod
 		SELECT p.id, p.name, p.party_code, p.created_at, p.user_id, p.logo_filename, p.shareable_link_id,
 			p.public_description, p.show_guest_count, p.share_code,
 			COALESCE(p.ticket_price_cents, ROUND(p.ticket_price * 100)::BIGINT),
-			p.allow_public_purchase, p.location, p.event_date, p.event_time::text, p.invite_font
+			p.allow_public_purchase, p.location, p.event_date, p.event_time::text, p.invite_font,
+			p.max_guests, p.sales_paused, p.sales_paused_until
 		FROM party p
 		JOIN party_collaborators pc ON pc.party_id = p.id
 		WHERE pc.user_id = $1
@@ -187,7 +188,7 @@ func (r *Repo) queryParties(ctx context.Context, q string, arg any) ([]models.Pa
 			&p.ID, &p.Name, &p.PartyCode, &p.CreatedAt, &p.UserID, &p.LogoFilename,
 			&p.ShareableLinkID, &p.PublicDescription, &p.ShowGuestCount, &p.ShareCode,
 			&p.TicketPriceCents, &p.AllowPublicPurchase, &p.Location, &p.EventDate,
-			&p.EventTime, &p.InviteFont,
+			&p.EventTime, &p.InviteFont, &p.MaxGuests, &p.SalesPaused, &p.SalesPausedUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -229,14 +230,24 @@ func (r *Repo) UpdatePartyDetails(
 	allowPublic bool,
 	eventDate *time.Time,
 	eventTime *string,
+	maxGuests *int,
 ) error {
 	const q = `
 		UPDATE party
 		SET name = $1, public_description = $2, location = $3,
 			ticket_price = $4, ticket_price_cents = $5,
-			allow_public_purchase = $6, event_date = $7, event_time = $8::time
-		WHERE id = $9`
-	_, err := r.pool.Exec(ctx, q, name, publicDesc, location, float64(ticketPriceCents)/100.0, ticketPriceCents, allowPublic, eventDate, eventTime, partyID)
+			allow_public_purchase = $6, event_date = $7, event_time = $8::time,
+			max_guests = $9
+		WHERE id = $10`
+	_, err := r.pool.Exec(ctx, q, name, publicDesc, location, float64(ticketPriceCents)/100.0, ticketPriceCents, allowPublic, eventDate, eventTime, maxGuests, partyID)
+	return err
+}
+
+// UpdateSalesPause replaces the current sales pause state. A nil until means
+// the pause is indefinite; paused=false clears any deadline.
+func (r *Repo) UpdateSalesPause(ctx context.Context, partyID int64, paused bool, until *time.Time) error {
+	const q = `UPDATE party SET sales_paused = $1, sales_paused_until = $2 WHERE id = $3`
+	_, err := r.pool.Exec(ctx, q, paused, until, partyID)
 	return err
 }
 
@@ -290,10 +301,12 @@ func (r *Repo) GetPartyStats(ctx context.Context, partyID int64) (models.PartySt
 // --- Guests ---
 
 const guestSelectCols = `g.id, g.name, g.qr_hash, g.entered, g.check_in_time, g.party_id, g.added_by_user_id,
-	COALESCE(au.username, 'N/A'), g.payment_status, g.payment_provider, g.payment_charge_id,
+	COALESCE(NULLIF(TRIM(COALESCE(au.first_name, '') || ' ' || COALESCE(au.last_name, '')), ''), au.username, 'N/A'),
+	g.payment_status, g.payment_provider, g.payment_charge_id,
 	g.payment_token, g.pix_qr_code_filename, g.pix_emv_code, g.pix_created_at, g.pix_expires_at,
 	g.payment_ticket_url, g.payment_idempotency_key, g.purchase_link_id, g.purchased_by_user_id,
-	pu.username, COALESCE(g.purchase_price_cents, CASE WHEN g.purchase_price IS NOT NULL THEN ROUND(g.purchase_price * 100)::BIGINT END)`
+	COALESCE(NULLIF(TRIM(COALESCE(pu.first_name, '') || ' ' || COALESCE(pu.last_name, '')), ''), pu.username),
+	COALESCE(g.purchase_price_cents, CASE WHEN g.purchase_price IS NOT NULL THEN ROUND(g.purchase_price * 100)::BIGINT END)`
 
 func scanGuest(row pgx.Row) (*models.Guest, error) {
 	var g models.Guest
@@ -313,17 +326,97 @@ func scanGuest(row pgx.Row) (*models.Guest, error) {
 	return &g, nil
 }
 
-func (r *Repo) CreateFreeGuest(ctx context.Context, partyID, addedByID int64, name string, purchasedByID *int64, paymentStatus string, priceCents int64) (*models.Guest, error) {
+type guestQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func (r *Repo) checkCapacityTx(ctx context.Context, tx pgx.Tx, partyID int64, slots int) error {
+	var maxGuests *int
+	if err := tx.QueryRow(ctx, `SELECT max_guests FROM party WHERE id = $1 FOR UPDATE`, partyID).Scan(&maxGuests); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if maxGuests == nil {
+		return nil
+	}
+	var used int
+	const q = `
+		SELECT COUNT(*) FROM guest
+		WHERE party_id = $1
+		  AND payment_status NOT IN ('failed', 'refunded')
+		  AND NOT (payment_status IN ('pending', 'pending_owner_invite')
+		           AND pix_expires_at IS NOT NULL AND pix_expires_at <= NOW())`
+	if err := tx.QueryRow(ctx, q, partyID).Scan(&used); err != nil {
+		return err
+	}
+	if used+slots > *maxGuests {
+		return ErrCapacityExceeded
+	}
+	return nil
+}
+
+// GuestCapacity returns the configured limit and how many slots are currently
+// occupied. A nil limit means the event has no cap.
+func (r *Repo) GuestCapacity(ctx context.Context, partyID int64) (*int, int, error) {
+	var maxGuests *int
+	if err := r.pool.QueryRow(ctx, `SELECT max_guests FROM party WHERE id = $1`, partyID).Scan(&maxGuests); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, 0, ErrNotFound
+		}
+		return nil, 0, err
+	}
+	var used int
+	const q = `
+		SELECT COUNT(*) FROM guest
+		WHERE party_id = $1
+		  AND payment_status NOT IN ('failed', 'refunded')
+		  AND NOT (payment_status IN ('pending', 'pending_owner_invite')
+		           AND pix_expires_at IS NOT NULL AND pix_expires_at <= NOW())`
+	if err := r.pool.QueryRow(ctx, q, partyID).Scan(&used); err != nil {
+		return nil, 0, err
+	}
+	return maxGuests, used, nil
+}
+
+func (r *Repo) createFreeGuestRow(ctx context.Context, q guestQuerier, partyID, addedByID int64, name string, purchasedByID *int64, paymentStatus string, priceCents int64) (int64, error) {
 	qrHash, err := r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	const q = `
+	const ins = `
 		INSERT INTO guest (name, qr_hash, entered, party_id, added_by_user_id, payment_status, purchased_by_user_id, purchase_price, purchase_price_cents)
 		VALUES ($1, $2, FALSE, $3, $4, $5, $6, $7, $8)
 		RETURNING id`
 	var id int64
-	if err := r.pool.QueryRow(ctx, q, name, qrHash, partyID, addedByID, paymentStatus, purchasedByID, float64(priceCents)/100.0, priceCents).Scan(&id); err != nil {
+	if err := q.QueryRow(ctx, ins, name, qrHash, partyID, addedByID, paymentStatus, purchasedByID, float64(priceCents)/100.0, priceCents).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func (r *Repo) CreateFreeGuest(ctx context.Context, partyID, addedByID int64, name string, purchasedByID *int64, paymentStatus string, priceCents int64) (*models.Guest, error) {
+	id, err := r.createFreeGuestRow(ctx, r.pool, partyID, addedByID, name, purchasedByID, paymentStatus, priceCents)
+	if err != nil {
+		return nil, err
+	}
+	return r.GetGuestByID(ctx, id)
+}
+
+// CreateFreeGuestWithCapacity reserves a slot under a party row lock before
+// inserting, preventing concurrent purchases from exceeding max_guests.
+func (r *Repo) CreateFreeGuestWithCapacity(ctx context.Context, partyID, addedByID int64, name string, purchasedByID *int64, paymentStatus string, priceCents int64) (*models.Guest, error) {
+	var id int64
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := r.checkCapacityTx(ctx, tx, partyID, 1); err != nil {
+			return err
+		}
+		var err error
+		id, err = r.createFreeGuestRow(ctx, tx, partyID, addedByID, name, purchasedByID, paymentStatus, priceCents)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return r.GetGuestByID(ctx, id)
@@ -341,22 +434,46 @@ type PaymentChargeParams struct {
 	PriceCents     int64
 }
 
-func (r *Repo) CreatePendingOwnerInviteGuest(ctx context.Context, partyID, addedByID int64, name, provider, paymentToken string, priceCents int64) (*models.Guest, error) {
+func (r *Repo) createPendingOwnerInviteGuestRow(ctx context.Context, q guestQuerier, partyID, addedByID int64, name, provider, paymentToken string, priceCents int64) (int64, error) {
 	qrHash, err := r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	purchaseLink, err := r.generateUniqueCode(ctx, "guest", "purchase_link_id", 24, upperAlphaNum)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	const q = `
+	const ins = `
 		INSERT INTO guest (name, qr_hash, entered, party_id, added_by_user_id, payment_status,
 			payment_provider, payment_token, purchase_link_id, purchase_price, purchase_price_cents)
 		VALUES ($1, $2, FALSE, $3, $4, 'pending_owner_invite', $5, $6, $7, $8, $9)
 		RETURNING id`
 	var id int64
-	if err := r.pool.QueryRow(ctx, q, name, qrHash, partyID, addedByID, provider, nullIfEmpty(paymentToken), purchaseLink, float64(priceCents)/100.0, priceCents).Scan(&id); err != nil {
+	if err := q.QueryRow(ctx, ins, name, qrHash, partyID, addedByID, provider, nullIfEmpty(paymentToken), purchaseLink, float64(priceCents)/100.0, priceCents).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func (r *Repo) CreatePendingOwnerInviteGuest(ctx context.Context, partyID, addedByID int64, name, provider, paymentToken string, priceCents int64) (*models.Guest, error) {
+	id, err := r.createPendingOwnerInviteGuestRow(ctx, r.pool, partyID, addedByID, name, provider, paymentToken, priceCents)
+	if err != nil {
+		return nil, err
+	}
+	return r.GetGuestByID(ctx, id)
+}
+
+func (r *Repo) CreatePendingOwnerInviteGuestWithCapacity(ctx context.Context, partyID, addedByID int64, name, provider, paymentToken string, priceCents int64) (*models.Guest, error) {
+	var id int64
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := r.checkCapacityTx(ctx, tx, partyID, 1); err != nil {
+			return err
+		}
+		var err error
+		id, err = r.createPendingOwnerInviteGuestRow(ctx, tx, partyID, addedByID, name, provider, paymentToken, priceCents)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return r.GetGuestByID(ctx, id)
@@ -369,23 +486,23 @@ func (r *Repo) GenerateGuestQRHash(ctx context.Context) (string, error) {
 	return r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
 }
 
-func (r *Repo) CreatePaymentGuest(ctx context.Context, partyID, addedByID int64, name, qrHash, paymentStatus string, p PaymentChargeParams, purchasedByID *int64, withPurchaseLink bool) (*models.Guest, error) {
+func (r *Repo) createPaymentGuestRow(ctx context.Context, q guestQuerier, partyID, addedByID int64, name, qrHash, paymentStatus string, p PaymentChargeParams, purchasedByID *int64, withPurchaseLink bool) (int64, error) {
 	if qrHash == "" {
 		var err error
 		qrHash, err = r.GenerateGuestQRHash(ctx)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
 	}
 	var purchaseLink *string
 	if withPurchaseLink {
 		pl, err := r.generateUniqueCode(ctx, "guest", "purchase_link_id", 24, upperAlphaNum)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
 		purchaseLink = &pl
 	}
-	const q = `
+	const ins = `
 		INSERT INTO guest (name, qr_hash, entered, party_id, added_by_user_id, payment_status,
 			payment_provider, payment_charge_id, payment_token, pix_qr_code_filename, pix_emv_code,
 			pix_created_at, pix_expires_at, payment_ticket_url, payment_idempotency_key,
@@ -393,12 +510,58 @@ func (r *Repo) CreatePaymentGuest(ctx context.Context, partyID, addedByID int64,
 		VALUES ($1, $2, FALSE, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11, $12, $13, $14, $15, $16, $17)
 		RETURNING id`
 	var id int64
-	if err := r.pool.QueryRow(ctx, q,
+	if err := q.QueryRow(ctx, ins,
 		name, qrHash, partyID, addedByID, paymentStatus,
 		p.Provider, p.ChargeID, nullIfEmpty(p.PaymentToken), p.QRFilename, p.EMVCode,
 		p.ExpiresAt, p.TicketURL, p.IdempotencyKey,
 		purchaseLink, purchasedByID, float64(p.PriceCents)/100.0, p.PriceCents,
 	).Scan(&id); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func (r *Repo) CreatePaymentGuest(ctx context.Context, partyID, addedByID int64, name, qrHash, paymentStatus string, p PaymentChargeParams, purchasedByID *int64, withPurchaseLink bool) (*models.Guest, error) {
+	id, err := r.createPaymentGuestRow(ctx, r.pool, partyID, addedByID, name, qrHash, paymentStatus, p, purchasedByID, withPurchaseLink)
+	if err != nil {
+		return nil, err
+	}
+	return r.GetGuestByID(ctx, id)
+}
+
+func (r *Repo) CreatePaymentGuestWithCapacity(ctx context.Context, partyID, addedByID int64, name, qrHash, paymentStatus string, p PaymentChargeParams, purchasedByID *int64, withPurchaseLink bool) (*models.Guest, error) {
+	var id int64
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := r.checkCapacityTx(ctx, tx, partyID, 1); err != nil {
+			return err
+		}
+		var err error
+		id, err = r.createPaymentGuestRow(ctx, tx, partyID, addedByID, name, qrHash, paymentStatus, p, purchasedByID, withPurchaseLink)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.GetGuestByID(ctx, id)
+}
+
+// CreateReservedGuestWithCapacity inserts a pending guest without a charge so
+// the capacity slot is reserved before the external Pix call. If the provider
+// fails, callers mark the guest as failed to release the slot.
+func (r *Repo) CreateReservedGuestWithCapacity(ctx context.Context, partyID, addedByID int64, name, qrHash, provider string, purchasedByID *int64, priceCents int64) (*models.Guest, error) {
+	var id int64
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := r.checkCapacityTx(ctx, tx, partyID, 1); err != nil {
+			return err
+		}
+		const ins = `
+			INSERT INTO guest (name, qr_hash, entered, party_id, added_by_user_id, payment_status,
+				payment_provider, purchased_by_user_id, purchase_price, purchase_price_cents)
+			VALUES ($1, $2, FALSE, $3, $4, 'pending', $5, $6, $7, $8)
+			RETURNING id`
+		return tx.QueryRow(ctx, ins, name, qrHash, partyID, addedByID, provider, purchasedByID, float64(priceCents)/100.0, priceCents).Scan(&id)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return r.GetGuestByID(ctx, id)
@@ -493,7 +656,7 @@ func (r *Repo) ListGuestsPaginated(ctx context.Context, partyID int64, page, per
 		"name":           "g.name",
 		"entered":        "g.entered",
 		"check_in_time":  "g.check_in_time",
-		"added_by":       "au.username",
+		"added_by":       "COALESCE(NULLIF(TRIM(COALESCE(au.first_name, '') || ' ' || COALESCE(au.last_name, '')), ''), au.username)",
 		"payment_status": "g.payment_status",
 	}
 	col, ok := sortMap[sortBy]
@@ -725,8 +888,10 @@ func (r *Repo) SetGuestPurchasedBy(ctx context.Context, guestID, userID int64) e
 }
 
 type UserTicket struct {
-	Guest     models.Guest
-	PartyName string
+	Guest            models.Guest
+	PartyName        string
+	OrderID          *int64
+	OrderPublicToken *string
 }
 
 func (r *Repo) ListUserPurchasedTickets(ctx context.Context, userID int64) ([]UserTicket, error) {
@@ -737,9 +902,10 @@ func (r *Repo) ListUserPurchasedTickets(ctx context.Context, userID int64) ([]Us
 			g.payment_ticket_url, g.payment_idempotency_key,
 			g.purchase_link_id, g.purchased_by_user_id,
 			COALESCE(g.purchase_price_cents, CASE WHEN g.purchase_price IS NOT NULL THEN ROUND(g.purchase_price * 100)::BIGINT END),
-			p.name
+			p.name, g.order_id, o.public_token
 		FROM guest g
 		JOIN party p ON p.id = g.party_id
+		LEFT JOIN ticket_order o ON o.id = g.order_id
 		WHERE g.purchased_by_user_id = $1
 		ORDER BY g.id DESC`
 	rows, err := r.pool.Query(ctx, q, userID)
@@ -757,13 +923,254 @@ func (r *Repo) ListUserPurchasedTickets(ctx context.Context, userID int64) ([]Us
 			&t.Guest.PixQRCodeFilename, &t.Guest.PixEMVCode, &t.Guest.PixCreatedAt, &t.Guest.PixExpiresAt,
 			&t.Guest.PaymentTicketURL, &t.Guest.PaymentIdempotencyKey,
 			&t.Guest.PurchaseLinkID, &t.Guest.PurchasedByUserID, &t.Guest.PurchasePriceCents,
-			&t.PartyName,
+			&t.PartyName, &t.OrderID, &t.OrderPublicToken,
 		); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// --- Ticket orders (multi-ticket purchases) ---
+
+const ticketOrderCols = `id, party_id, buyer_user_id, public_token, quantity, unit_price_cents, total_price_cents,
+	payment_status, payment_provider, payment_charge_id, payment_token, pix_qr_code_filename, pix_emv_code,
+	pix_created_at, pix_expires_at, payment_ticket_url, payment_idempotency_key, created_at, paid_at`
+
+func scanTicketOrder(row pgx.Row) (*models.TicketOrder, error) {
+	var o models.TicketOrder
+	err := row.Scan(
+		&o.ID, &o.PartyID, &o.BuyerUserID, &o.PublicToken, &o.Quantity, &o.UnitPriceCents, &o.TotalPriceCents,
+		&o.PaymentStatus, &o.PaymentProvider, &o.PaymentChargeID, &o.PaymentToken, &o.PixQRCodeFilename, &o.PixEMVCode,
+		&o.PixCreatedAt, &o.PixExpiresAt, &o.PaymentTicketURL, &o.PaymentIdempotencyKey, &o.CreatedAt, &o.PaidAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &o, nil
+}
+
+func (r *Repo) GetTicketOrderByID(ctx context.Context, id int64) (*models.TicketOrder, error) {
+	q := `SELECT ` + ticketOrderCols + ` FROM ticket_order WHERE id = $1`
+	return scanTicketOrder(r.pool.QueryRow(ctx, q, id))
+}
+
+func (r *Repo) GetTicketOrderByPaymentToken(ctx context.Context, token string) (*models.TicketOrder, error) {
+	q := `SELECT ` + ticketOrderCols + ` FROM ticket_order WHERE payment_token = $1`
+	return scanTicketOrder(r.pool.QueryRow(ctx, q, token))
+}
+
+func (r *Repo) GetTicketOrderByPublicToken(ctx context.Context, token string) (*models.TicketOrder, error) {
+	q := `SELECT ` + ticketOrderCols + ` FROM ticket_order WHERE public_token = $1`
+	return scanTicketOrder(r.pool.QueryRow(ctx, q, token))
+}
+
+func (r *Repo) GetTicketOrderByChargeIDAndProvider(ctx context.Context, chargeID, provider string) (*models.TicketOrder, error) {
+	q := `SELECT ` + ticketOrderCols + ` FROM ticket_order WHERE payment_charge_id = $1 AND payment_provider = $2`
+	return scanTicketOrder(r.pool.QueryRow(ctx, q, chargeID, provider))
+}
+
+func (r *Repo) GetPendingTicketOrder(ctx context.Context, partyID, buyerUserID int64) (*models.TicketOrder, error) {
+	q := `SELECT ` + ticketOrderCols + ` FROM ticket_order
+		WHERE party_id = $1 AND buyer_user_id = $2 AND payment_status = 'pending'
+		ORDER BY id DESC LIMIT 1`
+	return scanTicketOrder(r.pool.QueryRow(ctx, q, partyID, buyerUserID))
+}
+
+// CreateTicketOrder reserves one slot per guest and persists the order and its
+// guests atomically. QR hashes are generated before the transaction so no pool
+// query runs while the party row is locked.
+func (r *Repo) CreateTicketOrder(ctx context.Context, partyID, buyerUserID int64, names []string, unitPriceCents int64, provider string, markPaid bool) (*models.TicketOrder, error) {
+	if len(names) == 0 {
+		return nil, errors.New("ticket order requires at least one guest")
+	}
+	qrHashes := make([]string, len(names))
+	for i := range names {
+		h, err := r.GenerateGuestQRHash(ctx)
+		if err != nil {
+			return nil, err
+		}
+		qrHashes[i] = h
+	}
+	publicToken := randomURLSafe(24)
+	total := unitPriceCents * int64(len(names))
+	status := "pending"
+	guestStatus := "pending"
+	var paidAt *time.Time
+	if markPaid {
+		status = "paid"
+		guestStatus = "not_applicable"
+		now := time.Now()
+		paidAt = &now
+	}
+
+	var orderID int64
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := r.checkCapacityTx(ctx, tx, partyID, len(names)); err != nil {
+			return err
+		}
+		const insOrder = `
+			INSERT INTO ticket_order (party_id, buyer_user_id, public_token, quantity, unit_price_cents,
+				total_price_cents, payment_status, payment_provider, paid_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			RETURNING id`
+		if err := tx.QueryRow(ctx, insOrder, partyID, buyerUserID, publicToken, len(names), unitPriceCents, total, status, provider, paidAt).Scan(&orderID); err != nil {
+			return err
+		}
+		const insGuest = `
+			INSERT INTO guest (name, qr_hash, entered, party_id, added_by_user_id, payment_status,
+				payment_provider, purchased_by_user_id, order_id, purchase_price, purchase_price_cents)
+			VALUES ($1, $2, FALSE, $3, $4, $5, $6, $4, $7, $8, $9)`
+		for i, name := range names {
+			if _, err := tx.Exec(ctx, insGuest, name, qrHashes[i], partyID, buyerUserID, guestStatus, provider, orderID, float64(unitPriceCents)/100.0, unitPriceCents); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return r.GetTicketOrderByID(ctx, orderID)
+}
+
+func (r *Repo) UpdateTicketOrderCharge(ctx context.Context, orderID int64, p PaymentChargeParams) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		const q = `
+			UPDATE ticket_order
+			SET payment_provider = $1, payment_charge_id = $2, payment_token = $3,
+				pix_qr_code_filename = $4, pix_emv_code = $5, pix_created_at = NOW(),
+				pix_expires_at = $6, payment_ticket_url = $7, payment_idempotency_key = $8
+			WHERE id = $9 AND payment_status = 'pending'`
+		if _, err := tx.Exec(ctx, q, p.Provider, p.ChargeID, nullIfEmpty(p.PaymentToken), p.QRFilename, p.EMVCode, p.ExpiresAt, p.TicketURL, p.IdempotencyKey, orderID); err != nil {
+			return err
+		}
+		// Mirror the expiry on the guests so the capacity query can release
+		// slots from abandoned Pix orders even before they are swept.
+		_, err := tx.Exec(ctx, `
+			UPDATE guest SET pix_created_at = NOW(), pix_expires_at = $1
+			WHERE order_id = $2 AND payment_status = 'pending'`, p.ExpiresAt, orderID)
+		return err
+	})
+}
+
+func (r *Repo) ListGuestsByOrderID(ctx context.Context, orderID int64) ([]models.Guest, error) {
+	q := fmt.Sprintf(`
+		SELECT %s FROM guest g
+		LEFT JOIN "user" au ON au.id = g.added_by_user_id
+		LEFT JOIN "user" pu ON pu.id = g.purchased_by_user_id
+		WHERE g.order_id = $1
+		ORDER BY g.id`, guestSelectCols)
+	rows, err := r.pool.Query(ctx, q, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Guest
+	for rows.Next() {
+		g, err := scanGuest(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *g)
+	}
+	return out, rows.Err()
+}
+
+// MarkTicketOrderPaid is idempotent: repeated webhooks only move guests once.
+func (r *Repo) MarkTicketOrderPaid(ctx context.Context, orderID int64) (bool, error) {
+	changed := false
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var unitPrice int64
+		err := tx.QueryRow(ctx, `
+			UPDATE ticket_order SET payment_status = 'paid', paid_at = NOW()
+			WHERE id = $1 AND payment_status <> 'paid'
+			RETURNING unit_price_cents`, orderID).Scan(&unitPrice)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		changed = true
+		_, err = tx.Exec(ctx, `
+			UPDATE guest SET payment_status = 'paid', purchase_price_cents = $2
+			WHERE order_id = $1 AND payment_status <> 'refunded'`, orderID, unitPrice)
+		return err
+	})
+	return changed, err
+}
+
+func (r *Repo) UpdateOrderGuestName(ctx context.Context, orderID int64, qrHash, newName string) error {
+	tag, err := r.pool.Exec(ctx, `UPDATE guest SET name = $1 WHERE order_id = $2 AND qr_hash = $3`, newName, orderID, qrHash)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *Repo) MarkTicketOrderRefunded(ctx context.Context, orderID int64) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE ticket_order SET payment_status = 'refunded' WHERE id = $1`, orderID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE guest SET payment_status = 'refunded' WHERE order_id = $1`, orderID)
+		return err
+	})
+}
+
+func (r *Repo) MarkTicketOrderExpired(ctx context.Context, orderID int64) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE ticket_order SET payment_status = 'expired' WHERE id = $1 AND payment_status = 'pending'`, orderID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE guest SET payment_status = 'failed' WHERE order_id = $1 AND payment_status IN ('pending', 'pending_owner_invite')`, orderID)
+		return err
+	})
+}
+
+func (r *Repo) MarkTicketOrderFailed(ctx context.Context, orderID int64) error {
+	return r.MarkTicketOrderExpired(ctx, orderID)
+}
+
+// ExpireStaleTicketOrders releases capacity held by abandoned Pix orders.
+func (r *Repo) ExpireStaleTicketOrders(ctx context.Context, partyID, buyerUserID int64) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			UPDATE ticket_order SET payment_status = 'expired'
+			WHERE party_id = $1 AND buyer_user_id = $2 AND payment_status = 'pending'
+			  AND pix_expires_at IS NOT NULL AND pix_expires_at <= NOW()
+			RETURNING id`, partyID, buyerUserID)
+		if err != nil {
+			return err
+		}
+		var ids []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if _, err := tx.Exec(ctx, `UPDATE guest SET payment_status = 'failed' WHERE order_id = $1 AND payment_status IN ('pending', 'pending_owner_invite')`, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // --- Mercado Pago OAuth Accounts ---

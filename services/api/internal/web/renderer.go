@@ -111,6 +111,9 @@ func PopFlashes(w http.ResponseWriter, r *http.Request, secure bool) []FlashMess
 type UserView struct {
 	ID        int64
 	Username  string
+	Name      string
+	FirstName string
+	LastName  string
 	Email     string
 	TaxID     string
 	Cellphone string
@@ -243,8 +246,14 @@ func (r *Renderer) Render(w http.ResponseWriter, req *http.Request, name string,
 		ctx["current_user"] = map[string]any{
 			"ID":                     user.ID,
 			"id":                     user.ID,
-			"Username":               user.Username,
-			"username":               user.Username,
+			"Username":               user.DisplayName(),
+			"username":               user.DisplayName(),
+			"Name":                   user.DisplayName(),
+			"name":                   user.DisplayName(),
+			"FirstName":              user.FirstName,
+			"first_name":             user.FirstName,
+			"LastName":               user.LastName,
+			"last_name":              user.LastName,
 			"Email":                  user.Email,
 			"email":                  user.Email,
 			"TaxID":                  taxID,

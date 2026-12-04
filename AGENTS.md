@@ -18,7 +18,7 @@ O **Entriq** (anteriormente QRPass) é uma aplicação web SaaS para gerenciamen
 
 ## 2. Stack Atual
 
-- **API & Web Server (`services/api/`):** Go (`go-chi/chi/v5`), `pgx/v5` + migrations SQL embutidas (`services/api/migrations/001_initial.sql`)
+- **API & Web Server (`services/api/`):** Go (`go-chi/chi/v5`), `pgx/v5` + migrations SQL embutidas (`services/api/migrations/001_initial.sql` a `004_ticket_orders.sql`)
 - **Banco de Dados:** PostgreSQL 15+ (`postgres:15-alpine`)
 - **Autenticação & Segurança:**
   - **JWT (`golang-jwt/jwt/v5`)**: Access + Refresh Tokens aceitos tanto via **cookie `HttpOnly`** (sessão web) quanto via header **`Authorization: Bearer`** (`/api/v1/auth/*` para app mobile/API)
@@ -43,7 +43,7 @@ services/
 ├── api/                         # Backend principal + SSR em Go
 │   ├── cmd/api/main.go          # Entrypoint, slog JSON, migrations, graceful shutdown
 │   ├── embed.go                 # embed.FS de web/templates e web/static
-│   ├── migrations/              # SQL idempotente (001_initial.sql)
+│   ├── migrations/              # SQL idempotente (001..004, aplicado em ordem)
 │   ├── internal/
 │   │   ├── auth/                # JWT (Bearer + Cookie), bcrypt + Werkzeug legacy verify
 │   │   ├── config/              # Config tipada via env + allowlist de fontes
@@ -82,10 +82,13 @@ docker-compose.yml               # Orquestração: api + media + db
 3. **Webhooks fail-closed:** `VerifyWebhookAuth` rejeita qualquer chamada se `ABACATE_WEBHOOK_SECRET` estiver vazio e valida segredo/HMAC em tempo constante antes de consultar o status na API do provedor.
 4. **Media service stateless:** `services/media` nunca deve importar drivers de banco nem acessar Postgres/S3 diretamente; ele apenas recebe JSON/bytes do `api` e devolve `image/png` ou `application/pdf`.
 5. **Allowlists e sanitização:** validar fontes contra `config.AllowedInviteFonts`, restringir `/persistent/` exclusivamente a imagens em `party_logos/` e sanitizar células CSV com `SanitizeCSVCell`.
-6. **Pix ↔ convidado:** gere o `qr_hash` do convidado **antes** de criar a cobrança e persista exatamente o mesmo valor. O `external_reference` do Mercado Pago precisa ser igual a `guest.qr_hash`; caso contrário a validação de invariantes falha. Divergências devem ser `GatewayError` (400), nunca 502.
+6. **Pix ↔ referência do pagamento:** gere o `qr_hash` do convidado **antes** de criar a cobrança e persista exatamente o mesmo valor. Em compras de um ingresso, o `external_reference` do Mercado Pago é `guest.qr_hash`; em pedidos multi-ingresso (`ticket_order`), é `ticket_order.public_token`. Divergências devem ser `GatewayError` (400), nunca 502.
 7. **Logos:** uploads retornam `/persistent/party_logos/<arquivo>` (nunca URL pré-assinada + query de cache-bust, que quebra a assinatura). O limite é 10 MB na API; o proxy reverso precisa de `client_max_body_size` ≥ 12 MB.
 8. **Mapas:** use o filtro Pongo2 `{{ local|maps_url }}` (não existe `generate_google_maps_url`); local vazio não deve renderizar link.
-9. **Confirmação de pagamento:** webhook e polling (`/payment/check_status/<token>`) compartilham `checkProviderStatus` + `applyStatusTransition`; os dois devem confirmar o pagamento mesmo se um falhar.
+9. **Confirmação de pagamento:** webhook e polling (`/payment/check_status/<token>` e `/payment/check_order_status/<token>`) compartilham `checkProviderStatus` + `applyStatusTransition`; os dois devem confirmar o pagamento mesmo se um falhar. Em pedidos, use `applyOrderStatusTransition`, que é idempotente.
+10. **Limite de convidados:** toda criação de convidado/ingresso deve passar por uma variante `*WithCapacity` do repositório (lock da linha `party` + contagem). A contagem ignora `failed`/`refunded` e ignora Pix `pending` já expirado. Nunca insira convidado direto se `party.max_guests` pode estar definido.
+11. **Pausa de vendas:** `party.sales_paused` + `sales_paused_until` bloqueiam apenas a compra pública (`handleBuyTicketPublic`); links de convite do dono continuam ativos. A pausa é ação exclusiva do dono.
+12. **Identidade:** `user.first_name`/`last_name` são o nome público (`DisplayName()`); `username` é legado e pode ser nulo. Não use `username` em telas novas e mantenha o fallback nas queries de exibição.
 
 ---
 
@@ -135,6 +138,9 @@ APP_PORT=5050 docker compose --env-file /caminho/para/.env -p attendancemanager 
 
 ## 6. Deploy e Produção
 
+- **Produção:** o servidor `ssh oracle` é a produção real. O projeto fica em
+  `~/docker/qrpass`, compose project `qrpass`, porta `5757`. Qualquer alteração
+  feita ali afeta usuários reais; faça backup antes de cutovers.
 - Push na `main` publica `ghcr.io/muriloscolari/attendancemanager-api` e
   `ghcr.io/muriloscolari/attendancemanager-media`.
 - Servidor: `ssh oracle` (Ubuntu/Oracle), projeto em `~/docker/qrpass`,

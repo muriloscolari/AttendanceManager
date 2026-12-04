@@ -1,0 +1,196 @@
+{% extends "layout.html" %}
+
+{% block title %}Seu Pedido - {{ party.name }} - Entriq{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto py-8 space-y-6">
+    <div class="stock p-8 space-y-5">
+        <div>
+            <p class="text-sm muted">Pedido de ingressos</p>
+            <h1 style="font-size: var(--text-section);" class="mt-1">{{ party.name }}</h1>
+            <p class="text-sm muted mt-1">
+                {{ order.quantity }} ingresso(s) · Total:
+                <strong style="color: var(--color-ink);">R$ {{ order.total_price_display }}</strong>
+            </p>
+        </div>
+
+        {% if payment_pending %}
+            <h2 style="font-size: var(--text-title);">Aguardando pagamento</h2>
+            <p class="text-sm muted">Escaneie o QR Code abaixo com seu banco para confirmar os {{ order.quantity }} ingressos.</p>
+            <div id="orderTimer" class="fig text-xl font-medium" style="color: var(--color-error);"></div>
+
+            {% if order.pix_qr_code_url %}
+                <img src="{{ order.pix_qr_code_url }}" alt="QR Code PIX do pedido" class="mx-auto rounded-md max-w-[240px]" style="border: 1px solid var(--color-rule);">
+
+                <div class="text-left space-y-2">
+                    <label for="pixEmvCode" class="field-label">Ou copie o código Pix</label>
+                    <div class="relative w-full">
+                        <input type="text" id="pixEmvCode" value="{{ order.pix_emv_code }}" readonly class="field fig text-xs pr-12">
+                        <button type="button" id="copyPixButton" class="icon-btn absolute right-1 top-1/2 -translate-y-1/2" style="width: 34px; height: 34px;" aria-label="Copiar código Pix">
+                            <i class="fas fa-copy" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+                <p class="text-sm font-medium muted" id="orderStatusMessage">Verificando status do pagamento...</p>
+                {% if order.payment_ticket_url %}
+                <a href="{{ order.payment_ticket_url }}" target="_blank" rel="noopener noreferrer" class="btn btn--card btn--sm">
+                    <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+                    <span>Abrir página Pix no Mercado Pago</span>
+                </a>
+                {% endif %}
+
+                {% if can_edit_names %}
+                <div class="pt-4 space-y-3 text-left" style="border-top: 1px solid var(--color-rule);">
+                    <p class="field-label">Nomes dos ingressos</p>
+                    {% for guest in guests %}
+                    <form method="POST" action="/show_ticket_order/{{ order.public_token }}/guests/{{ guest.qr_hash }}/name" class="flex items-end gap-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <div class="flex-1">
+                            <label for="pending_guest_name_{{ guest.id }}" class="visually-hidden">Nome do ingresso {{ forloop.counter }}</label>
+                            <input type="text" id="pending_guest_name_{{ guest.id }}" name="name" value="{{ guest.name }}" maxlength="100" required class="field text-sm">
+                        </div>
+                        <button type="submit" class="btn btn--card btn--sm">Salvar</button>
+                    </form>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            {% else %}
+                <p class="font-medium text-lg" style="color: var(--color-error);">Erro ao carregar o QR Code Pix.</p>
+                <p class="text-sm muted">Recarregue a página ou tente gerar o pedido novamente.</p>
+            {% endif %}
+
+        {% elif is_expired %}
+            <div class="flash-banner flash-banner--danger" role="alert">
+                <p class="font-semibold">Este pedido expirou.</p>
+                <p class="text-sm mt-1">A cobrança Pix não foi paga a tempo. Você pode gerar um novo pedido.</p>
+            </div>
+            <a href="/buy_ticket/party/{{ party.id }}" class="btn btn--ink btn--lg w-full">Tentar novamente</a>
+
+        {% elif order.payment_status == 'refunded' %}
+            <div class="flash-banner flash-banner--danger" role="alert">
+                <p class="font-semibold">Pedido estornado.</p>
+                <p class="text-sm mt-1">Os ingressos deste pedido não são mais válidos.</p>
+            </div>
+
+        {% else %}
+            <div>
+                <span class="stamp-paid mb-3">Pedido confirmado</span>
+                <h2 style="font-size: var(--text-title);" class="mt-2">Seus ingressos estão prontos</h2>
+                <p class="text-sm muted">Apresente cada QR Code na entrada do evento.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {% for guest in guests %}
+                <div class="well p-4 text-center space-y-3">
+                    <p class="font-medium">{{ guest.name }}</p>
+                    <img src="{{ guest.qr_image_url }}" alt="QR Code de {{ guest.name }}" class="mx-auto rounded-md max-w-[220px]" style="border: 2px solid var(--color-success);">
+                    <a href="{{ guest.qr_image_url }}" download="ingresso_{{ guest.SafeName }}.png" class="btn btn--ink btn--sm w-full">
+                        <i class="fas fa-download" aria-hidden="true"></i>
+                        <span>Baixar ingresso</span>
+                    </a>
+                    {% if can_edit_names %}
+                    <details class="text-left">
+                        <summary class="text-xs underline cursor-pointer muted">Editar nome deste ingresso</summary>
+                        <form method="POST" action="/show_ticket_order/{{ order.public_token }}/guests/{{ guest.qr_hash }}/name" class="space-y-2 mt-2">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <label for="guest_name_{{ guest.id }}" class="visually-hidden">Novo nome</label>
+                            <input type="text" id="guest_name_{{ guest.id }}" name="name" value="{{ guest.name }}" maxlength="100" required class="field text-sm">
+                            <button type="submit" class="btn btn--card btn--sm w-full">Salvar nome</button>
+                        </form>
+                    </details>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="pt-4" style="border-top: 1px solid var(--color-rule);">
+            <a href="/p/{{ party.shareable_link_id }}" class="text-sm underline">Voltar para a página do evento</a>
+        </div>
+    </div>
+
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-3 w-full max-w-xs"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const copyButton = document.getElementById('copyPixButton');
+        const pixInput = document.getElementById('pixEmvCode');
+        const statusMessage = document.getElementById('orderStatusMessage');
+        const timer = document.getElementById('orderTimer');
+        const paymentPending = {{ payment_pending|tojson }};
+        const orderToken = {{ order.public_token|tojson }};
+        const expiresISO = {{ order.pix_expires_iso|default:""|tojson }};
+
+        function showToast(message, type) {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colors = { success: 'bg-green-500', error: 'bg-red-500', info: 'bg-blue-500' };
+            toast.className = (colors[type] || colors.info) + ' text-white font-semibold py-3 px-4 rounded-lg shadow-lg';
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(function () { toast.remove(); }, 3000);
+        }
+
+        if (copyButton && pixInput) {
+            copyButton.addEventListener('click', function () {
+                const value = pixInput.value;
+                const done = function () { showToast('Copiado!', 'success'); };
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(value).then(done).catch(function () { pixInput.select(); document.execCommand('copy'); done(); });
+                } else {
+                    pixInput.select();
+                    document.execCommand('copy');
+                    done();
+                }
+            });
+        }
+
+        if (timer && expiresISO) {
+            const deadline = new Date(expiresISO).getTime();
+            setInterval(function () {
+                const remaining = deadline - Date.now();
+                if (remaining <= 0) {
+                    timer.textContent = 'Cobrança expirada';
+                    return;
+                }
+                const minutes = Math.floor(remaining / 60000);
+                const seconds = Math.floor((remaining % 60000) / 1000);
+                timer.textContent = 'Expira em ' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+            }, 1000);
+        }
+
+        if (paymentPending && orderToken) {
+            let attempts = 0;
+            const poll = function () {
+                attempts += 1;
+                fetch('/payment/check_order_status/' + encodeURIComponent(orderToken), { headers: { 'Accept': 'application/json' } })
+                    .then(function (response) { return response.json(); })
+                    .then(function (data) {
+                        if (data.status === 'PAID') {
+                            if (statusMessage) statusMessage.textContent = 'Pagamento confirmado! Carregando ingressos...';
+                            window.location.reload();
+                            return;
+                        }
+                        if (data.status === 'EXPIRED') {
+                            if (statusMessage) statusMessage.textContent = 'Cobrança expirada.';
+                            window.location.reload();
+                            return;
+                        }
+                        if (statusMessage) statusMessage.textContent = 'Verificando status do pagamento...';
+                    })
+                    .catch(function () {
+                        if (statusMessage) statusMessage.textContent = 'Não foi possível verificar agora. Tentando novamente...';
+                    })
+                    .finally(function () {
+                        if (attempts < 150) setTimeout(poll, 4000);
+                    });
+            };
+            setTimeout(poll, 2000);
+        }
+    })();
+</script>
+{% endblock %}

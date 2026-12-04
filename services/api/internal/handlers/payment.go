@@ -71,6 +71,17 @@ func isPixExpired(g models.Guest) bool {
 	return false
 }
 
+func isOrderPixExpired(o models.TicketOrder) bool {
+	now := time.Now().UTC()
+	if o.PixExpiresAt != nil {
+		return !now.Before(o.PixExpiresAt.UTC())
+	}
+	if o.PixCreatedAt != nil {
+		return !now.Before(o.PixCreatedAt.UTC().Add(time.Hour))
+	}
+	return false
+}
+
 func (s *Server) savePixQRBase64(r *http.Request, b64, chargeID string) (string, error) {
 	if idx := strings.Index(b64, ","); idx != -1 {
 		b64 = b64[idx+1:]
@@ -600,7 +611,11 @@ func (s *Server) handleRegisterGuestForPayment(w http.ResponseWriter, r *http.Re
 			return
 		}
 
-		g, err := s.Repo.CreatePendingOwnerInviteGuest(r.Context(), party.ID, user.ID, guestName, "mercadopago", randomURLToken(24), party.TicketPriceCents)
+		g, err := s.Repo.CreatePendingOwnerInviteGuestWithCapacity(r.Context(), party.ID, user.ID, guestName, "mercadopago", randomURLToken(24), party.TicketPriceCents)
+		if errors.Is(err, repository.ErrCapacityExceeded) {
+			writeJSON(w, http.StatusConflict, map[string]string{"status": "error", "message": "O limite de convidados deste evento foi atingido."})
+			return
+		}
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao salvar convidado."})
 			return
@@ -635,6 +650,11 @@ func (s *Server) handleRegisterGuestForPayment(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if maxGuests, used, capErr := s.Repo.GuestCapacity(r.Context(), party.ID); capErr == nil && maxGuests != nil && used >= *maxGuests {
+		writeJSON(w, http.StatusConflict, map[string]string{"status": "error", "message": "O limite de convidados deste evento foi atingido."})
+		return
+	}
+
 	qrHash, err := s.Repo.GenerateGuestQRHash(r.Context())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao gerar convite."})
@@ -658,7 +678,11 @@ func (s *Server) handleRegisterGuestForPayment(w http.ResponseWriter, r *http.Re
 	}
 	params.QRFilename = qrFile
 
-	g, err := s.Repo.CreatePaymentGuest(r.Context(), party.ID, user.ID, guestName, qrHash, "pending_owner_invite", params, nil, true)
+	g, err := s.Repo.CreatePaymentGuestWithCapacity(r.Context(), party.ID, user.ID, guestName, qrHash, "pending_owner_invite", params, nil, true)
+	if errors.Is(err, repository.ErrCapacityExceeded) {
+		writeJSON(w, http.StatusConflict, map[string]string{"status": "error", "message": "O limite de convidados deste evento foi atingido."})
+		return
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao salvar convidado."})
 		return
@@ -864,6 +888,8 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 	http.Redirect(w, r, "/show_ticket_payment/"+params.PaymentToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 }
 
+const maxTicketsPerOrder = 10
+
 func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 	partyID, err := strconv.ParseInt(chi.URLParam(r, "partyID"), 10, 64)
 	if err != nil {
@@ -878,6 +904,11 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 
 	if !party.AllowPublicPurchase {
 		web.AddFlash(w, "info", "Compra de ingressos online não está disponível para este evento.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+		return
+	}
+	if party.SalesPausedAt(time.Now()) {
+		web.AddFlash(w, "warning", "As vendas deste evento estão pausadas pelo organizador.", s.Cfg.SessionCookieSecure)
 		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
@@ -896,114 +927,419 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	priceDisplay := strings.ReplaceAll(fmt.Sprintf("%.2f", party.TicketPriceFloat()), ".", ",")
+	buyURL := fmt.Sprintf("/buy_ticket/party/%d", party.ID)
 
+	// Free events: create N free tickets and show them immediately.
 	if party.TicketPriceCents == 0 {
-		if existing, err := s.Repo.FindUserTicketForParty(r.Context(), partyID, user.ID, "paid"); err == nil {
-			s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
-				"guest":           s.guestToMap(r, *existing, *party),
-				"payment_pending": false,
-				"flash_messages":  []web.FlashMessage{{Category: "info", Message: fmt.Sprintf("Você já possui um ingresso para %s! Você pode visualizá-lo abaixo.", party.Name)}},
-			})
-			return
-		}
 		if r.Method == http.MethodPost {
-			guestName := strings.TrimSpace(r.FormValue("guest_name"))
-			if guestName == "" {
-				guestName = user.Username
+			quantity, names, msg := parseTicketNames(r, user.DisplayName())
+			if msg != "" {
+				web.AddFlash(w, "danger", msg, s.Cfg.SessionCookieSecure)
+				http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+				return
 			}
-			if len(guestName) > 100 {
-				guestName = guestName[:100]
+			order, err := s.Repo.CreateTicketOrder(r.Context(), party.ID, user.ID, names, 0, s.Cfg.PaymentProvider, true)
+			if errors.Is(err, repository.ErrCapacityExceeded) {
+				web.AddFlash(w, "danger", "O limite de convidados deste evento foi atingido.", s.Cfg.SessionCookieSecure)
+				http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+				return
 			}
-			g, err := s.Repo.CreateFreeGuest(r.Context(), partyID, user.ID, guestName, &user.ID, "paid", 0)
 			if err != nil {
 				http.Error(w, "Erro ao gerar ingresso", http.StatusInternalServerError)
 				return
 			}
-			s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
-				"guest":           s.guestToMap(r, *g, *party),
-				"payment_pending": false,
-				"flash_messages":  []web.FlashMessage{{Category: "success", Message: fmt.Sprintf("Seu ingresso para %s está pronto! Bem-vindo(a), %s!", party.Name, guestName)}},
-			})
+			_ = quantity
+			web.AddFlash(w, "success", "Seus ingressos gratuitos estão prontos!", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, "/show_ticket_order/"+order.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 			return
 		}
 		s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
 			"party":                partyToMap(*party),
 			"ticket_price_display": "0,00",
+			"max_quantity":         maxTicketsPerOrder,
+			"guest_name_default":   user.DisplayName(),
 		})
 		return
 	}
 
-	if r.Method == http.MethodPost {
-		guestName := strings.TrimSpace(r.FormValue("guest_name"))
-		if guestName == "" {
-			guestName = user.Username
-		}
-		if len(guestName) > 100 {
-			guestName = guestName[:100]
-		}
-		if existingPaid, err := s.Repo.FindUserTicketForParty(r.Context(), partyID, user.ID, "paid"); err == nil {
-			web.AddFlash(w, "info", fmt.Sprintf("Você já possui um ingresso pago para %s em seu nome!", party.Name), s.Cfg.SessionCookieSecure)
-			if ident := publicPaymentIdentifier(*existingPaid); ident != "" {
-				http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+	if r.Method == http.MethodGet {
+		// Reuse an open Pix instead of creating a duplicate order.
+		if err := s.Repo.ExpireStaleTicketOrders(r.Context(), party.ID, user.ID); err == nil {
+			if existing, err := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); err == nil &&
+				existing.PaymentChargeID != nil && *existing.PaymentChargeID != "" && !isOrderPixExpired(*existing) {
+				http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 				return
 			}
-			s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
-				"guest":           s.guestToMap(r, *existingPaid, *party),
-				"payment_pending": false,
-			})
-			return
 		}
-		if existingPending, err := s.Repo.FindUserTicketForParty(r.Context(), partyID, user.ID, "pending"); err == nil &&
-			existingPending.PaymentChargeID != nil && existingPending.PixQRCodeFilename != nil && !isPixExpired(*existingPending) {
-			web.AddFlash(w, "info", "Você já possui uma cobrança pendente para este evento.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, "/show_ticket_payment/"+publicPaymentIdentifier(*existingPending), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
-			return
-		}
-
-		qrHash, err := s.Repo.GenerateGuestQRHash(r.Context())
-		if err != nil {
-			http.Error(w, "Erro ao gerar convite", http.StatusInternalServerError)
-			return
-		}
-		gPlaceholder := models.Guest{Name: guestName, QRHash: qrHash}
-		params, b64QR, err := s.createPixForActiveProvider(r.Context(), *party, gPlaceholder, payment.PayerInput{
-			Name:  guestName,
-			Email: user.Email,
-			TaxID: *user.TaxID,
-		}, *user.Cellphone, randomURLToken(16))
-		if err != nil {
-			msg := "Erro ao gerar a cobrança Pix. Tente novamente mais tarde."
-			var ge *payment.GatewayError
-			if errors.As(err, &ge) {
-				msg = ge.Msg
-			}
-			s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
-				"party":                partyToMap(*party),
-				"ticket_price_display": priceDisplay,
-				"guest_name":           guestName,
-				"flash_messages":       []web.FlashMessage{{Category: "danger", Message: msg}},
-			})
-			return
-		}
-		qrFile, err := s.savePixQRBase64(r, b64QR, params.Provider+"_"+params.ChargeID)
-		if err != nil {
-			http.Error(w, "Erro ao salvar QR Code", http.StatusInternalServerError)
-			return
-		}
-		params.QRFilename = qrFile
-		created, err := s.Repo.CreatePaymentGuest(r.Context(), partyID, user.ID, guestName, qrHash, "pending", params, &user.ID, false)
-		if err != nil {
-			http.Error(w, "Erro ao salvar ingresso", http.StatusInternalServerError)
-			return
-		}
-		http.Redirect(w, r, "/show_ticket_payment/"+publicPaymentIdentifier(*created), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+		s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
+			"party":                partyToMap(*party),
+			"ticket_price_display": priceDisplay,
+			"max_quantity":         maxTicketsPerOrder,
+			"guest_name_default":   user.DisplayName(),
+		})
 		return
 	}
 
-	s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
-		"party":                partyToMap(*party),
-		"ticket_price_display": priceDisplay,
-	})
+	quantity, names, msg := parseTicketNames(r, user.DisplayName())
+	if msg != "" {
+		web.AddFlash(w, "danger", msg, s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+		return
+	}
+	_ = quantity
+
+	if err := s.Repo.ExpireStaleTicketOrders(r.Context(), party.ID, user.ID); err != nil {
+		http.Error(w, "Erro ao verificar pedidos pendentes", http.StatusInternalServerError)
+		return
+	}
+	if existing, err := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); err == nil {
+		if existing.PaymentChargeID != nil && *existing.PaymentChargeID != "" && !isOrderPixExpired(*existing) {
+			web.AddFlash(w, "info", "Você já possui uma cobrança pendente para este evento.", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+			return
+		}
+		// A previous attempt failed before creating a charge; release the slot.
+		_ = s.Repo.MarkTicketOrderFailed(r.Context(), existing.ID)
+	}
+
+	order, err := s.Repo.CreateTicketOrder(r.Context(), party.ID, user.ID, names, party.TicketPriceCents, s.Cfg.PaymentProvider, false)
+	if errors.Is(err, repository.ErrCapacityExceeded) {
+		web.AddFlash(w, "danger", "O limite de convidados deste evento foi atingido.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+		return
+	}
+	if err != nil {
+		// A concurrent double submit may have won the unique pending-order
+		// index; reuse that order instead of surfacing a 500.
+		if existing, findErr := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); findErr == nil {
+			http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+			return
+		}
+		http.Error(w, "Erro ao salvar pedido", http.StatusInternalServerError)
+		return
+	}
+
+	// The provider layer only needs an amount and a reference. A synthetic
+	// party/guest pair lets the existing single-ticket code handle the order.
+	orderParty := *party
+	orderParty.TicketPriceCents = order.TotalPriceCents
+	orderGuest := models.Guest{
+		Name:            fmt.Sprintf("%d ingresso(s)", order.Quantity),
+		QRHash:          order.PublicToken,
+		PaymentProvider: s.Cfg.PaymentProvider,
+		PartyID:         party.ID,
+	}
+	params, b64QR, err := s.createPixForActiveProvider(r.Context(), orderParty, orderGuest, payment.PayerInput{
+		Name:  user.DisplayName(),
+		Email: user.Email,
+		TaxID: *user.TaxID,
+	}, *user.Cellphone, randomURLToken(16))
+	if err != nil {
+		_ = s.Repo.MarkTicketOrderFailed(r.Context(), order.ID)
+		msg := "Erro ao gerar a cobrança Pix. Tente novamente mais tarde."
+		var ge *payment.GatewayError
+		if errors.As(err, &ge) {
+			msg = ge.Msg
+		}
+		web.AddFlash(w, "danger", msg, s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+		return
+	}
+	qrFile, err := s.savePixQRBase64(r, b64QR, params.Provider+"_"+params.ChargeID)
+	if err != nil {
+		_ = s.Repo.MarkTicketOrderFailed(r.Context(), order.ID)
+		http.Error(w, "Erro ao salvar QR Code", http.StatusInternalServerError)
+		return
+	}
+	params.QRFilename = qrFile
+	if err := s.Repo.UpdateTicketOrderCharge(r.Context(), order.ID, params); err != nil {
+		_ = s.Repo.MarkTicketOrderFailed(r.Context(), order.ID)
+		http.Error(w, "Erro ao salvar cobrança", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/show_ticket_order/"+order.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+}
+
+// parseTicketNames reads quantity and guest_name_1..N from the purchase form.
+func parseTicketNames(r *http.Request, fallbackName string) (int, []string, string) {
+	quantity, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("quantity")))
+	if quantity < 1 {
+		quantity = 1
+	}
+	if quantity > maxTicketsPerOrder {
+		quantity = maxTicketsPerOrder
+	}
+	names := make([]string, 0, quantity)
+	for i := 1; i <= quantity; i++ {
+		name := strings.TrimSpace(r.FormValue(fmt.Sprintf("guest_name_%d", i)))
+		if name == "" && i == 1 {
+			name = fallbackName
+		}
+		if name == "" {
+			return quantity, nil, fmt.Sprintf("Informe o nome do convidado %d.", i)
+		}
+		if len(name) > 100 {
+			return quantity, nil, fmt.Sprintf("O nome do convidado %d deve ter até 100 caracteres.", i)
+		}
+		names = append(names, name)
+	}
+	return quantity, names, ""
+}
+
+// orderPaymentGuest builds the synthetic guest used by the provider status and
+// invariant helpers, which only need a reference and an expected amount.
+func orderPaymentGuest(o models.TicketOrder) models.Guest {
+	total := o.TotalPriceCents
+	return models.Guest{
+		Name:               fmt.Sprintf("%d ingresso(s)", o.Quantity),
+		QRHash:             o.PublicToken,
+		PartyID:            o.PartyID,
+		PaymentStatus:      o.PaymentStatus,
+		PaymentProvider:    o.PaymentProvider,
+		PaymentChargeID:    o.PaymentChargeID,
+		PurchasePriceCents: &total,
+	}
+}
+
+func (s *Server) applyOrderStatusTransition(ctx context.Context, order models.TicketOrder, res payment.PaymentStatusResult) (string, error) {
+	switch res.Status {
+	case "PAID":
+		changed, err := s.Repo.MarkTicketOrderPaid(ctx, order.ID)
+		if err != nil {
+			return "", err
+		}
+		if order.PixQRCodeFilename != nil && *order.PixQRCodeFilename != "" {
+			_ = s.Storage.Delete(ctx, s.Cfg.PaymentQRCodesFolder+"/"+filepath.Base(*order.PixQRCodeFilename))
+		}
+		if changed {
+			return "PAID_NEW", nil
+		}
+		return "PAID_EXISTING", nil
+	case "REFUNDED":
+		if err := s.Repo.MarkTicketOrderRefunded(ctx, order.ID); err != nil {
+			return "", err
+		}
+		return "REFUNDED", nil
+	case "EXPIRED", "FAILED":
+		if order.PaymentStatus == "pending" {
+			_ = s.Repo.MarkTicketOrderExpired(ctx, order.ID)
+		}
+		return "EXPIRED", nil
+	default:
+		return res.Status, nil
+	}
+}
+
+func (s *Server) orderViewData(r *http.Request, order models.TicketOrder, party models.Party, guests []models.Guest) map[string]any {
+	if guests == nil {
+		guests, _ = s.Repo.ListGuestsByOrderID(r.Context(), order.ID)
+	}
+	pixURL := ""
+	if order.PixQRCodeFilename != nil && *order.PixQRCodeFilename != "" {
+		key := s.Cfg.PaymentQRCodesFolder + "/" + filepath.Base(*order.PixQRCodeFilename)
+		if data, _, err := s.Storage.Get(r.Context(), key); err == nil {
+			pixURL = "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+		} else if pre, err := s.Storage.PresignedURL(r.Context(), key, time.Hour); err == nil {
+			pixURL = pre
+		}
+	}
+	emv := derefString(order.PixEMVCode)
+	ticketURL := derefString(order.PaymentTicketURL)
+	expiresISO := ""
+	if order.PixExpiresAt != nil {
+		expiresISO = order.PixExpiresAt.In(s.BRLoc).Format(time.RFC3339)
+	}
+	guestMaps := make([]map[string]any, 0, len(guests))
+	for _, g := range guests {
+		guestMaps = append(guestMaps, s.guestToMap(r, g, party))
+	}
+	canEditNames := false
+	if u := auth.UserFromContext(r.Context()); u != nil && u.ID == order.BuyerUserID &&
+		(order.PaymentStatus == "paid" || order.PaymentStatus == "pending") {
+		canEditNames = true
+	}
+	return map[string]any{
+		"party": partyToMap(party),
+		"order": map[string]any{
+			"id":                  order.ID,
+			"public_token":        order.PublicToken,
+			"quantity":            order.Quantity,
+			"unit_price":          float64(order.UnitPriceCents) / 100.0,
+			"total_price":         order.TotalPriceFloat(),
+			"total_price_display": strings.ReplaceAll(fmt.Sprintf("%.2f", order.TotalPriceFloat()), ".", ","),
+			"payment_status":      order.PaymentStatus,
+			"pix_qr_code_url":     pixURL,
+			"pix_emv_code":        emv,
+			"payment_ticket_url":  ticketURL,
+			"pix_expires_iso":     expiresISO,
+		},
+		"guests":          guestMaps,
+		"payment_pending": order.PaymentStatus == "pending",
+		"is_expired":      order.PaymentStatus == "expired" || order.PaymentStatus == "failed",
+		"can_edit_names":  canEditNames,
+	}
+}
+
+func (s *Server) handleShowTicketOrder(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "orderToken")
+	order, err := s.Repo.GetTicketOrderByPublicToken(r.Context(), token)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	party, err := s.Repo.GetPartyByID(r.Context(), order.PartyID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	guests, _ := s.Repo.ListGuestsByOrderID(r.Context(), order.ID)
+	s.Renderer.Render(w, r, "show_ticket_order.html", s.orderViewData(r, *order, *party, guests))
+}
+
+func (s *Server) handleRenameOrderGuest(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "orderToken")
+	order, err := s.Repo.GetTicketOrderByPublicToken(r.Context(), token)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	user := auth.UserFromContext(r.Context())
+	if user == nil || order.BuyerUserID != user.ID {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	party, err := s.Repo.GetPartyByID(r.Context(), order.PartyID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if party.EventDate != nil {
+		today := time.Now().In(s.BRLoc).Format("2006-01-02")
+		eventDay := party.EventDate.Format("2006-01-02")
+		if eventDay < today {
+			web.AddFlash(w, "danger", "O evento já aconteceu; os nomes não podem mais ser alterados.", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, "/show_ticket_order/"+order.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+			return
+		}
+	}
+	name := strings.TrimSpace(r.FormValue("name"))
+	if name == "" || len(name) > 100 {
+		web.AddFlash(w, "danger", "Informe um nome válido (até 100 caracteres).", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/show_ticket_order/"+order.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+		return
+	}
+	if err := s.Repo.UpdateOrderGuestName(r.Context(), order.ID, chi.URLParam(r, "qrHash"), name); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "Erro ao atualizar o nome.", http.StatusInternalServerError)
+		return
+	}
+	web.AddFlash(w, "success", "Nome do ingresso atualizado.", s.Cfg.SessionCookieSecure)
+	http.Redirect(w, r, "/show_ticket_order/"+order.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+}
+
+func (s *Server) handleCheckOrderStatus(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "orderToken")
+	order, err := s.Repo.GetTicketOrderByPublicToken(r.Context(), token)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"status": "error", "message": "Pedido não encontrado."})
+		return
+	}
+	tickets := func() []map[string]string {
+		guests, _ := s.Repo.ListGuestsByOrderID(r.Context(), order.ID)
+		out := make([]map[string]string, 0, len(guests))
+		for _, g := range guests {
+			out = append(out, map[string]string{
+				"name":         g.Name,
+				"qr_image_url": fmt.Sprintf("/party/qr/%s.png", g.QRHash),
+			})
+		}
+		return out
+	}
+	if order.PaymentStatus == "paid" {
+		writeJSON(w, http.StatusOK, map[string]any{"status": "PAID", "type": "ticket_order", "tickets": tickets()})
+		return
+	}
+	if order.PaymentStatus == "refunded" {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "REFUNDED"})
+		return
+	}
+	if order.PaymentStatus == "expired" || order.PaymentStatus == "failed" {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "EXPIRED"})
+		return
+	}
+
+	party, err := s.Repo.GetPartyByID(r.Context(), order.PartyID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+	statusRes, err := s.checkProviderStatus(r.Context(), *party, orderPaymentGuest(*order))
+	if err != nil {
+		slog.Error("order status check failed", "order_id", order.ID, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao consultar status do pagamento."})
+		return
+	}
+	if statusRes.Status == "PENDING" && isOrderPixExpired(*order) {
+		_ = s.Repo.MarkTicketOrderExpired(r.Context(), order.ID)
+		writeJSON(w, http.StatusOK, map[string]string{"status": "EXPIRED"})
+		return
+	}
+	if order.PaymentProvider == "abacatepay" && statusRes.Status == "PAID" {
+		if statusRes.AmountCents == nil || *statusRes.AmountCents < order.TotalPriceCents {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Valor pago divergente do pedido."})
+			return
+		}
+	}
+	outcome, err := s.applyOrderStatusTransition(r.Context(), *order, statusRes)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+	switch outcome {
+	case "PAID_NEW":
+		writeJSON(w, http.StatusOK, map[string]any{"status": "PAID", "type": "ticket_order", "tickets": tickets()})
+	case "PAID_EXISTING":
+		writeJSON(w, http.StatusOK, map[string]any{"status": "PAID", "type": "ticket_order", "tickets": tickets()})
+	case "EXPIRED":
+		writeJSON(w, http.StatusOK, map[string]string{"status": "EXPIRED"})
+	case "REFUNDED":
+		writeJSON(w, http.StatusOK, map[string]string{"status": "REFUNDED"})
+	default:
+		writeJSON(w, http.StatusOK, map[string]string{"status": statusRes.Status})
+	}
+}
+
+func (s *Server) processOrderWebhook(w http.ResponseWriter, r *http.Request, order models.TicketOrder) {
+	party, err := s.Repo.GetPartyByID(r.Context(), order.PartyID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+	statusRes, err := s.checkProviderStatus(r.Context(), *party, orderPaymentGuest(order))
+	if err != nil {
+		slog.Error("order webhook verification failed", "order_id", order.ID, "err", err)
+		var ge *payment.GatewayError
+		if errors.As(err, &ge) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Verification failed"})
+			return
+		}
+		writeJSON(w, http.StatusBadGateway, map[string]string{"status": "error", "message": "Provider verification error"})
+		return
+	}
+	if order.PaymentProvider == "abacatepay" && statusRes.Status == "PAID" {
+		if statusRes.AmountCents == nil || *statusRes.AmountCents < order.TotalPriceCents {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Amount mismatch"})
+			return
+		}
+	}
+	if _, err := s.applyOrderStatusTransition(r.Context(), order, statusRes); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "success", "payment_status": statusRes.Status})
 }
 
 func (s *Server) handleShowTicketPayment(w http.ResponseWriter, r *http.Request) {
@@ -1209,6 +1545,11 @@ func (s *Server) handleMercadoPagoWebhook(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if order, err := s.Repo.GetTicketOrderByChargeIDAndProvider(r.Context(), dataID, "mercadopago"); err == nil {
+		s.processOrderWebhook(w, r, *order)
+		return
+	}
+
 	guest, err := s.Repo.GetGuestByChargeIDAndProvider(r.Context(), dataID, "mercadopago")
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "received", "message": "Unknown payment"})
@@ -1292,6 +1633,11 @@ func (s *Server) handleAbacatepayWebhook(w http.ResponseWriter, r *http.Request)
 
 	if txID == "" {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "received", "message": "Event not processed"})
+		return
+	}
+
+	if order, err := s.Repo.GetTicketOrderByChargeIDAndProvider(r.Context(), txID, "abacatepay"); err == nil {
+		s.processOrderWebhook(w, r, *order)
 		return
 	}
 

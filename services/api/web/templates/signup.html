@@ -3,29 +3,42 @@
 {% block content %}
 <div class="flex justify-center items-center py-10">
     <div class="w-full max-w-md">
-        <form method="POST" action="/auth/signup{{ next_query }}" class="stock p-8 space-y-5">
+        <form method="POST" action="/auth/signup{{ next_query }}" class="stock p-8 space-y-5" id="signupForm">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div>
                 <h1 style="font-size: var(--text-section);">Criar conta</h1>
                 <p class="text-sm muted mt-2">Configure seus eventos e listas em minutos.</p>
             </div>
 
-            <div>
-                <label for="username" class="field-label">Nome de usuário</label>
-                <input type="text" name="username" id="username" required autocomplete="username" class="field">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="first_name" class="field-label">Nome</label>
+                    <input type="text" name="first_name" id="first_name" required maxlength="80" autocomplete="given-name" value="{{ first_name|default:'' }}" class="field">
+                </div>
+                <div>
+                    <label for="last_name" class="field-label">Sobrenome</label>
+                    <input type="text" name="last_name" id="last_name" required maxlength="80" autocomplete="family-name" value="{{ last_name|default:'' }}" class="field">
+                </div>
             </div>
 
             <div>
                 <label for="email" class="field-label">Email</label>
-                <input type="email" name="email" id="email" required autocomplete="email" placeholder="seu@email.com" class="field">
+                <input type="email" name="email" id="email" required autocomplete="email" placeholder="seu@email.com" value="{{ email|default:'' }}" class="field" aria-describedby="email-status">
+                <p id="email-status" class="text-xs mt-1.5 min-h-[1rem]" aria-live="polite"></p>
             </div>
 
             <div>
                 <label for="password" class="field-label">Senha</label>
-                <input type="password" name="password" id="password" required autocomplete="new-password" class="field">
+                <input type="password" name="password" id="password" required minlength="8" autocomplete="new-password" class="field" aria-describedby="password-status">
+                <div class="flex gap-1 mt-2" aria-hidden="true">
+                    <span class="password-bar h-1.5 flex-1 rounded" style="background-color: var(--color-rule);"></span>
+                    <span class="password-bar h-1.5 flex-1 rounded" style="background-color: var(--color-rule);"></span>
+                    <span class="password-bar h-1.5 flex-1 rounded" style="background-color: var(--color-rule);"></span>
+                </div>
+                <p id="password-status" class="text-xs mt-1.5 min-h-[1rem]" aria-live="polite">Use pelo menos 8 caracteres.</p>
             </div>
 
-            <button type="submit" class="btn btn--ink btn--lg w-full">
+            <button type="submit" class="btn btn--ink btn--lg w-full" id="signupSubmit">
                 Registrar
             </button>
 
@@ -36,4 +49,133 @@
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const form = document.getElementById('signupForm');
+        const email = document.getElementById('email');
+        const emailStatus = document.getElementById('email-status');
+        const password = document.getElementById('password');
+        const passwordStatus = document.getElementById('password-status');
+        const bars = document.querySelectorAll('.password-bar');
+
+        let emailTimer = null;
+        let emailController = null;
+        let emailAvailable = null;
+
+        function setEmailStatus(message, kind) {
+            emailStatus.textContent = message;
+            emailStatus.style.color = kind === 'success' ? 'var(--color-success)'
+                : kind === 'error' ? 'var(--color-error)'
+                : 'var(--color-muted)';
+        }
+
+        function setBars(level) {
+            const colors = ['var(--color-rule)', 'var(--color-error)', 'var(--color-warning)', 'var(--color-success)'];
+            bars.forEach(function (bar, index) {
+                bar.style.backgroundColor = index < level ? colors[level] : 'var(--color-rule)';
+            });
+        }
+
+        function passwordBytes(value) {
+            return new TextEncoder().encode(value).length;
+        }
+
+        function updatePassword() {
+            const value = password.value;
+            const bytes = passwordBytes(value);
+            if (value.length === 0) {
+                setBars(0);
+                passwordStatus.textContent = 'Use pelo menos 8 caracteres.';
+                passwordStatus.style.color = 'var(--color-muted)';
+                return;
+            }
+            if (bytes < 8) {
+                setBars(1);
+                passwordStatus.textContent = 'Senha muito curta: faltam ' + (8 - bytes) + ' caractere(s).';
+                passwordStatus.style.color = 'var(--color-error)';
+                return;
+            }
+            if (bytes > 72) {
+                setBars(1);
+                passwordStatus.textContent = 'Senha muito longa: use no máximo 72 caracteres.';
+                passwordStatus.style.color = 'var(--color-error)';
+                return;
+            }
+            if (bytes >= 12) {
+                setBars(3);
+                passwordStatus.textContent = 'Senha forte e aceita.';
+                passwordStatus.style.color = 'var(--color-success)';
+            } else {
+                setBars(2);
+                passwordStatus.textContent = 'Senha aceita. Para ficar mais forte, use 12 ou mais caracteres.';
+                passwordStatus.style.color = 'var(--color-warning)';
+            }
+        }
+
+        async function checkEmail() {
+            const value = email.value.trim();
+            emailAvailable = null;
+            if (!value) {
+                setEmailStatus('', '');
+                return;
+            }
+            if (!value.includes('@') || /\s/.test(value)) {
+                setEmailStatus('Digite um e-mail válido.', 'error');
+                return;
+            }
+            if (emailController) emailController.abort();
+            emailController = new AbortController();
+            try {
+                const response = await fetch('/auth/email_availability', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: value }),
+                    signal: emailController.signal
+                });
+                if (!response.ok) throw new Error('http ' + response.status);
+                const data = await response.json();
+                if (!data.valid) {
+                    emailAvailable = false;
+                    setEmailStatus('Digite um e-mail válido.', 'error');
+                } else if (data.available) {
+                    emailAvailable = true;
+                    setEmailStatus('E-mail disponível.', 'success');
+                } else {
+                    emailAvailable = false;
+                    setEmailStatus('Este e-mail já está em uso.', 'error');
+                }
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                setEmailStatus('Não foi possível verificar o e-mail agora.', '');
+            }
+        }
+
+        password.addEventListener('input', updatePassword);
+        email.addEventListener('input', function () {
+            if (emailTimer) clearTimeout(emailTimer);
+            emailTimer = setTimeout(checkEmail, 450);
+        });
+
+        form.addEventListener('submit', function (event) {
+            const bytes = passwordBytes(password.value);
+            if (bytes < 8 || bytes > 72) {
+                event.preventDefault();
+                updatePassword();
+                password.focus();
+                return;
+            }
+            if (emailAvailable === false) {
+                event.preventDefault();
+                setEmailStatus('Este e-mail já está em uso.', 'error');
+                email.focus();
+                return;
+            }
+        });
+
+        updatePassword();
+    })();
+</script>
 {% endblock %}
