@@ -1,0 +1,34 @@
+# Exemplo de proxy reverso para a API Go.
+# Ajuste server_name e os caminhos do certificado. O ponto importante é
+# client_max_body_size: o backend aceita uploads de até 10 MB (logos), então o
+# nginx precisa de um limite igual ou maior. O padrão do nginx (1 MB) causa 413.
+server {
+    server_name qrpass.example.com;
+
+    # Deve ser >= MaxBodyBytes da API (10 MB) + folga de multipart.
+    client_max_body_size 12m;
+
+    location / {
+        proxy_pass http://127.0.0.1:5757;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    listen 443 ssl; # managed by Certbot
+    # ssl_certificate     /etc/letsencrypt/live/qrpass.example.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/qrpass.example.com/privkey.pem;
+    # include /etc/letsencrypt/options-ssl-nginx.conf;
+    # ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+}
+
+server {
+    if ($host = qrpass.example.com) {
+        return 301 https://$host$request_uri;
+    }
+
+    listen 80;
+    server_name qrpass.example.com;
+    return 404;
+}

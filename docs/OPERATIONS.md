@@ -47,6 +47,30 @@ docker exec -i attendancemanager-db-1 \
 docker compose up -d
 ```
 
+## Proxy reverso (nginx)
+
+A API aceita uploads de até **10 MB** (logos). O nginx precisa de um limite
+igual ou maior; o padrão de 1 MB retorna **413 Request Entity Too Large** antes
+da requisição chegar na API.
+
+```nginx
+server {
+    server_name qrpass.example.com;
+    client_max_body_size 12m;
+
+    location / {
+        proxy_pass http://127.0.0.1:5757;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Exemplo completo em [`docs/nginx.conf.example`](nginx.conf.example). Depois de
+alterar: `sudo nginx -t && sudo systemctl reload nginx`.
+
 ## Deploy e rollback de versão
 
 - Push na `main` publica `attendancemanager-api` e `attendancemanager-media`
