@@ -11,3 +11,6 @@ os
 
 # Go test artifacts
 services/api/coverage.out
+
+# Playwright MCP artifacts
+.playwright-mcp/
