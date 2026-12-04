@@ -211,11 +211,13 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 		_ = s.Storage.Delete(r.Context(), s.Cfg.PartyLogosFolder+"/"+*oldLogo)
 	}
 
-	logoURL, err := s.Storage.PresignedURL(r.Context(), key, time.Hour)
-	if err != nil || logoURL == "" {
-		logoURL = "/persistent/" + key
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": "Logo da festa atualizado!", "logo_url": logoURL})
+	// Use the same-origin proxy instead of a presigned URL: the client appends
+	// a cache-busting query string, which would break a signed URL.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":  true,
+		"message":  "Logo da festa atualizado!",
+		"logo_url": "/persistent/" + key,
+	})
 }
 
 func (s *Server) handleUpdatePartyDetails(w http.ResponseWriter, r *http.Request) {

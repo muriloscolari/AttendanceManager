@@ -1,13 +1,19 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -230,4 +236,95 @@ func TestSSRPartyFlow(t *testing.T) {
 		t.Fatalf("delete guest = %d", resp.StatusCode)
 	}
 	_ = resp.Body.Close()
+}
+
+func TestLogoUploadAndMapsLink(t *testing.T) {
+	media := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("fake-png"))
+	}))
+	defer media.Close()
+
+	srv := newTestServer(t, media.URL)
+	owner, err := srv.Repo.CreateUser(context.Background(), "logowner", "logowner@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	party, err := srv.Repo.CreateParty(context.Background(), "Festa Logo", owner.ID)
+	if err != nil {
+		t.Fatalf("create party: %v", err)
+	}
+
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
+	client := noRedirectClient(t, ts.URL, owner.ID, csrf)
+
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for x := 0; x < 32; x++ {
+		for y := 0; y < 32; y++ {
+			img.Set(x, y, color.RGBA{R: 200, G: 30, B: 40, A: 255})
+		}
+	}
+	var imageBuf bytes.Buffer
+	if err := png.Encode(&imageBuf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("party_logo", "logo.png")
+	if err != nil {
+		t.Fatalf("multipart: %v", err)
+	}
+	if _, err := part.Write(imageBuf.Bytes()); err != nil {
+		t.Fatalf("write part: %v", err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatalf("close multipart: %v", err)
+	}
+
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/party/"+strconv.FormatInt(party.ID, 10)+"/upload_logo", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-CSRFToken", csrf)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("upload logo: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("upload logo status = %d", resp.StatusCode)
+	}
+	var payload struct {
+		Success bool   `json:"success"`
+		LogoURL string `json:"logo_url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode upload response: %v", err)
+	}
+	if !payload.Success || !strings.HasPrefix(payload.LogoURL, "/persistent/party_logos/") {
+		t.Fatalf("unexpected logo response: %+v", payload)
+	}
+	logoResp, err := client.Get(ts.URL + payload.LogoURL)
+	if err != nil {
+		t.Fatalf("get logo: %v", err)
+	}
+	_ = logoResp.Body.Close()
+	if logoResp.StatusCode != http.StatusOK {
+		t.Fatalf("uploaded logo not served: %d", logoResp.StatusCode)
+	}
+
+	location := "Av. Paulista, 1000 - São Paulo, SP"
+	if err := srv.Repo.UpdatePartyDetails(context.Background(), party.ID, party.Name, nil, &location, 0, false, nil, nil); err != nil {
+		t.Fatalf("update party location: %v", err)
+	}
+	resp, err = client.Get(ts.URL + "/p/" + party.ShareableLinkID)
+	if err != nil {
+		t.Fatalf("public page: %v", err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !strings.Contains(string(page), "google.com/maps/search") {
+		t.Fatal("public page is missing the Google Maps link")
+	}
 }

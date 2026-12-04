@@ -362,10 +362,20 @@ func (r *Repo) CreatePendingOwnerInviteGuest(ctx context.Context, partyID, added
 	return r.GetGuestByID(ctx, id)
 }
 
-func (r *Repo) CreatePaymentGuest(ctx context.Context, partyID, addedByID int64, name, paymentStatus string, p PaymentChargeParams, purchasedByID *int64, withPurchaseLink bool) (*models.Guest, error) {
-	qrHash, err := r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
-	if err != nil {
-		return nil, err
+// GenerateGuestQRHash allocates a unique guest QR hash. Callers that create a
+// payment charge before inserting the guest must use the same hash in both
+// places, otherwise the provider's external_reference will not match.
+func (r *Repo) GenerateGuestQRHash(ctx context.Context) (string, error) {
+	return r.generateUniqueCode(ctx, "guest", "qr_hash", 32, mixedAlphaNum)
+}
+
+func (r *Repo) CreatePaymentGuest(ctx context.Context, partyID, addedByID int64, name, qrHash, paymentStatus string, p PaymentChargeParams, purchasedByID *int64, withPurchaseLink bool) (*models.Guest, error) {
+	if qrHash == "" {
+		var err error
+		qrHash, err = r.GenerateGuestQRHash(ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var purchaseLink *string
 	if withPurchaseLink {

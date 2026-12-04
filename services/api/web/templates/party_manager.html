@@ -494,9 +494,18 @@
                         <h2 class="mb-4" style="font-size: var(--text-title);">Logo e identidade</h2>
                         <form id="uploadLogoForm" data-party-id="{{ party.id }}" enctype="multipart/form-data" class="space-y-3">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                            {% if party.logo_filename %}
-                            <img id="partyLogoImage" src="/persistent/party_logos/{{ party.logo_filename }}?v={{ cache_bust }}" alt="Logo atual" class="w-24 h-24 rounded-full object-cover mx-auto" style="border: 1px solid var(--color-rule);">
-                            {% endif %}
+                            <div class="mx-auto" style="width: 6rem; height: 6rem;">
+                                <img id="partyLogoImage"
+                                     src="{% if party.logo_filename %}/persistent/party_logos/{{ party.logo_filename }}?v={{ cache_bust }}{% endif %}"
+                                     alt="Logo atual"
+                                     class="w-24 h-24 rounded-full object-cover{% if not party.logo_filename %} hidden{% endif %}"
+                                     style="border: 1px solid var(--color-rule);">
+                                <div id="partyLogoPlaceholder"
+                                     class="w-24 h-24 rounded-full flex items-center justify-center{% if party.logo_filename %} hidden{% endif %}"
+                                     style="border: 1px dashed var(--color-rule); color: var(--color-muted);">
+                                    <i class="fas fa-image" aria-hidden="true"></i>
+                                </div>
+                            </div>
                             <input type="file" name="party_logo" id="party_logo" class="text-sm muted w-full">
                             <button type="submit" class="btn btn--card btn--sm w-full">
                                 <i class="fas fa-upload" aria-hidden="true"></i>
@@ -660,17 +669,13 @@
                     .then(data => {
                         if (data.success) {
                             const logoImage = document.getElementById('partyLogoImage');
+                            const placeholder = document.getElementById('partyLogoPlaceholder');
                             if (logoImage) {
-                                logoImage.src = data.logo_url + '?v=' + new Date().getTime();
-                            } else {
-                                // If the image element doesn't exist, create it
-                                const newLogoImage = document.createElement('img');
-                                newLogoImage.id = 'partyLogoImage';
-                                newLogoImage.src = data.logo_url + '?v=' + new Date().getTime();
-                                newLogoImage.alt = 'Logo atual';
-                                newLogoImage.className = 'w-24 h-24 rounded-full object-cover my-2 border-2 border-primary mx-auto';
-                                this.prepend(newLogoImage);
+                                const sep = data.logo_url.includes('?') ? '&' : '?';
+                                logoImage.src = data.logo_url + sep + 'v=' + Date.now();
+                                logoImage.classList.remove('hidden');
                             }
+                            if (placeholder) placeholder.classList.add('hidden');
                             showToast(data.message, 'success');
                         } else {
                             showToast(data.message, 'error');

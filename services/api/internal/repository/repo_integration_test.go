@@ -303,3 +303,38 @@ func TestMercadoPagoAccountUpsert(t *testing.T) {
 		t.Fatalf("delete account: ok=%v err=%v", ok, err)
 	}
 }
+
+func TestCreatePaymentGuestKeepsProvidedQRHash(t *testing.T) {
+	repo := testRepo(t)
+	ctx := context.Background()
+
+	owner, err := repo.CreateUser(ctx, "payowner", "payowner@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	party, err := repo.CreateParty(ctx, "Festa Pix", owner.ID)
+	if err != nil {
+		t.Fatalf("create party: %v", err)
+	}
+
+	qrHash, err := repo.GenerateGuestQRHash(ctx)
+	if err != nil {
+		t.Fatalf("generate qr: %v", err)
+	}
+	guest, err := repo.CreatePaymentGuest(ctx, party.ID, owner.ID, "Comprador", qrHash, "pending", PaymentChargeParams{
+		Provider:     "mercadopago",
+		ChargeID:     "charge-123",
+		PaymentToken: "pay-token-123",
+		PriceCents:   100,
+	}, &owner.ID, false)
+	if err != nil {
+		t.Fatalf("create payment guest: %v", err)
+	}
+	if guest.QRHash != qrHash {
+		t.Fatalf("qr hash changed: got %q want %q", guest.QRHash, qrHash)
+	}
+	found, err := repo.GetGuestByChargeIDAndProvider(ctx, "charge-123", "mercadopago")
+	if err != nil || found.ID != guest.ID {
+		t.Fatalf("charge lookup failed: %v %+v", err, found)
+	}
+}

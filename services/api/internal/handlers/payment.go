@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -34,6 +35,13 @@ type mpOAuthContext struct {
 	UserID       int64  `json:"user_id"`
 	Next         string `json:"next"`
 	CreatedAt    int64  `json:"created_at"`
+}
+
+func derefString(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
 }
 
 func randomURLToken(nBytes int) string {
@@ -627,7 +635,12 @@ func (s *Server) handleRegisterGuestForPayment(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	gPlaceholder := models.Guest{Name: guestName, QRHash: randomURLToken(16)}
+	qrHash, err := s.Repo.GenerateGuestQRHash(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao gerar convite."})
+		return
+	}
+	gPlaceholder := models.Guest{Name: guestName, QRHash: qrHash}
 	params, b64QR, err := s.createPixForActiveProvider(r.Context(), *party, gPlaceholder, payment.PayerInput{
 		Name:  guestName,
 		Email: payEmail,
@@ -645,7 +658,7 @@ func (s *Server) handleRegisterGuestForPayment(w http.ResponseWriter, r *http.Re
 	}
 	params.QRFilename = qrFile
 
-	g, err := s.Repo.CreatePaymentGuest(r.Context(), party.ID, user.ID, guestName, "pending_owner_invite", params, nil, true)
+	g, err := s.Repo.CreatePaymentGuest(r.Context(), party.ID, user.ID, guestName, qrHash, "pending_owner_invite", params, nil, true)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao salvar convidado."})
 		return
@@ -947,7 +960,12 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		gPlaceholder := models.Guest{Name: guestName, QRHash: randomURLToken(16)}
+		qrHash, err := s.Repo.GenerateGuestQRHash(r.Context())
+		if err != nil {
+			http.Error(w, "Erro ao gerar convite", http.StatusInternalServerError)
+			return
+		}
+		gPlaceholder := models.Guest{Name: guestName, QRHash: qrHash}
 		params, b64QR, err := s.createPixForActiveProvider(r.Context(), *party, gPlaceholder, payment.PayerInput{
 			Name:  guestName,
 			Email: user.Email,
@@ -973,7 +991,7 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		params.QRFilename = qrFile
-		created, err := s.Repo.CreatePaymentGuest(r.Context(), partyID, user.ID, guestName, "pending", params, &user.ID, false)
+		created, err := s.Repo.CreatePaymentGuest(r.Context(), partyID, user.ID, guestName, qrHash, "pending", params, &user.ID, false)
 		if err != nil {
 			http.Error(w, "Erro ao salvar ingresso", http.StatusInternalServerError)
 			return
@@ -1074,6 +1092,10 @@ func (s *Server) handleCheckPaymentStatus(w http.ResponseWriter, r *http.Request
 
 	statusRes, err := s.checkProviderStatus(r.Context(), *party, *guest)
 	if err != nil {
+		slog.Error("payment status check failed",
+			"guest_id", guest.ID,
+			"charge_id", derefString(guest.PaymentChargeID),
+			"err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao consultar status do pagamento."})
 		return
 	}
@@ -1179,6 +1201,10 @@ func (s *Server) handleMercadoPagoWebhook(w http.ResponseWriter, r *http.Request
 
 	statusRes, err := s.checkProviderStatus(r.Context(), *party, *guest)
 	if err != nil {
+		slog.Error("mercado pago webhook verification failed",
+			"guest_id", guest.ID,
+			"charge_id", derefString(guest.PaymentChargeID),
+			"err", err)
 		var ge *payment.GatewayError
 		if errors.As(err, &ge) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Verification failed"})

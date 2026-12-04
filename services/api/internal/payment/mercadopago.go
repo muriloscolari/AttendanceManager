@@ -35,6 +35,7 @@ var (
 	ErrSelfPayment      = errors.New("auto-pagamento não permitido")
 	ErrInvalidPayer     = errors.New("dados do pagador inválidos")
 	ErrTokenRefresh     = errors.New("falha ao renovar token OAuth do Mercado Pago")
+	ErrPaymentMismatch  = errors.New("pagamento não corresponde ao ingresso")
 )
 
 // GatewayError wraps a user-facing Mercado Pago error with category errors.
@@ -391,22 +392,22 @@ func (c *MercadoPagoClient) ValidatePaymentInvariants(
 		expectedLiveMode := !c.cfg.MercadoPagoTestMode
 
 		if AnyToString(paymentData["payment_method_id"]) != "pix" {
-			return PaymentStatusResult{}, errors.New("método de pagamento divergente do esperado (Pix)")
+			return PaymentStatusResult{}, &GatewayError{Kind: ErrPaymentMismatch, Msg: "método de pagamento divergente do esperado (Pix)"}
 		}
 		if AnyToString(paymentData["currency_id"]) != "BRL" {
-			return PaymentStatusResult{}, errors.New("moeda divergente da esperada (BRL)")
+			return PaymentStatusResult{}, &GatewayError{Kind: ErrPaymentMismatch, Msg: "moeda divergente da esperada (BRL)"}
 		}
 		if expectedCents > 0 && (amountCents == nil || *amountCents < expectedCents) {
-			return PaymentStatusResult{}, errors.New("valor pago menor que o valor do ingresso")
+			return PaymentStatusResult{}, &GatewayError{Kind: ErrPaymentMismatch, Msg: "valor pago menor que o valor do ingresso"}
 		}
 		if AnyToString(paymentData["external_reference"]) != guest.QRHash {
-			return PaymentStatusResult{}, errors.New("referência externa divergente do ingresso")
+			return PaymentStatusResult{}, &GatewayError{Kind: ErrPaymentMismatch, Msg: "referência externa divergente do ingresso"}
 		}
 		if AnyToString(paymentData["collector_id"]) != account.MPUserID {
-			return PaymentStatusResult{}, errors.New("recebedor (collector_id) divergente do dono da festa")
+			return PaymentStatusResult{}, &GatewayError{Kind: ErrPaymentMismatch, Msg: "recebedor (collector_id) divergente do dono da festa"}
 		}
 		if lm, ok := paymentData["live_mode"].(bool); ok && lm != expectedLiveMode {
-			return PaymentStatusResult{}, errors.New("ambiente (live_mode) divergente da configuração da aplicação")
+			return PaymentStatusResult{}, &GatewayError{Kind: ErrPaymentMismatch, Msg: "ambiente (live_mode) divergente da configuração da aplicação"}
 		}
 		return PaymentStatusResult{Status: "PAID", RawStatus: rawStatus, AmountCents: amountCents}, nil
 	}

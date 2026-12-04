@@ -129,23 +129,25 @@ func TestMercadoPagoCreatePixAndInvariants(t *testing.T) {
 		"currency_id":        "BRL",
 		"transaction_amount": 50.0,
 		"external_reference": "qr-hash-9",
-		"collector_id":       "555111",
+		"collector_id":       float64(555111),
 		"live_mode":          true,
 	})
 	if err != nil || st.Status != "PAID" {
 		t.Fatalf("expected PAID, got st=%+v err=%v", st, err)
 	}
 
-	// Collector mismatch must fail
-	if _, err := client.ValidatePaymentInvariants(acc, party, guest, map[string]any{
+	// Collector mismatch must fail as a GatewayError (400, not 502).
+	_, err = client.ValidatePaymentInvariants(acc, party, guest, map[string]any{
 		"status":             "approved",
 		"payment_method_id":  "pix",
 		"currency_id":        "BRL",
 		"transaction_amount": 50.0,
 		"external_reference": "qr-hash-9",
-		"collector_id":       "999999",
+		"collector_id":       float64(999999),
 		"live_mode":          true,
-	}); err == nil {
-		t.Fatal("expected collector_id mismatch to fail")
+	})
+	var gatewayErr *GatewayError
+	if !errors.As(err, &gatewayErr) || !errors.Is(err, ErrPaymentMismatch) {
+		t.Fatalf("expected ErrPaymentMismatch GatewayError, got %v", err)
 	}
 }

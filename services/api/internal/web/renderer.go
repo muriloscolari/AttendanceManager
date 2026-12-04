@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,6 +19,11 @@ import (
 )
 
 func init() {
+	if !pongo2.FilterExists("maps_url") {
+		_ = pongo2.RegisterFilter("maps_url", func(in *pongo2.Value, _ *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+			return pongo2.AsValue(GoogleMapsURL(in.String())), nil
+		})
+	}
 	if !pongo2.FilterExists("tojson") {
 		_ = pongo2.RegisterFilter("tojson", func(in *pongo2.Value, _ *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
 			b, err := json.Marshal(in.Interface())
@@ -27,6 +33,15 @@ func init() {
 			return pongo2.AsSafeValue(string(b)), nil
 		})
 	}
+}
+
+// GoogleMapsURL builds a Google Maps search URL for a free-form location.
+func GoogleMapsURL(location string) string {
+	location = strings.TrimSpace(location)
+	if location == "" {
+		return ""
+	}
+	return "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(location)
 }
 
 type FlashMessage struct {

@@ -41,7 +41,7 @@
                             <div class="flex items-center justify-between gap-4 py-1.5">
                                 <dt class="muted shrink-0">Local</dt>
                                 <dd class="truncate text-right">
-                                    <a href="{{ generate_google_maps_url(invitation.party.location) }}" target="_blank" class="underline" title="{{ invitation.party.location }}">
+                                    <a href="{{ invitation.party.location|maps_url }}" target="_blank" class="underline" title="{{ invitation.party.location }}">
                                         {{ invitation.party.location }}
                                     </a>
                                 </dd>
