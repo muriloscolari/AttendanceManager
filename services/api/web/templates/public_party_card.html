@@ -362,27 +362,29 @@
                     if (dstEl.classList && dstEl.classList.contains('party-meta-icon')) {
                         dstEl.style.display = 'block';
                         dstEl.style.textAlign = 'center';
-                        dstEl.style.lineHeight = '34px';
+                        dstEl.style.boxSizing = 'border-box';
+                        dstEl.style.height = '34px';
+                        dstEl.style.padding = '8px 0';
+                        dstEl.style.lineHeight = '18px';
                     }
                     if (dstEl.classList && dstEl.classList.contains('party-cta-primary')) {
                         dstEl.style.display = 'block';
                         dstEl.style.textAlign = 'center';
-                        dstEl.style.height = '48px';
-                        dstEl.style.lineHeight = '48px';
+                        dstEl.style.height = 'auto';
+                        dstEl.style.minHeight = '0';
+                        dstEl.style.padding = '13px 24px';
+                        dstEl.style.lineHeight = '22px';
                     }
                     if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
-                        dstEl.style.lineHeight = '48px';
+                        dstEl.style.lineHeight = '22px';
                         dstEl.style.verticalAlign = 'middle';
                     }
                     if (dstEl.tagName === 'I') {
                         dstEl.style.display = 'inline-block';
-                        if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-meta-icon')) {
-                            dstEl.style.lineHeight = '34px';
-                            dstEl.style.verticalAlign = 'middle';
-                        } else if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
+                        dstEl.style.lineHeight = '1';
+                        dstEl.style.verticalAlign = 'middle';
+                        if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
                             dstEl.style.marginRight = '8px';
-                        } else {
-                            dstEl.style.lineHeight = '1';
                         }
                     }
                     const srcChildren = srcEl.children;
