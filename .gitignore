@@ -8,3 +8,6 @@ data/
 venv
 persistent_storage/
 os
+
+# Go test artifacts
+services/api/coverage.out

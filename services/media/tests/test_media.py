@@ -8,7 +8,15 @@ from PIL import Image
 from app.invite_renderer import ALLOWED_FONTS
 from app.main import app
 
-client = TestClient(app)
+TEST_TOKEN = "test-token"  # noqa: S105
+
+client = TestClient(app, headers={"X-Internal-Token": TEST_TOKEN})
+
+
+@pytest.fixture(autouse=True)
+def _configured_internal_token(monkeypatch):
+    """Every render test authenticates as the API would."""
+    monkeypatch.setenv("MEDIA_INTERNAL_TOKEN", TEST_TOKEN)
 
 
 def test_healthz():
@@ -141,3 +149,14 @@ def test_internal_token_enforced_when_configured(monkeypatch):
         json={"qr_data": "H", "guest_name": "A", "party_name": "B"},
     )
     assert r_ok.status_code == 200
+
+
+def test_render_fails_closed_without_configured_token(monkeypatch):
+    monkeypatch.delenv("MEDIA_INTERNAL_TOKEN", raising=False)
+    for path in ("/render/invite", "/render/pdf"):
+        r = client.post(
+            path,
+            headers={"X-Internal-Token": "anything"},
+            json={"qr_data": "H", "guest_name": "A", "party_name": "B"},
+        )
+        assert r.status_code == 503, path

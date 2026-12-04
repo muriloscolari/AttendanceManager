@@ -109,6 +109,9 @@ A API precisa de um PostgreSQL acessível (`DATABASE_URL`) e aplica as migration
 cd services/api
 go vet ./...
 go test -race ./...
+# Integração (usa um banco descartável; recria o schema)
+TEST_DATABASE_URL="postgresql://postgres:senha@127.0.0.1:5432/attendance_test" \
+  go test -race -p 1 ./...
 golangci-lint run --config=../../.golangci.yml
 
 # Media

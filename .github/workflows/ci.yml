@@ -11,6 +11,22 @@ jobs:
     defaults:
       run:
         working-directory: services/api
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -23,8 +39,26 @@ jobs:
           version: v2.15.0
           working-directory: services/api
           args: --config=../../.golangci.yml
-      - name: Run Go tests with race detector
-        run: go test -race -v ./...
+      - name: Go vet
+        run: go vet ./...
+      - name: Run tests with race detector and coverage
+        run: go test -p 1 -race -coverprofile=coverage.out -covermode=atomic ./...
+      - name: Coverage summary
+        run: |
+          go tool cover -func=coverage.out | tail -1
+          TOTAL=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
+          echo "Total coverage: ${TOTAL}%"
+          awk -v c="$TOTAL" 'BEGIN { if (c < 30) { print "coverage abaixo do piso de 30%"; exit 1 } }'
+      - name: Run govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: go-coverage
+          path: services/api/coverage.out
+          if-no-files-found: ignore
 
   media-check:
     runs-on: ubuntu-latest
@@ -38,3 +72,39 @@ jobs:
         run: |
           uv run --python 3.12 --with-requirements requirements.txt --with ruff --with pytest --with httpx \
             sh -c "ruff check . && pytest -v"
+
+  parity:
+    runs-on: ubuntu-latest
+    needs: [go-check, media-check]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Start the stack
+        env:
+          APP_PORT: "5050"
+          SESSION_COOKIE_SECURE: "false"
+          POSTGRES_PASSWORD: "ci-postgres-password"
+          SECRET_KEY: "0123456789abcdef0123456789abcdef"
+          MEDIA_INTERNAL_TOKEN: "0123456789abcdef0123456789abcdef"
+        run: |
+          export TOKEN_ENCRYPTION_KEY="$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
+          cat > .env <<EOF
+          APP_PORT=5050
+          SESSION_COOKIE_SECURE=false
+          POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+          SECRET_KEY=${SECRET_KEY}
+          MEDIA_INTERNAL_TOKEN=${MEDIA_INTERNAL_TOKEN}
+          TOKEN_ENCRYPTION_KEY=${TOKEN_ENCRYPTION_KEY}
+          EOF
+          docker compose -p attendancemanager up -d --build --wait
+      - name: Run parity and security suite
+        env:
+          BASE_URL: http://127.0.0.1:5050
+        run: |
+          uv run --with pytest --with httpx pytest tests/parity -v
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose -p attendancemanager logs --tail=200
+      - name: Stop the stack
+        if: always()
+        run: docker compose -p attendancemanager down -v

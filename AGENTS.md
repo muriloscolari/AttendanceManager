@@ -87,10 +87,19 @@ docker-compose.yml               # Orquestração: api + media + db
 ```bash
 cd services/api
 go vet ./...
-go test -race -v ./...
+go test -race ./...
+# Integração com PostgreSQL (repositório + handlers). Use um banco descartável.
+TEST_DATABASE_URL="postgresql://postgres:senha@127.0.0.1:5432/attendance_test" \
+  go test -race -p 1 ./...
+# Cobertura (piso de 30% no CI):
+TEST_DATABASE_URL=... go test -p 1 -coverprofile=coverage.out ./... && go tool cover -func=coverage.out | tail -1
 # Se golangci-lint estiver instalado:
 golangci-lint run --config=../../.golangci.yml
 ```
+
+> Testes de integração usam `TEST_DATABASE_URL` e fazem `DROP SCHEMA public`;
+> **nunca** aponte para o banco de produção. Rode com `-p 1` para evitar que
+> pacotes reiniciem o schema em paralelo.
 
 ### Media Service Python (`services/media`)
 ```bash

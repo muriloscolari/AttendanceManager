@@ -1,0 +1,233 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/muriloscolari/attendancemanager/api/internal/auth"
+	"github.com/muriloscolari/attendancemanager/api/internal/security"
+)
+
+func noRedirectClient(t *testing.T, tsURL string, userID int64, csrf string) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookie jar: %v", err)
+	}
+	base, _ := url.Parse(tsURL)
+	pair, err := auth.GenerateTokenPair(strings.Repeat("k", 32), userID, "owner")
+	if err != nil {
+		t.Fatalf("token pair: %v", err)
+	}
+	jar.SetCookies(base, []*http.Cookie{
+		{Name: auth.AccessCookieName, Value: pair.AccessToken, Path: "/"},
+		{Name: auth.RefreshCookieName, Value: pair.RefreshToken, Path: "/"},
+		{Name: security.CSRFCookieName, Value: csrf, Path: "/"},
+	})
+	return &http.Client{
+		Jar:           jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+func formPost(t *testing.T, client *http.Client, target string, values url.Values) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, target, strings.NewReader(values.Encode()))
+	if err != nil {
+		t.Fatalf("new form request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-CSRFToken", values.Get("csrf_token"))
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("form post: %v", err)
+	}
+	return resp
+}
+
+func TestSSRPartyFlow(t *testing.T) {
+	media := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/render/pdf":
+			w.Header().Set("Content-Type", "application/pdf")
+			_, _ = w.Write([]byte("%PDF-1.4 fake"))
+		default:
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("fake-png"))
+		}
+	}))
+	defer media.Close()
+
+	srv := newTestServer(t, media.URL)
+	owner, err := srv.Repo.CreateUser(context.Background(), "ssrowner", "ssrowner@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
+	client := noRedirectClient(t, ts.URL, owner.ID, csrf)
+
+	// Land on the dashboard and create a party.
+	for _, path := range []string{"/about", "/dashboard", "/my_invitations", "/complete_profile"} {
+		resp, err := client.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d", path, resp.StatusCode)
+		}
+	}
+	// Logged-in users are redirected from the landing page to the dashboard.
+	resp, err := client.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("GET /: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("GET / = %d", resp.StatusCode)
+	}
+
+	resp = formPost(t, client, ts.URL+"/party/create", url.Values{"party_name": {"Festa SSR"}, "csrf_token": {csrf}})
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("create party = %d", resp.StatusCode)
+	}
+	location := resp.Header.Get("Location")
+	resp.Body.Close()
+	if !strings.HasPrefix(location, "/party/") {
+		t.Fatalf("unexpected redirect: %s", location)
+	}
+	partyID := strings.TrimPrefix(location, "/party/")
+
+	resp, err = client.Get(ts.URL + "/party/" + partyID)
+	if err != nil {
+		t.Fatalf("party manager: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("party manager = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	// Guest CRUD and check-in through the JSON API.
+	guestReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/party/api/"+partyID+"/guests", strings.NewReader(`{"name":"Convidado Teste"}`))
+	guestReq.Header.Set("Content-Type", "application/json")
+	guestReq.Header.Set("X-CSRFToken", csrf)
+	resp, err = client.Do(guestReq)
+	if err != nil {
+		t.Fatalf("create guest: %v", err)
+	}
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create guest = %d", resp.StatusCode)
+	}
+	var guest struct {
+		QRHash string `json:"qr_hash"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&guest)
+	resp.Body.Close()
+	if guest.QRHash == "" {
+		t.Fatal("guest qr_hash missing")
+	}
+
+	for _, tc := range []struct {
+		method string
+		path   string
+		want   int
+	}{
+		{http.MethodGet, "/party/api/" + partyID + "/guests", http.StatusOK},
+		{http.MethodGet, "/party/api/" + partyID + "/stats", http.StatusOK},
+		{http.MethodGet, "/party/api/" + partyID + "/checkin_data", http.StatusOK},
+		{http.MethodGet, "/party/api/" + partyID + "/export/csv", http.StatusOK},
+		{http.MethodGet, "/party/api/" + partyID + "/export/pdf", http.StatusOK},
+		{http.MethodGet, "/party/api/" + partyID + "/preview_invite", http.StatusOK},
+		{http.MethodGet, "/party/qr/" + guest.QRHash + ".png", http.StatusOK},
+	} {
+		req, _ := http.NewRequest(tc.method, ts.URL+tc.path, nil)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", tc.method, tc.path, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != tc.want {
+			t.Fatalf("%s %s = %d (%s)", tc.method, tc.path, resp.StatusCode, body)
+		}
+	}
+
+	enterURL := ts.URL + "/party/api/" + partyID + "/guests/" + guest.QRHash + "/enter"
+	for i, wantNew := range []bool{true, false} {
+		req, _ := http.NewRequest(http.MethodPost, enterURL, nil)
+		req.Header.Set("X-CSRFToken", csrf)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("enter %d: %v", i, err)
+		}
+		var payload struct {
+			IsNewEntry bool `json:"is_new_entry"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&payload)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || payload.IsNewEntry != wantNew {
+			t.Fatalf("enter %d = %d new=%v", i, resp.StatusCode, payload.IsNewEntry)
+		}
+	}
+
+	// Font selection rejects values outside the allowlist.
+	fontReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/party/api/"+partyID+"/font_selection",
+		strings.NewReader(`{"font_name":"../../evil"}`))
+	fontReq.Header.Set("Content-Type", "application/json")
+	fontReq.Header.Set("X-CSRFToken", csrf)
+	resp, err = client.Do(fontReq)
+	if err != nil {
+		t.Fatalf("font selection: %v", err)
+	}
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid font = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	// Public page and scanner.
+	party, err := srv.Repo.GetPartyByID(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("get party: %v", err)
+	}
+	resp, err = client.Get(ts.URL + "/p/" + party.ShareableLinkID)
+	if err != nil {
+		t.Fatalf("public page: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("public page = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	base, _ := url.Parse(ts.URL)
+	client.Jar.SetCookies(base, []*http.Cookie{{Name: "party_code", Value: party.PartyCode, Path: "/"}})
+	resp, err = client.Get(ts.URL + "/scanner")
+	if err != nil {
+		t.Fatalf("scanner: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("scanner = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	// Cleanup endpoint.
+	delReq, _ := http.NewRequest(http.MethodDelete, ts.URL+"/party/api/"+partyID+"/guests/"+guest.QRHash, nil)
+	delReq.Header.Set("X-CSRFToken", csrf)
+	resp, err = client.Do(delReq)
+	if err != nil {
+		t.Fatalf("delete guest: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete guest = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+}
