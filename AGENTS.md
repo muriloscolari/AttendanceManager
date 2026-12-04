@@ -24,10 +24,12 @@ O **Entriq** (anteriormente QRPass) é uma aplicação web SaaS para gerenciamen
   - **JWT (`golang-jwt/jwt/v5`)**: Access + Refresh Tokens aceitos tanto via **cookie `HttpOnly`** (sessão web) quanto via header **`Authorization: Bearer`** (`/api/v1/auth/*` para app mobile/API)
   - Compatibilidade de login com hashes legados Werkzeug (`scrypt` / `pbkdf2:sha256`) além de `bcrypt` para novos usuários
   - Middleware global de **Security Headers + CSP**, limite de payload (`10 MB`), **CSRF** (double-submit cookie/header com isenção para `/webhooks/` e `/api/v1/`), proteção **anti-open-redirect** e **anti-path-traversal** em `/persistent/`
+  - **Rate limit** em memória para login/signup/API e rotas de pagamento; `TRUST_PROXY_COUNT` controla se `X-Forwarded-For` é aceito
+  - **Refresh tokens rotativos**: JTI persistido em `refresh_session`, revogado no logout e rotação com detecção de reuso
 - **Pagamentos:**
   - **Mercado Pago (Principal):** Checkout Transparente Pix (`/v1/payments`) + OAuth 2.0 PKCE Marketplace (`/integrations/mercadopago/*` e `/oauth/mercadopago/*`), tokens cifrados em repouso com **Fernet** (`TOKEN_ENCRYPTION_KEY`), renovação automática com lock `FOR UPDATE`, validação de webhook `x-signature` HMAC-SHA256 e checagem de invariantes (`collector_id`, `external_reference`, `transaction_amount`, `live_mode`).
   - **AbacatePay v2:** `/transparents/create` e `/transparents/check` com valores em **centavos (`BIGINT` / `int64`)** e validação de webhook em tempo constante.
-- **Armazenamento:** Backblaze B2 / S3 (`aws-sdk-go-v2`) com cache em memória limitado (64 MB) e fallback em disco local (`STORAGE_BASE_PATH`)
+- **Armazenamento:** Backblaze B2 / S3 (`aws-sdk-go-v2`) com cache em memória limitado (64 MB) e fallback em disco local (`STORAGE_BASE_PATH`). Em produção: bucket B2 `qrpass` (`party_logos/`, `payment_qrcodes/`); o volume Docker fica vazio.
 - **Frontend:** Templates HTML de `main` portados para **`pongo2/v6`** e estáticos (`services/api/web/{templates,static}`), embutidos no binário Go via `embed.FS`
 - **Media Service (`services/media/`):** Python 3.12, FastAPI + Uvicorn, `Pillow`, `qrcode`, `fpdf2`, `matplotlib`, autenticado via `X-Internal-Token` na rede interna do Docker (`http://media:8000`)
 - **Deploy / Containers:** `docker-compose.yml` orquestrando `api`, `media` (rede interna apenas) e `db`, com `read_only: true`, `cap_drop: ALL` e `no-new-privileges: true`
@@ -64,8 +66,10 @@ services/
     └── tests/                   # Testes pytest do media service
 tests/
 └── parity/                      # Suíte black-box de paridade e segurança (HTTP)
+docs/                            # MIGRATION.md, OPERATIONS.md, nginx.conf.example
 .golangci.yml                    # Configuração do linter Go
-.github/workflows/ci.yml         # CI: golangci-lint, go test -race, ruff e pytest
+.github/workflows/ci.yml         # CI: lint, testes+Postgres, cobertura, govulncheck e paridade
+.github/workflows/docker-publish.yml  # Publica as imagens api e media no GHCR
 docker-compose.yml               # Orquestração: api + media + db
 ```
 
@@ -78,6 +82,10 @@ docker-compose.yml               # Orquestração: api + media + db
 3. **Webhooks fail-closed:** `VerifyWebhookAuth` rejeita qualquer chamada se `ABACATE_WEBHOOK_SECRET` estiver vazio e valida segredo/HMAC em tempo constante antes de consultar o status na API do provedor.
 4. **Media service stateless:** `services/media` nunca deve importar drivers de banco nem acessar Postgres/S3 diretamente; ele apenas recebe JSON/bytes do `api` e devolve `image/png` ou `application/pdf`.
 5. **Allowlists e sanitização:** validar fontes contra `config.AllowedInviteFonts`, restringir `/persistent/` exclusivamente a imagens em `party_logos/` e sanitizar células CSV com `SanitizeCSVCell`.
+6. **Pix ↔ convidado:** gere o `qr_hash` do convidado **antes** de criar a cobrança e persista exatamente o mesmo valor. O `external_reference` do Mercado Pago precisa ser igual a `guest.qr_hash`; caso contrário a validação de invariantes falha. Divergências devem ser `GatewayError` (400), nunca 502.
+7. **Logos:** uploads retornam `/persistent/party_logos/<arquivo>` (nunca URL pré-assinada + query de cache-bust, que quebra a assinatura). O limite é 10 MB na API; o proxy reverso precisa de `client_max_body_size` ≥ 12 MB.
+8. **Mapas:** use o filtro Pongo2 `{{ local|maps_url }}` (não existe `generate_google_maps_url`); local vazio não deve renderizar link.
+9. **Confirmação de pagamento:** webhook e polling (`/payment/check_status/<token>`) compartilham `checkProviderStatus` + `applyStatusTransition`; os dois devem confirmar o pagamento mesmo se um falhar.
 
 ---
 
@@ -118,3 +126,33 @@ BASE_URL=http://127.0.0.1:5050 uv run --with pytest --with httpx \
 ```bash
 APP_PORT=5050 docker compose --env-file /caminho/para/.env -p attendancemanager up -d --build --wait
 ```
+
+> No CI, `go test` roda com Go **1.27** e `govulncheck` (0 vulnerabilidades
+> alcançáveis). A cobertura total tem piso de **30%**; a suíte de paridade sobe
+> o compose e roda os 15 testes black-box.
+
+---
+
+## 6. Deploy e Produção
+
+- Push na `main` publica `ghcr.io/muriloscolari/attendancemanager-api` e
+  `ghcr.io/muriloscolari/attendancemanager-media`.
+- Servidor: `ssh oracle` (Ubuntu/Oracle), projeto em `~/docker/qrpass`,
+  compose project `qrpass`, porta `5757`.
+- Atualização:
+
+  ```bash
+  ssh oracle
+  cd ~/docker/qrpass
+  git pull --ff-only origin main
+  docker compose -p qrpass pull
+  docker compose -p qrpass up -d --remove-orphans --wait
+  ```
+
+- Saúde: `GET /healthz` (processo) e `GET /readyz` (banco + media).
+- Banco: migrations rodam sozinhas no startup do `api`; faça backup antes de
+  cutovers (`docs/MIGRATION.md`). Backups da VM em `~/backups`.
+- Nginx da VM: `client_max_body_size 12m` (ver `docs/nginx.conf.example`);
+  sem isso uploads de logo retornam 413 antes de chegar na API.
+- Imagens/objetos: Backblaze B2; `payment_qrcodes/` é apagado após pagamento
+  confirmado. O volume `qrpass_qrpass_storage` é apenas fallback.
