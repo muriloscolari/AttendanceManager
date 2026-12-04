@@ -1,0 +1,82 @@
+# Operação
+
+## Saúde
+
+- `GET /healthz` — o processo HTTP está de pé (`{"status":"ok"}`).
+- `GET /readyz` — banco e media service acessíveis; retorna `503` com o detalhe
+  por componente quando algo falha.
+
+O `docker compose` usa `/readyz` no healthcheck da API e `/healthz` no do media.
+
+## Logs
+
+A API escreve logs estruturados em JSON no stdout (`slog`), incluindo
+`err` e contexto. O media usa o log padrão do Uvicorn.
+
+```bash
+docker compose logs -f api
+docker compose logs -f media
+```
+
+Nunca logue tokens OAuth, `payment_token` ou chaves.
+
+## Backup
+
+Banco:
+
+```bash
+docker exec attendancemanager-db-1 \
+  pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" > backup-$(date +%F).dump
+```
+
+Arquivos (logos/QR codes):
+
+```bash
+docker run --rm -v attendancemanager_qrpass_storage:/data -v "$PWD":/backup \
+  alpine tar czf /backup/qrpass_storage-$(date +%F).tar.gz -C /data .
+```
+
+Automatize com cron no host e teste a restauração periodicamente.
+
+## Restauração
+
+```bash
+docker compose up -d db
+docker exec -i attendancemanager-db-1 \
+  pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists < backup.dump
+docker compose up -d
+```
+
+## Deploy e rollback de versão
+
+- Push na `main` publica `attendancemanager-api` e `attendancemanager-media`
+  (tags `latest` e SHA).
+- Produção:
+
+  ```bash
+  docker compose pull
+  docker compose up -d --wait
+  ```
+
+- Rollback para um SHA específico:
+
+  ```bash
+  IMAGE_TAG=<sha> docker compose pull
+  IMAGE_TAG=<sha> docker compose up -d --wait
+  ```
+
+## Rotação de segredos
+
+| Segredo | Efeito |
+| --- | --- |
+| `SECRET_KEY` | Invalida sessões/JWT ativos; usuários precisam logar de novo |
+| `MEDIA_INTERNAL_TOKEN` | Troque na API e no media juntos; reinicie ambos |
+| `TOKEN_ENCRYPTION_KEY` | **Não** troque sem re-cifrar os tokens OAuth existentes |
+
+## Limites conhecidos
+
+- Rate limiting é em memória: com mais de uma réplica, cada instância tem seu
+  próprio contador. Para escala horizontal, evolua para Redis/DB.
+- O media roda com 2 workers; o dimensionamento é por CPU/memória do container.
+- A API usa JWT stateless; revogação de sessão é feita pelo logout (limpeza dos
+  cookies) e pela expiração/rotação do refresh token.

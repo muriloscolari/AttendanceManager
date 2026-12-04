@@ -53,6 +53,23 @@ type renderPDFRequest struct {
 	Guests    []guestRowPayload `json:"guests"`
 }
 
+// Health checks the media service readiness endpoint.
+func (c *Client) Health(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("media health check: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("media health check returned %d", resp.StatusCode)
+	}
+	return nil
+}
+
 func (c *Client) RenderInvite(ctx context.Context, qrData, guestName, partyName, fontName string, logoBytes []byte) ([]byte, error) {
 	reqBody := renderInviteRequest{
 		QRData:    qrData,

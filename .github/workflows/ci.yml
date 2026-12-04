@@ -20,7 +20,7 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v7
         with:
-          version: v2.1.6
+          version: v2.15.0
           working-directory: services/api
           args: --config=../../.golangci.yml
       - name: Run Go tests with race detector

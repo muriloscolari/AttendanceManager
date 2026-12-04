@@ -32,6 +32,13 @@ func decodeFernetKey(rawKey string) ([]byte, []byte, error) {
 	return keyBytes[:16], keyBytes[16:], nil
 }
 
+// ValidateFernetKey reports whether rawKey is a usable 32-byte url-safe base64
+// Fernet key. It is used at startup so a bad key fails fast.
+func ValidateFernetKey(rawKey string) error {
+	_, _, err := decodeFernetKey(rawKey)
+	return err
+}
+
 // EncryptSecret encrypts plaintext using the Fernet specification (AES-128-CBC + HMAC-SHA256).
 func EncryptSecret(fernetKey, plaintext string) (string, error) {
 	if plaintext == "" {

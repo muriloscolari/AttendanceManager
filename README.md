@@ -1,132 +1,135 @@
-# QRPass: A Revolução na Gestão de Eventos e Festas! 🚀
+# Entriq (AttendanceManager)
 
-Chega de planilhas e filas! O QRPass é a solução completa e moderna para você gerenciar seus eventos, festas e convidados de forma inteligente, segura e totalmente digital. Do convite à análise pós-evento, tenha o controle na palma da sua mão.
+SaaS de gestão de eventos: convites com QR Code único, venda de ingressos via Pix, página pública do evento e controle de portaria por scanner web em tempo real.
 
-## ✨ Por Que o QRPass é a Escolha Certa?
+## Arquitetura
 
-*   **Simplicidade e Poder:** Uma interface intuitiva que esconde um motor robusto, capaz de lidar com eventos de qualquer tamanho.
-*   **Experiência Sem Atritos:** Convidados e organizadores desfrutam de um fluxo suave, desde a compra do ingresso até o check-in.
-*   **Inteligência em Tempo Real:** Tome decisões baseadas em dados precisos, acompanhando o pulso do seu evento a cada segundo.
-*   **Design Moderno:** Uma experiência visual agradável e responsiva, adaptada para qualquer dispositivo.
+O backend é uma arquitetura de dois serviços:
 
-## 🌟 Funcionalidades que Você Vai Amar:
+| Serviço | Stack | Responsabilidade |
+| --- | --- | --- |
+| `services/api` | Go + chi + pgx + pongo2 | Regras de negócio, autenticação JWT, SSR, banco PostgreSQL, check-in atômico, storage S3/B2, pagamentos (Mercado Pago/AbacatePay) e webhooks |
+| `services/media` | Python 3.12 + FastAPI | Renderização stateless de convites PNG (Pillow + qrcode) e relatórios PDF (fpdf2 + matplotlib) |
 
-### 🎟️ **Gestão Completa de Convidados e Ingressos**
-*   **Listas Dinâmicas:** Adicione convidados gratuitos ou gere links de pagamento personalizados para cada um.
-*   **Status Detalhado:** Acompanhe o status de entrada (presente/ausente) e de pagamento (pago, pendente, gratuito, falhou) de cada convidado.
-*   **Edição Rápida:** Altere dados de convidados a qualquer momento.
-*   **Meus Ingressos:** Uma área dedicada para o usuário visualizar todos os ingressos que comprou ou foi convidado.
+O `media` não acessa banco nem storage e não expõe porta no host; a `api` o alcança pela rede interna do Docker com `X-Internal-Token`.
 
-### 🛡️ **QR Codes Inteligentes e Check-in Descomplicado**
-*   **QR Codes Únicos:** Cada convidado recebe um QR Code exclusivo, gerado dinamicamente com o nome do convidado e o logo da sua festa, garantindo segurança e personalização.
-*   **Scanner Web Integrado:** Transforme qualquer smartphone ou tablet em um leitor de QR Code profissional. Sem apps para baixar, basta acessar a URL do scanner e usar o código da festa.
-*   **Validação Instantânea:** Check-in rápido com feedback visual e sonoro, evitando fraudes e agilizando a entrada.
+```text
+services/
+├── api/
+│   ├── cmd/api/            # entrypoint, config, migrations, graceful shutdown
+│   ├── internal/           # auth, handlers, repository, payment, security, storage, web
+│   ├── migrations/         # SQL idempotente
+│   └── web/                # templates pongo2 + estáticos embutidos via embed.FS
+└── media/
+    ├── app/                # FastAPI: /healthz, /render/invite, /render/pdf
+    ├── fonts/              # fontes permitidas para convites
+    └── tests/
+tests/parity/               # suíte black-box de paridade e segurança (HTTP)
+```
 
-### 📊 **Estatísticas e Análises Poderosas**
-*   **Dashboard em Tempo Real:** Visualize instantaneamente o total de convidados, quantos entraram, quantos faltam, e a porcentagem de comparecimento.
-*   **Faturamento Detalhado:** Acompanhe a receita gerada pelos ingressos pagos.
-*   **Gráficos Interativos:**
-    *   **Gráfico de Pizza:** Veja a proporção de convidados que entraram vs. não entraram.
-    *   **Gráfico de Linha do Tempo:** Analise o fluxo de check-ins por hora, com funcionalidades de zoom e arrastar para uma visão detalhada do pico de entradas.
+## Funcionalidades
 
-### 🎨 **Personalização e Identidade Visual**
-*   **Logo do Evento:** Faça upload da sua logo para personalizar os QR Codes e a página pública do evento.
-*   **Fontes Exclusivas:** Escolha entre diversas fontes para o nome da sua festa nos convites, adicionando um toque único.
-*   **Página Pública do Evento:** Uma URL compartilhável para sua festa, com descrição, data, local e, opcionalmente, a contagem de convidados e a opção de compra direta de ingressos.
+- Gestão de eventos, colaboradores e convidados.
+- Convite com QR Code único e página pública compartilhável.
+- Check-in atômico por scanner web (sem dupla entrada), com feedback visual e sonoro.
+- Venda de ingressos via Pix (Mercado Pago principal, AbacatePay compatível), com webhooks validados e proteção anti-IDOR.
+- Estatísticas em tempo real e exportação CSV/PDF.
+- Convites personalizados com fontes e logo do evento.
+- Tema claro/escuro e exportação do convite em PNG.
 
-### 🤝 **Colaboração e Controle de Acesso**
-*   **Múltiplos Eventos:** Crie e gerencie quantas festas desejar, cada uma com suas configurações independentes.
-*   **Compartilhamento Seguro:** Convide outros usuários para colaborar na gestão de suas festas através de um código de compartilhamento exclusivo, com controle de permissões.
-*   **Perfis Completos:** Gerencie informações de perfil, incluindo CPF/CNPJ e telefone, essenciais para a geração de links de pagamento.
+## Requisitos
 
-### 💰 **Integração de Pagamentos (PIX)**
-*   **Venda de Ingressos:** Defina um preço para seus ingressos e permita que convidados paguem via PIX.
-*   **Links de Pagamento:** Gere links de pagamento individuais para convidados específicos ou permita a compra direta pela página pública do evento.
-*   **Status Automatizado:** O sistema atualiza automaticamente o status do pagamento via webhooks, garantindo que apenas ingressos pagos sejam validados.
+- Docker + Docker Compose (recomendado), ou:
+- Go 1.25+, Python 3.12+, PostgreSQL 15+ para desenvolvimento local.
 
-### 📤 **Exportação de Dados Flexível**
-*   **CSV e PDF:** Exporte sua lista de convidados completa para planilhas (CSV) ou relatórios detalhados em PDF, incluindo estatísticas e gráficos.
+## Subir com Docker
 
-## 🛠️ Tecnologias Utilizadas:
+1. Crie o `.env` a partir do exemplo:
 
-*   **Backend:** Python 3, Flask, Flask-SQLAlchemy (PostgreSQL), Flask-Migrate, Pillow, qrcode, boto3.
-*   **Armazenamento:** Backblaze B2 (S3-compatible) para logos e arquivos, com cache LRU em memória.
-*   **Frontend:** HTML5, CSS3 (Tailwind CSS), JavaScript (Vanilla JS), Chart.js, html5-qrcode, Anime.js.
-*   **Banco de Dados:** PostgreSQL (para escalabilidade e robustez).
+   ```bash
+   cp .env.example .env
+   ```
 
-## 🚀 Setup e Execução do Projeto Localmente:
+2. Preencha os obrigatórios:
 
-### Pré-requisitos:
-*   Python 3.10+
-*   `pip` (gerenciador de pacotes Python)
-*   Acesso a um banco de dados PostgreSQL (pode ser local ou em nuvem).
-*   Conta no Backblaze B2 com um bucket configurado (para armazenamento de imagens).
+   ```bash
+   # chave de sessão/CSRF/JWT
+   openssl rand -hex 32
+   # token interno api <-> media
+   openssl rand -hex 32
+   # chave Fernet para tokens OAuth
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
 
-### Passos para Configuração:
+   Defina `SECRET_KEY`, `MEDIA_INTERNAL_TOKEN`, `TOKEN_ENCRYPTION_KEY` e `POSTGRES_PASSWORD`.
 
-1.  **Clone o Repositório:**
-    ```bash
-    git clone https://github.com/muriloscolari/AttendanceManager.git
-    cd AttendanceManager
-    ```
+3. Suba a stack:
 
-2.  **Crie e Ative um Ambiente Virtual:**
-    ```bash
-    python -m venv venv
-    source venv/bin/activate  # macOS/Linux
-    venv\Scripts\activate   # Windows
-    ```
+   ```bash
+   APP_PORT=5757 docker compose up -d --build --wait
+   ```
 
-3.  **Instale as Dependências:**
-    ```bash
-    pip install -r requirements.txt
-    ```
+4. Acesse `http://localhost:5757`. Saúde: `GET /healthz` (processo) e `GET /readyz` (banco + media).
 
-4.  **Configure o Ambiente:**
-    *   Crie um arquivo `.env` na raiz do projeto baseado no `.env.example`:
-        ```env
-        SECRET_KEY=sua_chave_secreta_aqui_gerada_aleatoriamente
-        FLASK_DEBUG=True
-        DATABASE_URL=postgresql://user:password@host:port/database_name
-        
-        # API de Pagamento
-        ABACATE_API_KEY=sua_chave_api_do_abacatepay
-        
-        # Backblaze B2 Storage
-        B2_KEY_ID=seu_key_id_do_b2
-        B2_APP_KEY=sua_application_key_do_b2
-        B2_BUCKET_NAME=nome_do_seu_bucket
-        B2_ENDPOINT_URL=https://s3.us-east-005.backblazeb2.com
-        ```
-    *   **Importante:** A `DATABASE_URL` deve apontar para o seu banco de dados PostgreSQL.
-    *   **Importante:** Crie uma Application Key no Backblaze B2 (não use a Master Key).
+> A `api` valida a configuração no startup e não sobe com `SECRET_KEY` ausente/curta, `MEDIA_INTERNAL_TOKEN` vazio, `TOKEN_ENCRYPTION_KEY` inválida ou credenciais de pagamento parcialmente configuradas.
 
-5.  **Inicialize o Banco de Dados (Alembic):**
-    *   Execute as migrações para criar as tabelas no seu banco de dados PostgreSQL:
-        ```bash
-        flask db upgrade
-        ```
+## Variáveis de ambiente
 
-6.  **Execute a Aplicação:**
-    ```bash
-    python run.py
-    ```
-    Acesse `http://localhost:5000/` no seu navegador.
+Todas estão documentadas em [`.env.example`](.env.example). As principais:
 
-7.  **Teste o Scanner em Dispositivos Móveis (Opcional):**
-    *   Para testar o scanner em dispositivos reais na sua rede local ou via internet, você pode usar ferramentas como `ngrok` para expor seu servidor local:
-        ```bash
-        ./ngrok http 5000
-        ```
-    *   Acesse a URL HTTPS gerada pelo `ngrok` no navegador do seu dispositivo móvel.
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `SECRET_KEY` | sim | Assina JWT e CSRF; mínimo 32 caracteres |
+| `MEDIA_INTERNAL_TOKEN` | sim | Autenticação interna entre `api` e `media` |
+| `TOKEN_ENCRYPTION_KEY` | sim | Chave Fernet para cifrar tokens OAuth |
+| `DATABASE_URL` / `POSTGRES_*` | sim | Conexão PostgreSQL |
+| `SESSION_COOKIE_SECURE` | recomendado | `true` em produção HTTPS |
+| `PAYMENT_PROVIDER` | não | `mercadopago` (padrão) ou `abacatepay` |
+| `MERCADOPAGO_*` | condicional | Exigidas em conjunto quando o MP é configurado |
+| `B2_*` | não | Storage S3/B2; fallback para disco local |
 
-## 📄 Licença e Uso
+## Desenvolvimento local
 
-Copyright © 2026 Murilo Scolari. **Todos os direitos reservados (All Rights Reserved).**
+```bash
+# API
+cd services/api
+go run ./cmd/api
 
-Este projeto **não é open-source**. O código-fonte está disponível publicamente neste repositório apenas para fins de **portfólio e avaliação técnica**.
+# Media
+cd services/media
+uv run --python 3.12 --with-requirements requirements.txt uvicorn app.main:app --port 8000
+```
 
-Sem autorização prévia por escrito do autor, **não é permitido** copiar, modificar, redistribuir, hospedar ou utilizar este software (para fins comerciais ou não comerciais). Para mais detalhes, consulte o arquivo [LICENSE](LICENSE).
+A API precisa de um PostgreSQL acessível (`DATABASE_URL`) e aplica as migrations automaticamente no startup.
 
----
-Feito com ❤️ por Murilo Scolari
+## Testes e lint
+
+```bash
+# Go
+cd services/api
+go vet ./...
+go test -race ./...
+golangci-lint run --config=../../.golangci.yml
+
+# Media
+cd services/media
+uv run --python 3.12 --with-requirements requirements.txt --with ruff --with pytest --with httpx \
+  sh -c "ruff check . && pytest -v"
+
+# Paridade e segurança (stack rodando)
+BASE_URL=http://127.0.0.1:5757 uv run --with pytest --with httpx \
+  pytest tests/parity -v
+```
+
+> Para rodar a paridade contra HTTP local, use `SESSION_COOKIE_SECURE=false`.
+
+## Deploy e migração
+
+- Publicação: push na `main` publica `ghcr.io/muriloscolari/attendancemanager-api` e `ghcr.io/muriloscolari/attendancemanager-media`.
+- Produção: `docker compose pull && docker compose up -d`.
+- Migração do backend Flask: veja [`docs/MIGRATION.md`](docs/MIGRATION.md).
+- Operação (backup, rollback, saúde): veja [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+
+## Licença
+
+Uso proprietário — consulte `LICENSE`.

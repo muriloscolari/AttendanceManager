@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"io/fs"
@@ -69,6 +70,7 @@ func (s *Server) Router() http.Handler {
 	r.Use(security.CSRFMiddleware(s.Cfg.SecretKey, "/webhooks/", "/api/v1/"))
 
 	r.Get("/healthz", s.handleHealthz)
+	r.Get("/readyz", s.handleReadyz)
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(s.StaticFS))))
 
 	// Main SSR routes
@@ -143,6 +145,36 @@ func (s *Server) Router() http.Handler {
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// handleReadyz reports whether the API can serve traffic: the database must be
+// reachable and the media service must be healthy.
+func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+
+	checks := map[string]string{}
+	status := http.StatusOK
+
+	if err := s.Repo.Ping(ctx); err != nil {
+		checks["database"] = "error"
+		status = http.StatusServiceUnavailable
+	} else {
+		checks["database"] = "ok"
+	}
+
+	if err := s.Media.Health(ctx); err != nil {
+		checks["media"] = "error"
+		status = http.StatusServiceUnavailable
+	} else {
+		checks["media"] = "ok"
+	}
+
+	state := "ok"
+	if status != http.StatusOK {
+		state = "unavailable"
+	}
+	writeJSON(w, status, map[string]any{"status": state, "checks": checks})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

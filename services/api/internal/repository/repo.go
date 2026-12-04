@@ -27,6 +27,11 @@ func New(pool *pgxpool.Pool) *Repo {
 	return &Repo{pool: pool}
 }
 
+// Ping verifies that the database connection is usable.
+func (r *Repo) Ping(ctx context.Context) error {
+	return r.pool.Ping(ctx)
+}
+
 // --- Users ---
 
 func (r *Repo) GetUserByID(ctx context.Context, id int64) (*models.User, error) {

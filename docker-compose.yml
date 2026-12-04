@@ -1,5 +1,9 @@
 services:
   api:
+    # Images are published by .github/workflows/docker-publish.yml on main.
+    # `build` keeps local development working with `docker compose up --build`;
+    # production should use `docker compose pull && docker compose up -d`.
+    image: ghcr.io/muriloscolari/attendancemanager-api:${IMAGE_TAG:-latest}
     build:
       context: ./services/api
     ports:
@@ -8,7 +12,7 @@ services:
       - PORT=8080
       - STORAGE_BASE_PATH=/app/persistent_storage
       - MEDIA_SERVICE_URL=http://media:8000
-      - MEDIA_INTERNAL_TOKEN=${MEDIA_INTERNAL_TOKEN:-qrpass-internal-media-token}
+      - MEDIA_INTERNAL_TOKEN=${MEDIA_INTERNAL_TOKEN:?Defina MEDIA_INTERNAL_TOKEN no .env}
       - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-attendance_db}}
       - SECRET_KEY=${SECRET_KEY:-}
       - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-false}
@@ -48,17 +52,18 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/readyz"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
 
   media:
+    image: ghcr.io/muriloscolari/attendancemanager-media:${IMAGE_TAG:-latest}
     build:
       context: ./services/media
     environment:
-      - MEDIA_INTERNAL_TOKEN=${MEDIA_INTERNAL_TOKEN:-qrpass-internal-media-token}
+      - MEDIA_INTERNAL_TOKEN=${MEDIA_INTERNAL_TOKEN:?Defina MEDIA_INTERNAL_TOKEN no .env}
     restart: unless-stopped
     read_only: true
     tmpfs:

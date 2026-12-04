@@ -13,8 +13,15 @@ app = FastAPI(title="QRPass Media Service", version="1.0.0")
 
 
 def verify_internal_token(x_internal_token: Annotated[str | None, Header()] = None) -> None:
-    expected = os.environ.get("MEDIA_INTERNAL_TOKEN", "")
-    if expected and (not x_internal_token or not hmac.compare_digest(x_internal_token, expected)):
+    # Fail closed: without a configured token the service refuses to render,
+    # instead of silently accepting any caller.
+    expected = os.environ.get("MEDIA_INTERNAL_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail="MEDIA_INTERNAL_TOKEN not configured on the media service",
+        )
+    if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
         raise HTTPException(status_code=401, detail="Unauthorized internal caller")
 
 

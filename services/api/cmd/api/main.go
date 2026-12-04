@@ -26,8 +26,8 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
-	if cfg.DatabaseURL == "" {
-		logger.Error("DATABASE_URL não configurada")
+	if err := cfg.Validate(); err != nil {
+		logger.Error("configuração inválida", "err", err)
 		os.Exit(1)
 	}
 

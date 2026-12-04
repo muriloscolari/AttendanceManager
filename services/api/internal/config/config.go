@@ -1,10 +1,13 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/muriloscolari/attendancemanager/api/internal/security"
 )
 
 type Config struct {
@@ -61,9 +64,6 @@ func Load() Config {
 	}
 
 	secret := os.Getenv("SECRET_KEY")
-	if secret == "" {
-		secret = "dev-insecure-change-me"
-	}
 
 	provider := strings.ToLower(strings.TrimSpace(getEnv("PAYMENT_PROVIDER", "mercadopago")))
 	if provider != "mercadopago" && provider != "abacatepay" {
@@ -106,6 +106,82 @@ func Load() Config {
 		B2EndpointURL:                      os.Getenv("B2_ENDPOINT_URL"),
 		MaxBodyBytes:                       10 * 1024 * 1024, // 10 MB
 	}
+}
+
+// Validate enforces the invariants required to run safely in production. It is
+// called at startup so a missing or insecure setting fails fast instead of
+// surfacing as a runtime auth/payment failure.
+func (c Config) Validate() error {
+	var problems []string
+
+	switch {
+	case strings.TrimSpace(c.SecretKey) == "":
+		problems = append(problems, "SECRET_KEY is required")
+	case c.SecretKey == "dev-insecure-change-me":
+		problems = append(problems, "SECRET_KEY must not use the insecure default value")
+	case len(c.SecretKey) < 32:
+		problems = append(problems, "SECRET_KEY must be at least 32 characters")
+	}
+
+	if strings.TrimSpace(c.DatabaseURL) == "" {
+		problems = append(problems, "DATABASE_URL is required")
+	}
+
+	if strings.TrimSpace(c.MediaServiceURL) == "" {
+		problems = append(problems, "MEDIA_SERVICE_URL is required")
+	}
+
+	if len(strings.TrimSpace(c.MediaInternalToken)) < 16 {
+		problems = append(problems, "MEDIA_INTERNAL_TOKEN is required (at least 16 characters)")
+	}
+
+	if strings.TrimSpace(c.TokenEncryptionKey) == "" {
+		problems = append(problems, "TOKEN_ENCRYPTION_KEY is required to encrypt Mercado Pago OAuth tokens")
+	} else if err := security.ValidateFernetKey(c.TokenEncryptionKey); err != nil {
+		problems = append(problems, "TOKEN_ENCRYPTION_KEY is invalid: "+err.Error())
+	}
+
+	// Payment credentials are optional for deployments that only use free
+	// tickets, but a partially configured provider is always a mistake.
+	if c.PaymentProvider == "abacatepay" {
+		if strings.TrimSpace(c.AbacateAPIKey) == "" {
+			problems = append(problems, "ABACATE_API_KEY is required when PAYMENT_PROVIDER=abacatepay")
+		}
+		if strings.TrimSpace(c.AbacateWebhookSecret) == "" {
+			problems = append(problems, "ABACATE_WEBHOOK_SECRET is required when PAYMENT_PROVIDER=abacatepay")
+		}
+	}
+
+	if c.PaymentProvider == "mercadopago" {
+		mpConfigured := []string{
+			c.MercadoPagoClientID,
+			c.MercadoPagoClientSecret,
+			c.MercadoPagoRedirectURI,
+		}
+		anySet := false
+		for _, v := range mpConfigured {
+			if strings.TrimSpace(v) != "" {
+				anySet = true
+			}
+		}
+		if anySet {
+			for name, v := range map[string]string{
+				"MERCADOPAGO_CLIENT_ID":      c.MercadoPagoClientID,
+				"MERCADOPAGO_CLIENT_SECRET":  c.MercadoPagoClientSecret,
+				"MERCADOPAGO_REDIRECT_URI":   c.MercadoPagoRedirectURI,
+				"MERCADOPAGO_WEBHOOK_SECRET": c.MercadoPagoWebhookSecret,
+			} {
+				if strings.TrimSpace(v) == "" {
+					problems = append(problems, name+" is required when Mercado Pago is configured")
+				}
+			}
+		}
+	}
+
+	if len(problems) > 0 {
+		return fmt.Errorf("invalid configuration:\n- %s", strings.Join(problems, "\n- "))
+	}
+	return nil
 }
 
 func getEnv(key, fallback string) string {
