@@ -1,0 +1,7 @@
+services:
+  web:
+    build: .
+    image: qrpass-dev-local:latest
+    pull_policy: never
+    ports: !override
+      - "5050:5000"
