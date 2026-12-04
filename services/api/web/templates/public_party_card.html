@@ -349,8 +349,20 @@
                     dstEl.style.color = toRGBA(cs.color, 'rgb(243, 246, 252)');
                     dstEl.style.backgroundColor = toRGBA(cs.backgroundColor, 'transparent');
                     dstEl.style.borderColor = toRGBA(cs.borderColor, 'rgba(255, 255, 255, 0.12)');
+                    dstEl.style.margin = cs.margin;
+                    dstEl.style.padding = cs.padding;
+                    dstEl.style.fontFamily = cs.fontFamily;
+                    dstEl.style.fontSize = cs.fontSize;
+                    dstEl.style.fontWeight = cs.fontWeight;
+                    dstEl.style.lineHeight = cs.lineHeight;
+                    dstEl.style.textAlign = cs.textAlign;
                     dstEl.style.boxShadow = 'none';
                     dstEl.style.backgroundImage = 'none';
+                    if (dstEl.classList && dstEl.classList.contains('party-cta-primary')) {
+                        dstEl.style.display = 'flex';
+                        dstEl.style.alignItems = 'center';
+                        dstEl.style.justifyContent = 'center';
+                    }
                     const srcChildren = srcEl.children;
                     const dstChildren = dstEl.children;
                     for (let i = 0; i < srcChildren.length && i < dstChildren.length; i++) {
