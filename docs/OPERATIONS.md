@@ -77,6 +77,10 @@ docker compose up -d
 
 - Rate limiting é em memória: com mais de uma réplica, cada instância tem seu
   próprio contador. Para escala horizontal, evolua para Redis/DB.
+- `TRUST_PROXY_COUNT` deve refletir quantos proxies confiáveis existem à frente
+  da API. Com `0`, o header `X-Forwarded-For` é ignorado (evita spoofing).
+- Refresh tokens são rotativos e revogáveis: cada uso invalida o anterior. Reuso
+  de um token já rotacionado encerra todas as sessões do usuário.
 - O media roda com 2 workers; o dimensionamento é por CPU/memória do container.
-- A API usa JWT stateless; revogação de sessão é feita pelo logout (limpeza dos
-  cookies) e pela expiração/rotação do refresh token.
+- O access token (cookie) tem TTL de 24h; o refresh token (30d) é rotativo e
+  revogável no banco (`refresh_session`). O logout revoga o refresh atual.

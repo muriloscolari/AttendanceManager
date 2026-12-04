@@ -33,6 +33,7 @@ type Config struct {
 	TokenEncryptionKey                 string
 	MediaServiceURL                    string
 	MediaInternalToken                 string
+	TrustProxyCount                    int
 	B2KeyID                            string
 	B2AppKey                           string
 	B2BucketName                       string
@@ -100,6 +101,7 @@ func Load() Config {
 		TokenEncryptionKey:                 os.Getenv("TOKEN_ENCRYPTION_KEY"),
 		MediaServiceURL:                    strings.TrimRight(getEnv("MEDIA_SERVICE_URL", "http://media:8000"), "/"),
 		MediaInternalToken:                 os.Getenv("MEDIA_INTERNAL_TOKEN"),
+		TrustProxyCount:                    maxInt(parseInt(os.Getenv("TRUST_PROXY_COUNT"), 0), 0),
 		B2KeyID:                            os.Getenv("B2_KEY_ID"),
 		B2AppKey:                           os.Getenv("B2_APP_KEY"),
 		B2BucketName:                       os.Getenv("B2_BUCKET_NAME"),
@@ -182,6 +184,13 @@ func (c Config) Validate() error {
 		return fmt.Errorf("invalid configuration:\n- %s", strings.Join(problems, "\n- "))
 	}
 	return nil
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func getEnv(key, fallback string) string {

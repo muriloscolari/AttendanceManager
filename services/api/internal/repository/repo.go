@@ -906,6 +906,40 @@ func (r *Repo) generateUniqueCode(ctx context.Context, table, column string, len
 	return "", errors.New("failed to generate unique code")
 }
 
+// --- Refresh sessions ---
+
+func (r *Repo) CreateRefreshSession(ctx context.Context, userID int64, tokenID string, expiresAt time.Time) error {
+	const q = `INSERT INTO refresh_session (user_id, token_id, expires_at) VALUES ($1, $2, $3)`
+	_, err := r.pool.Exec(ctx, q, userID, tokenID, expiresAt)
+	return err
+}
+
+// ConsumeRefreshSession atomically revokes a refresh token id. It returns false
+// when the token was already used, revoked or expired (reuse detection).
+func (r *Repo) ConsumeRefreshSession(ctx context.Context, userID int64, tokenID string) (bool, error) {
+	const q = `UPDATE refresh_session
+	           SET revoked_at = NOW()
+	           WHERE user_id = $1 AND token_id = $2 AND revoked_at IS NULL AND expires_at > NOW()`
+	tag, err := r.pool.Exec(ctx, q, userID, tokenID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (r *Repo) RevokeRefreshSession(ctx context.Context, userID int64, tokenID string) error {
+	const q = `UPDATE refresh_session SET revoked_at = NOW()
+	           WHERE user_id = $1 AND token_id = $2 AND revoked_at IS NULL`
+	_, err := r.pool.Exec(ctx, q, userID, tokenID)
+	return err
+}
+
+func (r *Repo) RevokeAllUserSessions(ctx context.Context, userID int64) error {
+	const q = `UPDATE refresh_session SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`
+	_, err := r.pool.Exec(ctx, q, userID)
+	return err
+}
+
 func randomFromAlphabet(length int, alphabet string) string {
 	b := make([]byte, length)
 	max := big.NewInt(int64(len(alphabet)))

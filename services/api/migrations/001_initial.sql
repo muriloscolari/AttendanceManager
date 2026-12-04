@@ -99,3 +99,17 @@ CREATE INDEX IF NOT EXISTS idx_guest_purchased_by_user_id ON guest(purchased_by_
 CREATE INDEX IF NOT EXISTS idx_party_user_id ON party(user_id);
 CREATE INDEX IF NOT EXISTS idx_party_shareable_link_id ON party(shareable_link_id);
 CREATE INDEX IF NOT EXISTS idx_mp_account_mp_user_id ON mercado_pago_account(mp_user_id);
+
+-- Refresh token rotation/revocation. Only a hash-friendly opaque id is stored,
+-- never the token itself.
+CREATE TABLE IF NOT EXISTS refresh_session (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+    token_id VARCHAR(64) UNIQUE NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_refresh_session_user_id ON refresh_session(user_id);
+CREATE INDEX IF NOT EXISTS idx_refresh_session_expires_at ON refresh_session(expires_at);

@@ -62,7 +62,9 @@ func NewServer(
 
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RealIP)
+	authLimiter := security.NewRateLimiter(10, 10)
+	paymentLimiter := security.NewRateLimiter(20, 20)
+	r.Use(security.RealIPMiddleware(s.Cfg.TrustProxyCount))
 	r.Use(middleware.Recoverer)
 	r.Use(security.SecurityHeadersMiddleware)
 	r.Use(security.MaxBodyMiddleware(s.Cfg.MaxBodyBytes))
@@ -82,8 +84,8 @@ func (s *Server) Router() http.Handler {
 	r.Get("/persistent/*", s.handleServePersistentFile)
 
 	// Auth SSR routes
-	r.HandleFunc("/auth/login", s.handleLogin)
-	r.HandleFunc("/auth/signup", s.handleSignup)
+	r.With(authLimiter.Middleware).HandleFunc("/auth/login", s.handleLogin)
+	r.With(authLimiter.Middleware).HandleFunc("/auth/signup", s.handleSignup)
 	r.With(auth.RequireAuthPage).Get("/auth/logout", s.handleLogout)
 
 	// Public & Scanner routes
@@ -100,7 +102,7 @@ func (s *Server) Router() http.Handler {
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/upload_logo", s.handleUploadLogo)
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/update_details", s.handleUpdatePartyDetails)
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/toggle_guest_count", s.handleToggleGuestCount)
-		pr.With(auth.RequireAuthPage).Post("/{partyID}/register_guest_for_payment", s.handleRegisterGuestForPayment)
+		pr.With(auth.RequireAuthPage, paymentLimiter.Middleware).Post("/{partyID}/register_guest_for_payment", s.handleRegisterGuestForPayment)
 
 		pr.Get("/qr/{qrHash}.png", s.handleServeQRCode)
 
@@ -125,8 +127,8 @@ func (s *Server) Router() http.Handler {
 	r.With(auth.RequireAuthPage).Post("/oauth/mercadopago/disconnect", s.handleMercadoPagoDisconnect)
 
 	// Payment routes
-	r.HandleFunc("/buy_ticket/owner_invite/{purchaseLinkID}", s.handleBuyTicketOwnerInvite)
-	r.HandleFunc("/buy_ticket/party/{partyID}", s.handleBuyTicketPublic)
+	r.With(paymentLimiter.Middleware).HandleFunc("/buy_ticket/owner_invite/{purchaseLinkID}", s.handleBuyTicketOwnerInvite)
+	r.With(paymentLimiter.Middleware).HandleFunc("/buy_ticket/party/{partyID}", s.handleBuyTicketPublic)
 	r.Get("/show_ticket_payment/{paymentToken}", s.handleShowTicketPayment)
 	r.Get("/payment/check_status/{paymentToken}", s.handleCheckPaymentStatus)
 	r.Post("/webhooks/abacatepay", s.handleAbacatepayWebhook)
@@ -134,9 +136,9 @@ func (s *Server) Router() http.Handler {
 
 	// Mobile / API v1 JWT endpoints
 	r.Route("/api/v1", func(ar chi.Router) {
-		ar.Post("/auth/login", s.handleAPILogin)
-		ar.Post("/auth/register", s.handleAPIRegister)
-		ar.Post("/auth/refresh", s.handleAPIRefresh)
+		ar.With(authLimiter.Middleware).Post("/auth/login", s.handleAPILogin)
+		ar.With(authLimiter.Middleware).Post("/auth/register", s.handleAPIRegister)
+		ar.With(authLimiter.Middleware).Post("/auth/refresh", s.handleAPIRefresh)
 		ar.With(auth.RequireAuthAPI).Get("/me", s.handleAPIMe)
 	})
 

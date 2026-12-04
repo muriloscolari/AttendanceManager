@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -27,6 +29,17 @@ type TokenPair struct {
 	RefreshToken string `json:"refresh_token"`
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int64  `json:"expires_in"`
+	// RefreshJTI is the identifier persisted server-side so the refresh token
+	// can be rotated and revoked. It is not part of the JSON response.
+	RefreshJTI string `json:"-"`
+}
+
+func newTokenID() (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 func GenerateTokenPair(secret string, userID int64, username string) (TokenPair, error) {
@@ -45,11 +58,17 @@ func GenerateTokenPair(secret string, userID int64, username string) (TokenPair,
 		return TokenPair{}, fmt.Errorf("sign access token: %w", err)
 	}
 
+	jti, err := newTokenID()
+	if err != nil {
+		return TokenPair{}, fmt.Errorf("generate refresh token id: %w", err)
+	}
+
 	refreshClaims := Claims{
 		UserID:    userID,
 		Username:  username,
 		TokenType: "refresh",
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        jti,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(RefreshTokenTTL)),
 		},
@@ -64,6 +83,7 @@ func GenerateTokenPair(secret string, userID int64, username string) (TokenPair,
 		RefreshToken: refreshTok,
 		TokenType:    "Bearer",
 		ExpiresIn:    int64(AccessTokenTTL.Seconds()),
+		RefreshJTI:   jti,
 	}, nil
 }
 

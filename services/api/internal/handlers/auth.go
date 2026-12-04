@@ -1,16 +1,28 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
 	"github.com/muriloscolari/attendancemanager/api/internal/repository"
 	"github.com/muriloscolari/attendancemanager/api/internal/security"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
 )
+
+func (s *Server) persistRefreshSession(ctx context.Context, userID int64, pair auth.TokenPair) {
+	if pair.RefreshJTI == "" {
+		return
+	}
+	if err := s.Repo.CreateRefreshSession(ctx, userID, pair.RefreshJTI, time.Now().Add(auth.RefreshTokenTTL)); err != nil {
+		slog.Error("failed to persist refresh session", "err", err, "user_id", userID)
+	}
+}
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if auth.UserFromContext(r.Context()) != nil {
@@ -30,6 +42,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Internal server error", http.StatusInternalServerError)
 				return
 			}
+			s.persistRefreshSession(r.Context(), user.ID, pair)
 			auth.SetAuthCookies(w, pair, s.Cfg.SessionCookieSecure)
 			target := security.SafeRedirectTarget(nextPage, r.Host, "/dashboard")
 			http.Redirect(w, r, target, http.StatusFound)
@@ -99,6 +112,7 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
+		s.persistRefreshSession(r.Context(), user.ID, pair)
 		auth.SetAuthCookies(w, pair, s.Cfg.SessionCookieSecure)
 		web.AddFlash(w, "success", "Conta criada com sucesso!", s.Cfg.SessionCookieSecure)
 		target := security.SafeRedirectTarget(nextPage, r.Host, "/dashboard")
@@ -110,6 +124,13 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(auth.RefreshCookieName); err == nil && c.Value != "" {
+		if claims, err := auth.ParseToken(s.Cfg.SecretKey, c.Value, "refresh"); err == nil {
+			if err := s.Repo.RevokeRefreshSession(r.Context(), claims.UserID, claims.ID); err != nil {
+				slog.Error("failed to revoke refresh session", "err", err, "user_id", claims.UserID)
+			}
+		}
+	}
 	auth.ClearAuthCookies(w, s.Cfg.SessionCookieSecure)
 	http.Redirect(w, r, "/", http.StatusFound)
 }
@@ -136,6 +157,7 @@ func (s *Server) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
 	}
+	s.persistRefreshSession(r.Context(), user.ID, pair)
 	writeJSON(w, http.StatusOK, pair)
 }
 
@@ -178,6 +200,7 @@ func (s *Server) handleAPIRegister(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
 	}
+	s.persistRefreshSession(r.Context(), user.ID, pair)
 	writeJSON(w, http.StatusCreated, pair)
 }
 
@@ -199,11 +222,25 @@ func (s *Server) handleAPIRefresh(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Usuário não encontrado"})
 		return
 	}
+
+	valid, err := s.Repo.ConsumeRefreshSession(r.Context(), claims.UserID, claims.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
+		return
+	}
+	if !valid {
+		// Reuse of a revoked/rotated token: invalidate every session of the user.
+		_ = s.Repo.RevokeAllUserSessions(r.Context(), claims.UserID)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Token revogado"})
+		return
+	}
+
 	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.Username)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
 	}
+	s.persistRefreshSession(r.Context(), user.ID, pair)
 	writeJSON(w, http.StatusOK, pair)
 }
 

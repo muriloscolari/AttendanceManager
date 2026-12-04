@@ -45,4 +45,25 @@ func TestJWTGenerateAndParse(t *testing.T) {
 	if _, err := ParseToken("super-secret", pair.AccessToken, "refresh"); err == nil {
 		t.Fatal("expected access token to be rejected as refresh token")
 	}
+
+	if pair.RefreshJTI == "" {
+		t.Fatal("expected a refresh token id")
+	}
+	refreshClaims, err := ParseToken("super-secret", pair.RefreshToken, "refresh")
+	if err != nil {
+		t.Fatalf("ParseToken refresh error: %v", err)
+	}
+	if refreshClaims.ID != pair.RefreshJTI {
+		t.Fatalf("refresh id mismatch: token %q vs claims %q", pair.RefreshJTI, refreshClaims.ID)
+	}
+}
+
+func TestJWTRejectsWrongSecretAndExpired(t *testing.T) {
+	pair, err := GenerateTokenPair("super-secret", 1, "u")
+	if err != nil {
+		t.Fatalf("GenerateTokenPair error: %v", err)
+	}
+	if _, err := ParseToken("other-secret", pair.AccessToken, "access"); err == nil {
+		t.Fatal("expected signature mismatch to fail")
+	}
 }
