@@ -3,6 +3,8 @@ package storage
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -117,5 +119,31 @@ func TestLocalStorageRoundTrip(t *testing.T) {
 	}
 	if _, _, err := svc.Get(context.Background(), "party_logos/logo.png"); err == nil {
 		t.Fatal("expected deleted object to be missing")
+	}
+}
+
+func pngWithDimensions(w, h uint32) []byte {
+	var out bytes.Buffer
+	out.Write([]byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a})
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr[0:4], w)
+	binary.BigEndian.PutUint32(ihdr[4:8], h)
+	ihdr[8] = 8 // bit depth
+	ihdr[9] = 2 // color type (RGB)
+	var chunk bytes.Buffer
+	_ = binary.Write(&chunk, binary.BigEndian, uint32(len(ihdr)))
+	chunk.WriteString("IHDR")
+	chunk.Write(ihdr)
+	crc := crc32.NewIEEE()
+	crc.Write([]byte("IHDR"))
+	crc.Write(ihdr)
+	_ = binary.Write(&chunk, binary.BigEndian, crc.Sum32())
+	out.Write(chunk.Bytes())
+	return out.Bytes()
+}
+
+func TestCompressAndValidateImageRejectsDecompressionBomb(t *testing.T) {
+	if _, _, _, err := CompressAndValidateImage(pngWithDimensions(50000, 50000)); err == nil {
+		t.Fatal("expected oversized dimensions to be rejected before decoding")
 	}
 }

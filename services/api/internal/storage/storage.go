@@ -28,6 +28,10 @@ const (
 	maxCacheBytes = 64 * 1024 * 1024
 	maxCacheItems = 500
 	maxLogoDim    = 1200
+	// Limites de decodificação: impedem "bombas de descompressão" (arquivo
+	// pequeno que declara dimensões enormes e esgota a memória do processo).
+	maxInputDim   = 10000
+	maxLogoPixels = 25_000_000
 )
 
 type cacheEntry struct {
@@ -170,6 +174,19 @@ func (s *Service) PresignedURL(ctx context.Context, key string, expiration time.
 
 // CompressAndValidateImage decodes, resizes if larger than 1200px, and re-encodes as PNG or JPEG.
 func CompressAndValidateImage(raw []byte) ([]byte, string, string, error) {
+	// Lê apenas o cabeçalho para validar dimensões ANTES de decodificar os
+	// pixels. image.Decode alocaria W*H*4 bytes com base no cabeçalho — um PNG
+	// minúsculo com dimensões gigantes derrubaria o processo por OOM.
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return nil, "", "", fmt.Errorf("invalid image: %w", err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > maxInputDim || cfg.Height > maxInputDim ||
+		int64(cfg.Width)*int64(cfg.Height) > maxLogoPixels {
+		return nil, "", "", errors.New("imagem com dimensões excessivas")
+	}
+
 	img, format, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, "", "", fmt.Errorf("invalid image: %w", err)

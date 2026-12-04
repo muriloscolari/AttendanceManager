@@ -26,13 +26,33 @@ func init() {
 	}
 	if !pongo2.FilterExists("tojson") {
 		_ = pongo2.RegisterFilter("tojson", func(in *pongo2.Value, _ *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
-			b, err := json.Marshal(in.Interface())
-			if err != nil {
-				return pongo2.AsSafeValue("null"), nil
-			}
-			return pongo2.AsSafeValue(string(b)), nil
+			// json.Marshal já escapa <, > e &, mas NÃO escapa aspas simples.
+			// Como o resultado é marcado como "safe", ele é injetado cru no HTML;
+			// dentro de um atributo com aspas simples isso permitiria quebrar o
+			// atributo e injetar markup (XSS armazenado). Escapamos também ' e
+			// os separadores de linha Unicode para tornar o filtro seguro em
+			// qualquer contexto de atributo ou <script>.
+			return pongo2.AsSafeValue(htmlSafeJSON(in.Interface())), nil
 		})
 	}
+}
+
+// htmlSafeJSON serializes v to JSON that is safe to embed raw in HTML
+// attributes (single- or double-quoted) and <script> blocks.
+func htmlSafeJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "null"
+	}
+	r := strings.NewReplacer(
+		"<", `\u003c`,
+		">", `\u003e`,
+		"&", `\u0026`,
+		"'", `\u0027`,
+		"\u2028", `\u2028`,
+		"\u2029", `\u2029`,
+	)
+	return r.Replace(string(b))
 }
 
 // GoogleMapsURL builds a Google Maps search URL for a free-form location.

@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,5 +42,15 @@ func TestVerifyWebhookAuth(t *testing.T) {
 	reqBad.Header.Set("X-Webhook-Signature", "sha256=deadbeef")
 	if VerifyWebhookAuth(reqBad, body, secret) {
 		t.Fatal("expected invalid signature to fail")
+	}
+}
+
+func TestChargeDataIncludesAuthoritativeAmount(t *testing.T) {
+	var d ChargeData
+	if err := json.Unmarshal([]byte(`{"id":"tx","status":"PAID","amount":2500}`), &d); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if d.Amount == nil || *d.Amount != 2500 {
+		t.Fatalf("expected amount 2500, got %v", d.Amount)
 	}
 }

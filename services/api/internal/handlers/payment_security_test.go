@@ -101,3 +101,24 @@ func TestWebhooksFailClosedWithoutValidSignature(t *testing.T) {
 		t.Fatalf("abacate webhook with wrong secret = %d", code)
 	}
 }
+
+func TestResolveMPConnectUserIDUsesSignedDataID(t *testing.T) {
+	cases := []struct {
+		name    string
+		dataID  string
+		payload map[string]any
+		wantID  string
+		wantOK  bool
+	}{
+		{"signed id only", "111222", map[string]any{}, "111222", true},
+		{"matching body", "111222", map[string]any{"user_id": "111222"}, "111222", true},
+		{"mismatched body is rejected", "111222", map[string]any{"user_id": "999999"}, "", false},
+		{"missing signed id is rejected", "", map[string]any{"user_id": "999999"}, "", false},
+	}
+	for _, tc := range cases {
+		got, ok := resolveMPConnectUserID(tc.dataID, tc.payload)
+		if got != tc.wantID || ok != tc.wantOK {
+			t.Fatalf("%s: got (%q,%v) want (%q,%v)", tc.name, got, ok, tc.wantID, tc.wantOK)
+		}
+	}
+}

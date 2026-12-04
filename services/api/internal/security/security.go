@@ -32,9 +32,43 @@ func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		h.Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
+		h.Set("X-Permitted-Cross-Domain-Policies", "none")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Content-Security-Policy", csp)
+		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		if isSensitivePath(r.URL.Path) {
+			h.Set("Cache-Control", "no-store, max-age=0")
+			h.Set("Pragma", "no-cache")
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// sensitivePrefixes never get stored by browsers, CDNs or proxies because they
+// may contain payment tokens, tickets or personal data.
+var sensitivePrefixes = []string{
+	"/dashboard",
+	"/my_invitations",
+	"/complete_profile",
+	"/party/",
+	"/payment/",
+	"/show_ticket_payment/",
+	"/buy_ticket/",
+	"/integrations/",
+	"/oauth/mercadopago/",
+	"/scanner",
+	"/api/v1/",
+}
+
+func isSensitivePath(path string) bool {
+	for _, prefix := range sensitivePrefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func MaxBodyMiddleware(maxBytes int64) func(http.Handler) http.Handler {

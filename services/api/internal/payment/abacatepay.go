@@ -30,6 +30,10 @@ type ChargeData struct {
 	BRCode       string `json:"brCode"`
 	BRCodeBase64 string `json:"brCodeBase64"`
 	Status       string `json:"status"`
+	// Amount é o valor autoritativo (em centavos) informado pela API no
+	// endpoint /transparents/check. Usado para conferir o pagamento sem
+	// confiar em campos do corpo do webhook.
+	Amount *int64 `json:"amount"`
 }
 
 type AbacateClient struct {

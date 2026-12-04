@@ -1,6 +1,7 @@
 package security
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -63,5 +64,33 @@ func TestCSRFMiddleware(t *testing.T) {
 	handler.ServeHTTP(rec3, req3)
 	if rec3.Code != http.StatusOK {
 		t.Fatalf("expected 200 on exempt webhook, got %d", rec3.Code)
+	}
+}
+
+func TestSecurityHeadersAndNoStore(t *testing.T) {
+	handler := SecurityHeadersMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/show_ticket_payment/token", nil)
+	req.TLS = &tls.ConnectionState{}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Header().Get("Strict-Transport-Security") == "" {
+		t.Fatal("expected HSTS header on HTTPS request")
+	}
+	if rec.Header().Get("Cache-Control") != "no-store, max-age=0" {
+		t.Fatalf("expected no-store on sensitive path, got %q", rec.Header().Get("Cache-Control"))
+	}
+	if rec.Header().Get("X-Permitted-Cross-Domain-Policies") != "none" {
+		t.Fatal("expected X-Permitted-Cross-Domain-Policies")
+	}
+
+	reqPublic := httptest.NewRequest(http.MethodGet, "/about", nil)
+	recPublic := httptest.NewRecorder()
+	handler.ServeHTTP(recPublic, reqPublic)
+	if recPublic.Header().Get("Cache-Control") == "no-store, max-age=0" {
+		t.Fatal("public page should remain cacheable")
 	}
 }

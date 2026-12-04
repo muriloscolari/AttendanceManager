@@ -290,9 +290,9 @@ func (s *Server) checkProviderStatus(ctx context.Context, party models.Party, gu
 	st := strings.ToUpper(data.Status)
 	switch st {
 	case "PAID", "APPROVED":
-		return payment.PaymentStatusResult{Status: "PAID", RawStatus: st}, nil
+		return payment.PaymentStatusResult{Status: "PAID", RawStatus: st, AmountCents: data.Amount}, nil
 	case "EXPIRED", "CANCELLED":
-		return payment.PaymentStatusResult{Status: "EXPIRED", RawStatus: st}, nil
+		return payment.PaymentStatusResult{Status: "EXPIRED", RawStatus: st, AmountCents: data.Amount}, nil
 	default:
 		return payment.PaymentStatusResult{Status: st, RawStatus: st}, nil
 	}
@@ -1125,6 +1125,21 @@ func (s *Server) handleCheckPaymentStatus(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// resolveMPConnectUserID returns the Mercado Pago account id from the signed
+// data.id. The webhook body is not covered by x-signature, so a body user_id is
+// only accepted when it matches the signed data.id.
+func resolveMPConnectUserID(dataID string, payload map[string]any) (string, bool) {
+	mpUserID := strings.TrimSpace(dataID)
+	bodyUserID := strings.TrimSpace(payment.AnyToString(payload["user_id"]))
+	if bodyUserID != "" && mpUserID != "" && bodyUserID != mpUserID {
+		return "", false
+	}
+	if mpUserID == "" {
+		return "", false
+	}
+	return mpUserID, true
+}
+
 func (s *Server) handleMercadoPagoWebhook(w http.ResponseWriter, r *http.Request) {
 	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 1024*1024))
 	if err != nil {
@@ -1171,12 +1186,18 @@ func (s *Server) handleMercadoPagoWebhook(w http.ResponseWriter, r *http.Request
 	action := strings.ToLower(payment.AnyToString(payload["action"]))
 
 	if topic == "mp-connect" {
-		mpUserID := strings.TrimSpace(payment.AnyToString(payload["user_id"]))
-		if mpUserID == "" {
-			mpUserID = strings.TrimSpace(dataID)
+		// A assinatura x-signature cobre apenas data.id/x-request-id/ts. O corpo
+		// do webhook não é assinado, então `user_id` do body não pode autorizar a
+		// desativação de uma conta (replay com corpo adulterado). Usamos somente
+		// o data.id assinado e rejeitamos divergência com o user_id do corpo.
+		mpUserID, ok := resolveMPConnectUserID(dataID, payload)
+		if !ok {
+			slog.Warn("mp-connect ignorado: data.id assinado ausente ou divergente do corpo")
+			writeJSON(w, http.StatusOK, map[string]string{"status": "received"})
+			return
 		}
-		if mpUserID != "" && (strings.Contains(action, "deauthorized") || strings.Contains(action, "unlink") ||
-			strings.Contains(action, "revoked") || action == "deleted") {
+		if strings.Contains(action, "deauthorized") || strings.Contains(action, "unlink") ||
+			strings.Contains(action, "revoked") || action == "deleted" {
 			_ = s.Repo.DeactivateMercadoPagoAccountByMPUserID(r.Context(), mpUserID)
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "received"})
@@ -1300,7 +1321,15 @@ func (s *Server) handleAbacatepayWebhook(w http.ResponseWriter, r *http.Request)
 	if guest.PurchasePriceCents != nil {
 		expectedCents = *guest.PurchasePriceCents
 	}
-	if expectedCents > 0 && hasPaidAmount && paidAmountCents < expectedCents {
+	// O valor do corpo do webhook só é confiável quando a autenticação por HMAC
+	// cobre o body. Preferimos sempre o valor devolvido pela API do provedor e,
+	// quando ele não vier, usamos o valor do corpo. Sem valor conhecido, um
+	// ingresso pago nunca é liberado (fail-closed).
+	authoritativeCents := providerStatus.Amount
+	if authoritativeCents == nil && hasPaidAmount {
+		authoritativeCents = &paidAmountCents
+	}
+	if expectedCents > 0 && (authoritativeCents == nil || *authoritativeCents < expectedCents) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"status": "error", "message": "Amount mismatch"})
 		return
 	}

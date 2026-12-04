@@ -5,6 +5,10 @@ from pathlib import Path
 import qrcode
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+# Defense in depth: o API já valida/redimensiona logos, mas o serviço de mídia
+# também recusa imagens que tentariam esgotar memória (decompression bombs).
+Image.MAX_IMAGE_PIXELS = 25_000_000
+
 ALLOWED_FONTS = frozenset({
     "Birthstone-Regular",
     "Ephesis-Regular",
