@@ -467,3 +467,40 @@ func TestTicketOrderLifecycle(t *testing.T) {
 		t.Fatalf("expired order should release slots: %v", err)
 	}
 }
+
+func TestDeletePartyCascadesGuestsAndCollaborators(t *testing.T) {
+	repo := testRepo(t)
+	ctx := context.Background()
+
+	owner, err := repo.CreateUser(ctx, "Cascade", "Owner", "cascade-owner@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	collab, err := repo.CreateUser(ctx, "Cascade", "Collab", "cascade-collab@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create collaborator: %v", err)
+	}
+	party, err := repo.CreateParty(ctx, "Cascade Party", owner.ID)
+	if err != nil {
+		t.Fatalf("create party: %v", err)
+	}
+	if _, err := repo.AddCollaborator(ctx, party.ID, collab.ID); err != nil {
+		t.Fatalf("add collaborator: %v", err)
+	}
+	if _, err := repo.CreateFreeGuest(ctx, party.ID, owner.ID, "Guest", nil, "not_applicable", 0); err != nil {
+		t.Fatalf("create guest: %v", err)
+	}
+	if err := repo.DeleteParty(ctx, party.ID); err != nil {
+		t.Fatalf("delete party: %v", err)
+	}
+	if _, err := repo.GetPartyByID(ctx, party.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("party should be gone, got %v", err)
+	}
+	guests, err := repo.ListAllGuestsForExport(ctx, party.ID)
+	if err != nil {
+		t.Fatalf("list guests: %v", err)
+	}
+	if len(guests) != 0 {
+		t.Fatalf("guests should be cascaded, got %d", len(guests))
+	}
+}
