@@ -359,16 +359,30 @@
                     dstEl.style.textAlign = cs.textAlign;
                     dstEl.style.boxShadow = 'none';
                     dstEl.style.backgroundImage = 'none';
+                    if (dstEl.classList && dstEl.classList.contains('party-meta-icon')) {
+                        dstEl.style.display = 'block';
+                        dstEl.style.textAlign = 'center';
+                        dstEl.style.lineHeight = '34px';
+                    }
                     if (dstEl.classList && dstEl.classList.contains('party-cta-primary')) {
-                        dstEl.style.display = 'flex';
-                        dstEl.style.alignItems = 'center';
-                        dstEl.style.justifyContent = 'center';
+                        dstEl.style.display = 'block';
+                        dstEl.style.textAlign = 'center';
+                        dstEl.style.height = '48px';
+                        dstEl.style.lineHeight = '48px';
+                    }
+                    if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
+                        dstEl.style.lineHeight = '48px';
+                        dstEl.style.verticalAlign = 'middle';
                     }
                     if (dstEl.tagName === 'I') {
-                        dstEl.style.lineHeight = '1';
                         dstEl.style.display = 'inline-block';
-                        if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
+                        if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-meta-icon')) {
+                            dstEl.style.lineHeight = '34px';
+                            dstEl.style.verticalAlign = 'middle';
+                        } else if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
                             dstEl.style.marginRight = '8px';
+                        } else {
+                            dstEl.style.lineHeight = '1';
                         }
                     }
                     const srcChildren = srcEl.children;
