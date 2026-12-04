@@ -527,3 +527,78 @@ def test_free_guest_checkin_allowed_in_paid_party(app_env, client):
     scan_res = client.post(f"/party/api/{party.id}/guests/{qr_hash}/enter")
     assert scan_res.status_code == 200
     assert scan_res.get_json()["entered"] is True
+
+
+def test_mp_connect_does_not_trust_unsigned_body_user_id(app_env, client):
+    owner = _create_user("owner_conn", "owner_conn@test.com")
+    acc = _link_mp_account(owner, mp_user_id="111222", mp_email="conn@mp.test")
+
+    now_ts = int(time.time())
+    sig = _sign_mp_webhook("wh_secret_mp_123", "111222", "req-conn", now_ts)
+
+    # data.id assinado = 111222, mas o corpo (não assinado) aponta para outra conta.
+    res = client.post(
+        "/webhooks/mercadopago?data.id=111222",
+        headers={"x-signature": sig, "x-request-id": "req-conn"},
+        json={
+            "type": "mp-connect",
+            "action": "application.deauthorized",
+            "user_id": 999999,
+            "data": {"id": "999999"},
+        },
+    )
+    assert res.status_code == 200
+    db.session.refresh(acc)
+    assert acc.is_active is True
+
+
+def test_abacatepay_webhook_uses_authoritative_provider_amount(app_env, client, monkeypatch):
+    owner = _create_user("owner_ab2", "owner_ab2@test.com")
+    party = _create_party(owner, ticket_price=25.0, allow_public=True)
+    guest = Guest(
+        name="Abacate Curto",
+        qr_hash="QR_AB_SHORT_1",
+        party_id=party.id,
+        added_by_user_id=owner.id,
+        payment_status="pending",
+        payment_provider="abacatepay",
+        payment_charge_id="pix_short_123",
+        purchase_price=25.0,
+    )
+    db.session.add(guest)
+    db.session.commit()
+
+    # Provedor (autoritativo) informa R$ 1,00, embora o corpo não assinado diga R$ 25,00.
+    monkeypatch.setattr(
+        "app.services.payments.abacatepay.requests.get",
+        lambda *a, **kw: _MockResponse(200, {"data": {"status": "PAID", "amount": 100}}),
+    )
+
+    res = client.post(
+        "/webhooks/abacatepay?secret=abacate_wh_secret",
+        json={"event": "pix_qr_code.paid", "data": {"id": "pix_short_123", "amount": 2500}},
+    )
+    assert res.status_code == 400
+    db.session.refresh(guest)
+    assert guest.payment_status == "pending"
+
+
+def test_sliding_window_rate_limiter_blocks_excess():
+    from app.services.ratelimit import SlidingWindowRateLimiter
+
+    limiter = SlidingWindowRateLimiter(max_events=2, window_seconds=60)
+    assert limiter.is_allowed("client-a") is True
+    assert limiter.is_allowed("client-a") is True
+    assert limiter.is_allowed("client-a") is False
+    assert limiter.is_allowed("client-b") is True
+
+
+def test_security_headers_and_no_store_on_sensitive_routes(app_env, client):
+    res = client.get("/", base_url="https://qrpass.test")
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+    assert res.headers["X-Frame-Options"] == "DENY"
+    assert res.headers["Cross-Origin-Opener-Policy"] == "same-origin"
+    assert "max-age=31536000" in res.headers.get("Strict-Transport-Security", "")
+
+    res2 = client.get("/payment/check_status/unknown-token", base_url="https://qrpass.test")
+    assert res2.headers["Cache-Control"].startswith("no-store")

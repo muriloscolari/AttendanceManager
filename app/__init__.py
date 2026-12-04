@@ -2,15 +2,41 @@ from datetime import datetime
 from dotenv import load_dotenv
 load_dotenv()
 
-from flask import Flask
+from flask import Flask, request
+from flask_login import current_user
 from werkzeug.middleware.proxy_fix import ProxyFix
 from app.config import Config
 from app.extensions import db, login_manager, migrate, csrf
 from app.utils import generate_google_maps_url
 
+# Endpoints/rotas que carregam tokens de pagamento, ingressos ou dados pessoais
+# e por isso nunca devem ser armazenados em cache (navegador/CDN/proxy).
+_NO_STORE_PREFIXES = (
+    '/payment/',
+    '/show_ticket_payment/',
+    '/buy_ticket/',
+    '/party/qr/',
+    '/party/api/',
+    '/integrations/',
+    '/my_invitations',
+    '/complete_profile',
+    '/scanner',
+    '/dashboard',
+)
+
+_SECRET_KEY_ERROR = (
+    "SECRET_KEY não configurada. Defina uma chave forte (ex.: openssl rand -hex 32) "
+    "antes de iniciar a aplicação; sem ela as sessões não podem ser assinadas com segurança."
+)
+
+
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
+
+    # Fail-closed: nunca iniciar em produção sem chave de assinatura de sessão.
+    if not app.config.get('TESTING') and not app.config.get('SECRET_KEY'):
+        raise RuntimeError(_SECRET_KEY_ERROR)
 
     trust_proxies = int(app.config.get('TRUST_PROXY_COUNT') or 0)
     if trust_proxies > 0:
@@ -37,6 +63,19 @@ def create_app(config_class=Config):
         response.headers.setdefault('X-Frame-Options', 'DENY')
         response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
         response.headers.setdefault('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
+        response.headers.setdefault('X-Permitted-Cross-Domain-Policies', 'none')
+        response.headers.setdefault('Cross-Origin-Opener-Policy', 'same-origin')
+        if request.is_secure:
+            response.headers.setdefault(
+                'Strict-Transport-Security',
+                'max-age=31536000; includeSubDomains',
+            )
+
+        if request.endpoint != 'static':
+            sensitive_path = request.path.startswith(_NO_STORE_PREFIXES)
+            if sensitive_path or current_user.is_authenticated:
+                response.headers.setdefault('Cache-Control', 'no-store, max-age=0')
+                response.headers.setdefault('Pragma', 'no-cache')
         response.headers.setdefault(
             'Content-Security-Policy',
             "default-src 'self'; "

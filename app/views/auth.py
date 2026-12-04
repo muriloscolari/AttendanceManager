@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, redirect, url_for, flash, request
 from flask_login import login_user, logout_user, login_required, current_user
 from app.models import User
 from app.extensions import db
+from app.services.ratelimit import login_limiter, signup_limiter, rate_limit_allows
 from app.views import safe_redirect_target
 
 bp = Blueprint('auth', __name__)
@@ -14,6 +15,10 @@ def login():
     next_page = request.args.get('next')
 
     if request.method == 'POST':
+        if not rate_limit_allows(login_limiter):
+            flash('Muitas tentativas de login. Aguarde alguns minutos e tente novamente.', 'danger')
+            return render_template('login.html'), 429
+
         email = (request.form.get('email') or '').strip().lower()
         password = request.form.get('password') or ''
         user = User.query.filter_by(email=email).first()
@@ -31,6 +36,10 @@ def signup():
     next_page = request.args.get('next')
 
     if request.method == 'POST':
+        if not rate_limit_allows(signup_limiter):
+            flash('Muitas tentativas de cadastro. Aguarde alguns minutos e tente novamente.', 'danger')
+            return render_template('signup.html'), 429
+
         username = (request.form.get('username') or '').strip()
         email = (request.form.get('email') or '').strip().lower()
         password = request.form.get('password') or ''

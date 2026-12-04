@@ -14,6 +14,10 @@ MAX_IMAGE_WIDTH = 10000
 MAX_IMAGE_PIXELS = 25_000_000
 JPEG_QUALITY = 85
 
+# Torna o limite explícito para o Pillow, que passa a recusar imagens
+# "bomba de descompressão" (DecompressionBombError) antes de alocar memória.
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
 # Cache settings (adjustable for VPS with limited resources)
 CACHE_MAX_SIZE_BYTES = 50 * 1024 * 1024  # 50MB max total cache size
 CACHE_MAX_ITEMS = 100  # Max 100 images in cache

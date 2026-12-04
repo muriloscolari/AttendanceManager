@@ -29,6 +29,7 @@ from app.services.payments.mercadopago import (
     MercadoPagoOAuthService,
     verify_mercadopago_webhook_signature,
 )
+from app.services.ratelimit import payment_limiter, rate_limit_allows
 from app.utils import (
     generate_unique_code,
     save_base64_as_png,
@@ -264,6 +265,9 @@ def mercadopago_disconnect():
 def register_guest_for_payment(party_id):
     party = db.session.get(Party, party_id) or abort(404)
     check_collaboration_permission(party)
+    if not rate_limit_allows(payment_limiter):
+        return jsonify({'status': 'error', 'message': 'Muitas tentativas. Tente novamente em alguns minutos.'}), 429
+
     data = request.get_json(silent=True) or {}
     guest_name = str(data.get('guest_name_for_payment', '')).strip()
 
@@ -402,6 +406,13 @@ def buy_ticket_owner_invite(purchase_link_id):
                                    mp_unavailable=True)
 
         if request.method == 'POST':
+            if not rate_limit_allows(payment_limiter):
+                flash('Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.', 'danger')
+                return render_template(
+                    'buy_ticket_owner_invite.html', guest=guest, party=party,
+                    ticket_price_display=f"{party.ticket_price:.2f}".replace('.', ','),
+                ), 429
+
             payer_email = (request.form.get('payer_email') or '').strip().lower()
             payer_tax_id = (request.form.get('payer_tax_id') or '').strip()
             valid_doc, _, doc_digits = is_valid_cpf_or_cnpj(payer_tax_id)
@@ -487,6 +498,13 @@ def buy_ticket_public(party_id):
     if not party.allow_public_purchase:
         flash('Compra de ingressos online não está disponível para este evento.', 'info')
         return redirect(url_for('public.public_party_page', shareable_link_id=party.shareable_link_id))
+
+    if request.method == 'POST' and not rate_limit_allows(payment_limiter):
+        flash('Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.', 'danger')
+        return render_template(
+            'buy_ticket_public.html', party=party,
+            ticket_price_display=f"{party.ticket_price:.2f}".replace('.', ','),
+        ), 429
 
     if not current_user.is_authenticated:
         flash('Faça login ou cadastre-se para comprar seu ingresso.', 'info')
@@ -712,8 +730,22 @@ def mercadopago_webhook():
 
     # Desvinculação / revogação de conta OAuth pelo painel do vendedor no Mercado Pago
     if topic == 'mp-connect':
-        mp_user_id = str(payload.get('user_id') or data_id or '').strip()
-        if mp_user_id and ('deauthorized' in action or 'unlink' in action or 'revoked' in action or action == 'deleted'):
+        # A assinatura x-signature cobre apenas `data.id`, `x-request-id` e `ts`.
+        # O corpo do webhook NÃO é assinado, então `user_id` do body não pode
+        # autorizar a desativação de uma conta. Usamos somente o data_id assinado.
+        mp_user_id = str(data_id or '').strip()
+        body_user_id = str(payload.get('user_id') or '').strip()
+        if body_user_id and mp_user_id and body_user_id != mp_user_id:
+            current_app.logger.warning(
+                "Webhook mp-connect ignorado: user_id do corpo diverge do data.id assinado."
+            )
+            return jsonify({'status': 'received'}), 200
+        if not mp_user_id:
+            current_app.logger.warning(
+                "Webhook mp-connect ignorado: ausência de data.id assinado."
+            )
+            return jsonify({'status': 'received'}), 200
+        if 'deauthorized' in action or 'unlink' in action or 'revoked' in action or action == 'deleted':
             account = MercadoPagoAccount.query.filter_by(mp_user_id=mp_user_id).first()
             if account:
                 account.is_active = False
@@ -848,9 +880,15 @@ def abacatepay_webhook():
     expected_cents = int(round(float(
         guest.purchase_price if guest.purchase_price is not None else guest.party.ticket_price or 0
     ) * 100))
-    if expected_cents > 0 and isinstance(paid_amount, (int, float)) and int(paid_amount) < expected_cents:
-        current_app.logger.warning(f"Webhook rejeitado: valor pago menor que o esperado para {transaction_id}.")
-        return jsonify({'status': 'error', 'message': 'Amount mismatch'}), 400
+    # Prefere o valor informado pelo provedor (consultado via API); o campo
+    # `paidAmount` do corpo só é confiável quando a assinatura HMAC cobre o body.
+    authoritative_amount = status_result.amount_cents
+    if authoritative_amount is None:
+        authoritative_amount = paid_amount
+    if expected_cents > 0:
+        if not isinstance(authoritative_amount, (int, float)) or int(authoritative_amount) < expected_cents:
+            current_app.logger.warning(f"Webhook rejeitado: valor pago ausente/inferior ao esperado para {transaction_id}.")
+            return jsonify({'status': 'error', 'message': 'Amount mismatch'}), 400
 
     _apply_status_transition(guest.id, status_result)
     current_app.logger.info(f"Pagamento confirmado via webhook AbacatePay para {guest.name} (Festa: {guest.party.name})")
