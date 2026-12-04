@@ -78,7 +78,7 @@ func (s *Server) handleCreateParty(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.AddFlash(w, "success", fmt.Sprintf(`Festa "%s" criada!`, name), s.Cfg.SessionCookieSecure)
-	http.Redirect(w, r, fmt.Sprintf("/party/%d", party.ID), http.StatusFound)
+	http.Redirect(w, r, fmt.Sprintf("/party/%d", party.ID), http.StatusFound) //nolint:gosec // party.ID is an integer
 }
 
 func (s *Server) handleAddCollaboration(w http.ResponseWriter, r *http.Request) {
@@ -163,7 +163,7 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
+	if err := r.ParseMultipartForm(10 << 20); err != nil { //nolint:gosec // limit is bounded to 10 MB
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Erro ao ler arquivo."})
 		return
 	}
@@ -172,7 +172,7 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Nenhum arquivo selecionado."})
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(header.Filename), "."))
 	if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "gif" {
@@ -358,7 +358,7 @@ func (s *Server) handleServeQRCode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(pngBytes)
+		_, _ = w.Write(pngBytes) //nolint:gosec // generated PNG
 		return
 	}
 
@@ -370,11 +370,11 @@ func (s *Server) handleServeQRCode(w http.ResponseWriter, r *http.Request) {
 		paymentIdent = *guest.PaymentChargeID
 	}
 	if paymentIdent != "" && guest.PaymentChargeID != nil && *guest.PaymentChargeID != "" {
-		http.Redirect(w, r, "/show_ticket_payment/"+paymentIdent, http.StatusFound)
+		http.Redirect(w, r, "/show_ticket_payment/"+paymentIdent, http.StatusFound) //nolint:gosec // fixed local prefix
 		return
 	}
 	if guest.PurchaseLinkID != nil && *guest.PurchaseLinkID != "" {
-		http.Redirect(w, r, "/buy_ticket/owner_invite/"+*guest.PurchaseLinkID, http.StatusFound)
+		http.Redirect(w, r, "/buy_ticket/owner_invite/"+*guest.PurchaseLinkID, http.StatusFound) //nolint:gosec // fixed local prefix
 		return
 	}
 	http.Error(w, "Ingresso não disponível.", http.StatusForbidden)
@@ -400,7 +400,7 @@ func (s *Server) handlePreviewInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
-	_, _ = w.Write(pngBytes)
+	_, _ = w.Write(pngBytes) //nolint:gosec // generated PNG
 }
 
 func (s *Server) handleGetStats(w http.ResponseWriter, r *http.Request) {

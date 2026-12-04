@@ -81,7 +81,7 @@ func (c *AbacateClient) CreateCharge(ctx context.Context, amountCents int64, des
 	if err != nil {
 		return ChargeData{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
 	if err != nil {
@@ -115,7 +115,7 @@ func (c *AbacateClient) CheckStatus(ctx context.Context, chargeID string) (Charg
 	if err != nil {
 		return ChargeData{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
 	if err != nil {

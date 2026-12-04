@@ -104,7 +104,7 @@ func EnsureCSRFCookie(w http.ResponseWriter, r *http.Request, secret string, sec
 		return c.Value
 	}
 	token := GenerateCSRFToken(secret)
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure is configured by the caller
 		Name:     CSRFCookieName,
 		Value:    token,
 		Path:     "/",

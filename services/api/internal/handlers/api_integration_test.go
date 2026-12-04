@@ -98,7 +98,7 @@ func doJSON(t *testing.T, client *http.Client, url, method, body string, headers
 	if err != nil {
 		t.Fatalf("request: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	buf := new(bytes.Buffer)
 	_, _ = buf.ReadFrom(resp.Body)
 	return resp, buf.Bytes()

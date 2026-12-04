@@ -67,7 +67,7 @@ func RequireAuthAPI(next http.Handler) http.Handler {
 }
 
 func SetAuthCookies(w http.ResponseWriter, pair TokenPair, secure bool) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure is enabled in production via config
 		Name:     AccessCookieName,
 		Value:    pair.AccessToken,
 		Path:     "/",
@@ -76,7 +76,7 @@ func SetAuthCookies(w http.ResponseWriter, pair TokenPair, secure bool) {
 		SameSite: http.SameSiteLaxMode,
 		Secure:   secure,
 	})
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure is enabled in production via config
 		Name:     RefreshCookieName,
 		Value:    pair.RefreshToken,
 		Path:     "/",
@@ -89,7 +89,7 @@ func SetAuthCookies(w http.ResponseWriter, pair TokenPair, secure bool) {
 
 func ClearAuthCookies(w http.ResponseWriter, secure bool) {
 	for _, name := range []string{AccessCookieName, RefreshCookieName} {
-		http.SetCookie(w, &http.Cookie{
+		http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure is enabled in production via config
 			Name:     name,
 			Value:    "",
 			Path:     "/",

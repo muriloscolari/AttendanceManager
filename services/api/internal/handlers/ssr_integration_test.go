@@ -26,10 +26,10 @@ func noRedirectClient(t *testing.T, tsURL string, userID int64, csrf string) *ht
 	if err != nil {
 		t.Fatalf("token pair: %v", err)
 	}
-	jar.SetCookies(base, []*http.Cookie{
-		{Name: auth.AccessCookieName, Value: pair.AccessToken, Path: "/"},
-		{Name: auth.RefreshCookieName, Value: pair.RefreshToken, Path: "/"},
-		{Name: security.CSRFCookieName, Value: csrf, Path: "/"},
+	jar.SetCookies(base, []*http.Cookie{ //nolint:gosec // test fixture
+		{Name: auth.AccessCookieName, Value: pair.AccessToken, Path: "/"},   //nolint:gosec // test fixture
+		{Name: auth.RefreshCookieName, Value: pair.RefreshToken, Path: "/"}, //nolint:gosec // test fixture
+		{Name: security.CSRFCookieName, Value: csrf, Path: "/"},             //nolint:gosec // test fixture
 	})
 	return &http.Client{
 		Jar:           jar,
@@ -82,7 +82,7 @@ func TestSSRPartyFlow(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GET %s: %v", path, err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("GET %s = %d", path, resp.StatusCode)
 		}
@@ -92,7 +92,7 @@ func TestSSRPartyFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET /: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("GET / = %d", resp.StatusCode)
 	}
@@ -102,7 +102,7 @@ func TestSSRPartyFlow(t *testing.T) {
 		t.Fatalf("create party = %d", resp.StatusCode)
 	}
 	location := resp.Header.Get("Location")
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if !strings.HasPrefix(location, "/party/") {
 		t.Fatalf("unexpected redirect: %s", location)
 	}
@@ -115,7 +115,7 @@ func TestSSRPartyFlow(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("party manager = %d", resp.StatusCode)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 
 	// Guest CRUD and check-in through the JSON API.
 	guestReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/party/api/"+partyID+"/guests", strings.NewReader(`{"name":"Convidado Teste"}`))
@@ -132,7 +132,7 @@ func TestSSRPartyFlow(t *testing.T) {
 		QRHash string `json:"qr_hash"`
 	}
 	_ = json.NewDecoder(resp.Body).Decode(&guest)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if guest.QRHash == "" {
 		t.Fatal("guest qr_hash missing")
 	}
@@ -156,7 +156,7 @@ func TestSSRPartyFlow(t *testing.T) {
 			t.Fatalf("%s %s: %v", tc.method, tc.path, err)
 		}
 		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != tc.want {
 			t.Fatalf("%s %s = %d (%s)", tc.method, tc.path, resp.StatusCode, body)
 		}
@@ -174,7 +174,7 @@ func TestSSRPartyFlow(t *testing.T) {
 			IsNewEntry bool `json:"is_new_entry"`
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&payload)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK || payload.IsNewEntry != wantNew {
 			t.Fatalf("enter %d = %d new=%v", i, resp.StatusCode, payload.IsNewEntry)
 		}
@@ -192,7 +192,7 @@ func TestSSRPartyFlow(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid font = %d", resp.StatusCode)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 
 	// Public page and scanner.
 	party, err := srv.Repo.GetPartyByID(context.Background(), 1)
@@ -206,10 +206,10 @@ func TestSSRPartyFlow(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("public page = %d", resp.StatusCode)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 
 	base, _ := url.Parse(ts.URL)
-	client.Jar.SetCookies(base, []*http.Cookie{{Name: "party_code", Value: party.PartyCode, Path: "/"}})
+	client.Jar.SetCookies(base, []*http.Cookie{{Name: "party_code", Value: party.PartyCode, Path: "/"}}) //nolint:gosec // test fixture
 	resp, err = client.Get(ts.URL + "/scanner")
 	if err != nil {
 		t.Fatalf("scanner: %v", err)
@@ -217,7 +217,7 @@ func TestSSRPartyFlow(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("scanner = %d", resp.StatusCode)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 
 	// Cleanup endpoint.
 	delReq, _ := http.NewRequest(http.MethodDelete, ts.URL+"/party/api/"+partyID+"/guests/"+guest.QRHash, nil)
@@ -229,5 +229,5 @@ func TestSSRPartyFlow(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("delete guest = %d", resp.StatusCode)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 }

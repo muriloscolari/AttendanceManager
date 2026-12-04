@@ -63,7 +63,7 @@ func (c *Client) Health(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("media health check: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("media health check returned %d", resp.StatusCode)
 	}
@@ -122,7 +122,7 @@ func (c *Client) postBytes(ctx context.Context, path string, payload any) ([]byt
 	if err != nil {
 		return nil, fmt.Errorf("media service call %s: %w", path, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 25*1024*1024))
 	if err != nil {

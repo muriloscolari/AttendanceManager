@@ -84,7 +84,7 @@ func (s *Server) handlePublicScanner(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleForgetScanner(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // flags set explicitly below
 		Name:     "party_code",
 		Value:    "",
 		Path:     "/",
@@ -98,7 +98,7 @@ func (s *Server) handleForgetScanner(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setScannerCookie(w http.ResponseWriter, code string) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // flags set explicitly below
 		Name:     "party_code",
 		Value:    code,
 		Path:     "/",

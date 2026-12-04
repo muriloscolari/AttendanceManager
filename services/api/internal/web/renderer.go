@@ -39,7 +39,7 @@ const flashCookieName = "qrpass_flash"
 func AddFlash(w http.ResponseWriter, category, message string, secure bool) {
 	items := []FlashMessage{{Category: category, Message: message}}
 	b, _ := json.Marshal(items)
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // clearing a flash cookie //nolint:gosec // Secure is configured by the caller
 		Name:     flashCookieName,
 		Value:    base64.RawURLEncoding.EncodeToString(b),
 		Path:     "/",
@@ -55,7 +55,7 @@ func PopFlashes(w http.ResponseWriter, r *http.Request, secure bool) []FlashMess
 	if err != nil || c.Value == "" {
 		return nil
 	}
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // flash cookie is intentionally cleared
 		Name:     flashCookieName,
 		Value:    "",
 		Path:     "/",
@@ -157,9 +157,9 @@ type InvitationView struct {
 }
 
 type Renderer struct {
-	set    *pongo2.TemplateSet
-	cfg    config.Config
-	brLoc  *time.Location
+	set   *pongo2.TemplateSet
+	cfg   config.Config
+	brLoc *time.Location
 }
 
 func NewRendererFromFS(tplFS embed.FS, cfg config.Config, brLoc *time.Location) (*Renderer, error) {

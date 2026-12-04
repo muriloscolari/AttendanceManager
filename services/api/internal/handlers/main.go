@@ -206,7 +206,7 @@ func (s *Server) handleCompleteProfile(w http.ResponseWriter, r *http.Request) {
 
 		web.AddFlash(w, "success", "Perfil atualizado! Agora você já pode comprar ingressos.", s.Cfg.SessionCookieSecure)
 		target := security.SafeRedirectTarget(r.URL.Query().Get("next"), r.Host, "/dashboard")
-		http.Redirect(w, r, target, http.StatusFound)
+		http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // sanitized by SafeRedirectTarget
 		return
 	}
 
@@ -246,7 +246,7 @@ func (s *Server) handleServePersistentFile(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.Header().Set("Content-Disposition", "inline")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) //nolint:gosec // content type is restricted to image/* above
 }
 
 func isAllDigits(s string) bool {

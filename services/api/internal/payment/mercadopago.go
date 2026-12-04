@@ -25,7 +25,7 @@ import (
 
 const (
 	mpDefaultAuthURL       = "https://auth.mercadopago.com.br/authorization"
-	mpDefaultOAuthTokenURL = "https://api.mercadopago.com/oauth/token"
+	mpDefaultOAuthTokenURL = "https://api.mercadopago.com/oauth/token" //nolint:gosec // public API endpoint, not a credential
 	mpDefaultUsersMeURL    = "https://api.mercadopago.com/users/me"
 	mpDefaultPaymentsURL   = "https://api.mercadopago.com/v1/payments"
 )
@@ -199,7 +199,7 @@ func (c *MercadoPagoClient) RefreshToken(ctx context.Context, refreshToken strin
 	if err != nil {
 		return OAuthTokenResponse{}, 0, &GatewayError{Kind: ErrTokenRefresh, Msg: err.Error()}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
 	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized {
 		return OAuthTokenResponse{}, resp.StatusCode, &GatewayError{Kind: ErrAccountNotLinked, Msg: "Autorização do Mercado Pago expirada ou revogada pelo vendedor."}
@@ -302,7 +302,7 @@ func (c *MercadoPagoClient) CreatePixCharge(
 	if err != nil {
 		return PixChargeResult{}, 0, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return PixChargeResult{}, resp.StatusCode, mapMPPaymentError(resp.StatusCode, string(body))
@@ -355,7 +355,7 @@ func (c *MercadoPagoClient) FetchPayment(ctx context.Context, accessToken, payme
 	if err != nil {
 		return nil, 0, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, resp.StatusCode, fmt.Errorf("falha ao consultar pagamento no Mercado Pago (HTTP %d)", resp.StatusCode)
@@ -669,7 +669,7 @@ func (c *MercadoPagoClient) doJSON(ctx context.Context, method, endpoint, bearer
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
 	if err != nil {
 		return err

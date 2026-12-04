@@ -162,7 +162,7 @@ func (r *Repo) ListOwnedParties(ctx context.Context, userID int64) ([]models.Par
 }
 
 func (r *Repo) ListCollaboratedParties(ctx context.Context, userID int64) ([]models.Party, error) {
-	q := fmt.Sprintf(`
+	q := `
 		SELECT p.id, p.name, p.party_code, p.created_at, p.user_id, p.logo_filename, p.shareable_link_id,
 			p.public_description, p.show_guest_count, p.share_code,
 			COALESCE(p.ticket_price_cents, ROUND(p.ticket_price * 100)::BIGINT),
@@ -170,7 +170,7 @@ func (r *Repo) ListCollaboratedParties(ctx context.Context, userID int64) ([]mod
 		FROM party p
 		JOIN party_collaborators pc ON pc.party_id = p.id
 		WHERE pc.user_id = $1
-		ORDER BY p.id DESC`)
+		ORDER BY p.id DESC`
 	return r.queryParties(ctx, q, userID)
 }
 

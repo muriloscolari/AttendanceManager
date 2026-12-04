@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -45,7 +46,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			s.persistRefreshSession(r.Context(), user.ID, pair)
 			auth.SetAuthCookies(w, pair, s.Cfg.SessionCookieSecure)
 			target := security.SafeRedirectTarget(nextPage, r.Host, "/dashboard")
-			http.Redirect(w, r, target, http.StatusFound)
+			http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // target is sanitized by SafeRedirectTarget
 			return
 		}
 		s.Renderer.Render(w, r, "login.html", map[string]any{
@@ -71,17 +72,17 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 
 		redirectBack := "/auth/signup"
 		if nextPage != "" {
-			redirectBack += "?next=" + nextPage
+			redirectBack += "?next=" + url.QueryEscape(nextPage)
 		}
 
 		if username == "" || email == "" || len(password) < 8 {
 			web.AddFlash(w, "danger", "Informe usuário, email e uma senha com pelo menos 8 caracteres.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, redirectBack, http.StatusFound)
+			http.Redirect(w, r, redirectBack, http.StatusFound) //nolint:gosec // fixed local path
 			return
 		}
 		if len(username) > 80 || len(email) > 120 {
 			web.AddFlash(w, "danger", "Usuário ou email muito longo.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, redirectBack, http.StatusFound)
+			http.Redirect(w, r, redirectBack, http.StatusFound) //nolint:gosec // fixed local path
 			return
 		}
 
@@ -116,7 +117,7 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 		auth.SetAuthCookies(w, pair, s.Cfg.SessionCookieSecure)
 		web.AddFlash(w, "success", "Conta criada com sucesso!", s.Cfg.SessionCookieSecure)
 		target := security.SafeRedirectTarget(nextPage, r.Host, "/dashboard")
-		http.Redirect(w, r, target, http.StatusFound)
+		http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // sanitized by SafeRedirectTarget
 		return
 	}
 

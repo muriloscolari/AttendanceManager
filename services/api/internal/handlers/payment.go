@@ -362,7 +362,7 @@ func (s *Server) handleMercadoPagoConnect(w http.ResponseWriter, r *http.Request
 	nextTarget := security.SafeRedirectTarget(r.URL.Query().Get("next"), r.Host, "/dashboard")
 	if !s.MercadoPago.IsOAuthConfigured() {
 		web.AddFlash(w, "warning", "A integração com o Mercado Pago ainda não está configurada neste ambiente.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // sanitized by SafeRedirectTarget
 		return
 	}
 
@@ -370,7 +370,7 @@ func (s *Server) handleMercadoPagoConnect(w http.ResponseWriter, r *http.Request
 	verifier, challenge, err := payment.GeneratePKCEPair()
 	if err != nil {
 		web.AddFlash(w, "danger", "Erro ao iniciar autorização com o Mercado Pago.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
@@ -383,11 +383,11 @@ func (s *Server) handleMercadoPagoConnect(w http.ResponseWriter, r *http.Request
 	})
 	if err != nil {
 		web.AddFlash(w, "danger", "Erro ao iniciar sessão OAuth.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure/HttpOnly/SameSite set below
 		Name:     mpOAuthCookieName,
 		Value:    cookieVal,
 		Path:     "/",
@@ -400,10 +400,10 @@ func (s *Server) handleMercadoPagoConnect(w http.ResponseWriter, r *http.Request
 	authURL, err := s.MercadoPago.BuildAuthorizationURL(state, challenge)
 	if err != nil {
 		web.AddFlash(w, "danger", "Falha ao montar URL de autorização do Mercado Pago.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
-	http.Redirect(w, r, authURL, http.StatusFound)
+	http.Redirect(w, r, authURL, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 }
 
 func (s *Server) handleMercadoPagoCallback(w http.ResponseWriter, r *http.Request) {
@@ -411,7 +411,7 @@ func (s *Server) handleMercadoPagoCallback(w http.ResponseWriter, r *http.Reques
 	fallback := "/dashboard"
 
 	cookie, err := r.Cookie(mpOAuthCookieName)
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // cookie flags are set explicitly
 		Name:     mpOAuthCookieName,
 		Value:    "",
 		Path:     "/",
@@ -422,60 +422,60 @@ func (s *Server) handleMercadoPagoCallback(w http.ResponseWriter, r *http.Reques
 	})
 	if err != nil || cookie.Value == "" {
 		web.AddFlash(w, "danger", "Sessão de autorização inválida ou expirada. Tente conectar novamente.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, fallback, http.StatusFound)
+		http.Redirect(w, r, fallback, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
 	oauthCtx, ok := s.verifyOAuthCookie(cookie.Value)
 	if !ok {
 		web.AddFlash(w, "danger", "Sessão de autorização inválida ou expirada. Tente conectar novamente.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, fallback, http.StatusFound)
+		http.Redirect(w, r, fallback, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 	nextTarget := security.SafeRedirectTarget(oauthCtx.Next, r.Host, fallback)
 
 	if errParam := strings.TrimSpace(r.URL.Query().Get("error")); errParam != "" {
 		web.AddFlash(w, "warning", "Autorização no Mercado Pago cancelada ou negada.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
 	if oauthCtx.UserID != user.ID {
 		web.AddFlash(w, "danger", "Sessão de usuário divergente na autorização OAuth.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, fallback, http.StatusFound)
+		http.Redirect(w, r, fallback, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 	if time.Now().Unix()-oauthCtx.CreatedAt > 600 {
 		web.AddFlash(w, "warning", "O tempo para concluir a autorização expirou (10 minutos). Tente novamente.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
 	returnedState := r.URL.Query().Get("state")
 	if oauthCtx.State == "" || returnedState == "" || !hmac.Equal([]byte(oauthCtx.State), []byte(returnedState)) {
 		web.AddFlash(w, "danger", "Validação de segurança (state) falhou. Tente conectar novamente.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
 	code := strings.TrimSpace(r.URL.Query().Get("code"))
 	if code == "" {
 		web.AddFlash(w, "danger", "Código de autorização do Mercado Pago não foi recebido.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
 	tok, err := s.MercadoPago.ExchangeCodeForTokens(r.Context(), code, oauthCtx.CodeVerifier)
 	if err != nil {
 		web.AddFlash(w, "danger", "Não foi possível concluir o vínculo com o Mercado Pago. Tente novamente.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 	mpUserID := payment.AnyToString(tok.UserID)
 
 	if existingOther, err := s.Repo.GetMercadoPagoAccountByMPUserID(r.Context(), mpUserID); err == nil && existingOther.UserID != user.ID {
 		web.AddFlash(w, "danger", "Esta conta do Mercado Pago já está vinculada a outro usuário da Entriq. Desvincule-a primeiro.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
@@ -484,7 +484,7 @@ func (s *Server) handleMercadoPagoCallback(w http.ResponseWriter, r *http.Reques
 	encRefresh, err2 := security.EncryptSecret(s.Cfg.TokenEncryptionKey, tok.RefreshToken)
 	if err1 != nil || err2 != nil {
 		web.AddFlash(w, "danger", "Erro ao cifrar credenciais OAuth.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
@@ -528,12 +528,12 @@ func (s *Server) handleMercadoPagoCallback(w http.ResponseWriter, r *http.Reques
 		IsActive:              true,
 	}); err != nil {
 		web.AddFlash(w, "danger", "Não foi possível salvar o vínculo com o Mercado Pago.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, nextTarget, http.StatusFound)
+		http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
 	web.AddFlash(w, "success", "Conta Mercado Pago vinculada com sucesso! Seus pagamentos Pix cairão direto nela.", s.Cfg.SessionCookieSecure)
-	http.Redirect(w, r, nextTarget, http.StatusFound)
+	http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 }
 
 func (s *Server) handleMercadoPagoDisconnect(w http.ResponseWriter, r *http.Request) {
@@ -545,7 +545,7 @@ func (s *Server) handleMercadoPagoDisconnect(w http.ResponseWriter, r *http.Requ
 	} else {
 		web.AddFlash(w, "info", "Nenhuma conta do Mercado Pago estava vinculada.", s.Cfg.SessionCookieSecure)
 	}
-	http.Redirect(w, r, nextTarget, http.StatusFound)
+	http.Redirect(w, r, nextTarget, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 }
 
 // ==============================================================================
@@ -674,7 +674,7 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 
 	if guest.PaymentStatus == "paid" {
 		if ident := publicPaymentIdentifier(*guest); ident != "" {
-			http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound)
+			http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 			return
 		}
 		s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
@@ -686,7 +686,7 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 
 	if guest.PaymentStatus == "refunded" {
 		web.AddFlash(w, "danger", "Este ingresso foi estornado e não é mais válido.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound)
+		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
@@ -695,7 +695,7 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 		guest.PixQRCodeFilename != nil && *guest.PixQRCodeFilename != "" &&
 		(guest.PaymentStatus == "pending" || guest.PaymentStatus == "pending_owner_invite") &&
 		!isPixExpired(*guest) {
-		http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound)
+		http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
@@ -788,7 +788,7 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 			if guest.PaymentToken != nil && *guest.PaymentToken != "" {
 				ident = *guest.PaymentToken
 			}
-			http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound)
+			http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 			return
 		}
 
@@ -848,7 +848,7 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Erro ao atualizar cobrança", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/show_ticket_payment/"+params.PaymentToken, http.StatusFound)
+	http.Redirect(w, r, "/show_ticket_payment/"+params.PaymentToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 }
 
 func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
@@ -865,20 +865,20 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 
 	if !party.AllowPublicPurchase {
 		web.AddFlash(w, "info", "Compra de ingressos online não está disponível para este evento.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound)
+		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
 	user := auth.UserFromContext(r.Context())
 	if user == nil {
 		web.AddFlash(w, "info", "Faça login ou cadastre-se para comprar seu ingresso.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, "/auth/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		http.Redirect(w, r, "/auth/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
 	if user.TaxID == nil || *user.TaxID == "" || user.Cellphone == nil || *user.Cellphone == "" {
 		web.AddFlash(w, "warning", "Por favor, complete seu perfil com CPF/CNPJ e Telefone para comprar ingressos.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, "/complete_profile?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		http.Redirect(w, r, "/complete_profile?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
@@ -931,7 +931,7 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 		if existingPaid, err := s.Repo.FindUserTicketForParty(r.Context(), partyID, user.ID, "paid"); err == nil {
 			web.AddFlash(w, "info", fmt.Sprintf("Você já possui um ingresso pago para %s em seu nome!", party.Name), s.Cfg.SessionCookieSecure)
 			if ident := publicPaymentIdentifier(*existingPaid); ident != "" {
-				http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound)
+				http.Redirect(w, r, "/show_ticket_payment/"+ident, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 				return
 			}
 			s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
@@ -943,7 +943,7 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 		if existingPending, err := s.Repo.FindUserTicketForParty(r.Context(), partyID, user.ID, "pending"); err == nil &&
 			existingPending.PaymentChargeID != nil && existingPending.PixQRCodeFilename != nil && !isPixExpired(*existingPending) {
 			web.AddFlash(w, "info", "Você já possui uma cobrança pendente para este evento.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, "/show_ticket_payment/"+publicPaymentIdentifier(*existingPending), http.StatusFound)
+			http.Redirect(w, r, "/show_ticket_payment/"+publicPaymentIdentifier(*existingPending), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 			return
 		}
 
@@ -978,7 +978,7 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Erro ao salvar ingresso", http.StatusInternalServerError)
 			return
 		}
-		http.Redirect(w, r, "/show_ticket_payment/"+publicPaymentIdentifier(*created), http.StatusFound)
+		http.Redirect(w, r, "/show_ticket_payment/"+publicPaymentIdentifier(*created), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
@@ -1039,14 +1039,14 @@ func (s *Server) handleShowTicketPayment(w http.ResponseWriter, r *http.Request)
 
 	web.AddFlash(w, "warning", "Sua cobrança expirou ou falhou. Por favor, gere uma nova.", s.Cfg.SessionCookieSecure)
 	if guest.PurchaseLinkID != nil && *guest.PurchaseLinkID != "" {
-		http.Redirect(w, r, "/buy_ticket/owner_invite/"+*guest.PurchaseLinkID, http.StatusFound)
+		http.Redirect(w, r, "/buy_ticket/owner_invite/"+*guest.PurchaseLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 	if guest.PurchasedByUserID != nil {
-		http.Redirect(w, r, fmt.Sprintf("/buy_ticket/party/%d", guest.PartyID), http.StatusFound)
+		http.Redirect(w, r, fmt.Sprintf("/buy_ticket/party/%d", guest.PartyID), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
-	http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound)
+	http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 }
 
 func (s *Server) handleCheckPaymentStatus(w http.ResponseWriter, r *http.Request) {

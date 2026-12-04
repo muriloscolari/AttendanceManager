@@ -8,9 +8,9 @@ import (
 
 func validConfig() Config {
 	key := base64.URLEncoding.EncodeToString(make([]byte, 32))
-	return Config{
+	return Config{ //nolint:gosec // test fixtures with fake secrets
 		SecretKey:                strings.Repeat("s", 32),
-		DatabaseURL:              "postgresql://user:pass@localhost/db",
+		DatabaseURL:              "postgresql://user:pass@localhost/db", //nolint:gosec // test fixture
 		MediaServiceURL:          "http://media:8000",
 		MediaInternalToken:       strings.Repeat("m", 32),
 		TokenEncryptionKey:       key,

@@ -66,7 +66,7 @@ func EncryptSecret(fernetKey, plaintext string) (string, error) {
 	payload := make([]byte, 0, 1+8+len(iv)+len(ciphertext)+sha256.Size)
 	payload = append(payload, fernetVersion)
 	ts := make([]byte, 8)
-	binary.BigEndian.PutUint64(ts, uint64(time.Now().Unix()))
+	binary.BigEndian.PutUint64(ts, uint64(time.Now().Unix())) //nolint:gosec // Unix timestamp is non-negative
 	payload = append(payload, ts...)
 	payload = append(payload, iv...)
 	payload = append(payload, ciphertext...)
@@ -132,7 +132,7 @@ func pkcs7Pad(data []byte, blockSize int) []byte {
 	out := make([]byte, len(data)+pad)
 	copy(out, data)
 	for i := len(data); i < len(out); i++ {
-		out[i] = byte(pad)
+		out[i] = byte(pad) //nolint:gosec // pad is bounded to 1..aes.BlockSize
 	}
 	return out
 }

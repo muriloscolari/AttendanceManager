@@ -50,7 +50,7 @@ func TestCSRFMiddleware(t *testing.T) {
 	form := url.Values{"party_name": {"Test"}, "csrf_token": {tok}}
 	req2 := httptest.NewRequest(http.MethodPost, "/party/create", strings.NewReader(form.Encode()))
 	req2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req2.AddCookie(&http.Cookie{Name: CSRFCookieName, Value: tok})
+	req2.AddCookie(&http.Cookie{Name: CSRFCookieName, Value: tok}) //nolint:gosec // test fixture
 	rec2 := httptest.NewRecorder()
 	handler.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusOK {

@@ -108,7 +108,7 @@ func (s *Service) Get(ctx context.Context, key string) ([]byte, string, error) {
 
 	localPath, err := s.safeLocalPath(key)
 	if err == nil {
-		if data, readErr := os.ReadFile(localPath); readErr == nil {
+		if data, readErr := os.ReadFile(localPath); readErr == nil { //nolint:gosec // localPath is validated by safeLocalPath
 			ct := detectImageContentType(localPath)
 			return data, ct, nil
 		}
@@ -125,7 +125,7 @@ func (s *Service) Get(ctx context.Context, key string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	defer out.Body.Close()
+	defer func() { _ = out.Body.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(out.Body, 10*1024*1024))
 	if err != nil {

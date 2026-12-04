@@ -30,7 +30,7 @@ func TestValidateCPForCNPJ(t *testing.T) {
 }
 
 func TestVerifyMercadoPagoWebhookSignature(t *testing.T) {
-	secret := "mp-webhook-secret-123"
+	secret := "mp-webhook-secret-123" //nolint:gosec // test fixture
 	ts := fmt.Sprintf("%d", time.Now().Unix())
 	dataID := "99887766"
 	reqID := "req-abc-1"

@@ -12,7 +12,7 @@ import (
 
 func TestVerifyWebhookAuth(t *testing.T) {
 	body := []byte(`{"event":"pix_qr_code.paid","data":{"id":"tx_1"}}`)
-	secret := "whsec_test_123"
+	secret := "whsec_test_123" //nolint:gosec // test fixture
 
 	// Fail closed when secret empty
 	req := httptest.NewRequest(http.MethodPost, "/webhooks/abacatepay", strings.NewReader(string(body)))
