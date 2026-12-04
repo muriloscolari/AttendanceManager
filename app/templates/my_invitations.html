@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% block title %}Meus Ingressos - QRPass{% endblock %}
+{% block title %}Meus Ingressos - Entriq{% endblock %}
 
 {% block content %}
 <div class="space-y-8 py-4">
@@ -14,7 +14,7 @@
                 <article class="stock overflow-hidden flex flex-col justify-between">
                     {% if invitation.party.logo_filename %}
                         <div class="w-full h-40 overflow-hidden" style="background-color: var(--color-paper-2);">
-                            <img src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + invitation.party.logo_filename) }}" alt="Logo da Festa {{ invitation.party.name }}" class="w-full h-full object-cover">
+                            <img src="{{ url_for('main.serve_persistent_file', filename='party_logos/' + invitation.party.logo_filename) }}" alt="Logo do Evento {{ invitation.party.name }}" class="w-full h-full object-cover">
                         </div>
                     {% endif %}
                     <div class="p-6 flex-grow space-y-4">
@@ -28,7 +28,7 @@
                                 {% elif invitation.payment_status in ['pending', 'pending_owner_invite'] %}status-pill--pending
                                 {% elif invitation.payment_status == 'not_applicable' %}status-pill--accent
                                 {% else %}status-pill--error{% endif %}">
-                                {{ {'paid': 'Pago', 'pending': 'Pendente', 'pending_owner_invite': 'Pendente', 'not_applicable': 'Gratuito', 'failed': 'Falhou'}.get(invitation.payment_status, invitation.payment_status) }}
+                                {{ {'paid': 'Pago', 'pending': 'Pendente', 'pending_owner_invite': 'Pendente', 'not_applicable': 'Gratuito', 'failed': 'Falhou', 'refunded': 'Estornado'}.get(invitation.payment_status, invitation.payment_status) }}
                             </span>
                         </div>
 
@@ -57,8 +57,8 @@
                                 <i class="fas fa-eye" aria-hidden="true"></i>
                                 <span>Mostrar Ingresso</span>
                             </button>
-                        {% elif invitation.payment_charge_id %}
-                             <a href="{{ url_for('payment.show_ticket_payment', payment_charge_id=invitation.payment_charge_id) }}" class="btn btn--card w-full">
+                        {% elif invitation.payment_charge_id and (invitation.payment_token or invitation.payment_provider == 'abacatepay') %}
+                             <a href="{{ url_for('payment.show_ticket_payment', payment_token=invitation.payment_token or invitation.payment_charge_id) }}" class="btn btn--card w-full">
                                 <i class="fas fa-money-check-alt" aria-hidden="true"></i>
                                 <span>Ver Pagamento</span>
                             </a>

@@ -46,6 +46,18 @@ def save_base64_as_png(base64_string, charge_id):
         img_io = io.BytesIO(img_data)
         filename = f"{charge_id}.png"
 
+        local_saved = False
+        try:
+            local_dir = _pix_local_dir()
+            os.makedirs(local_dir, exist_ok=True)
+            local_path = os.path.join(local_dir, os.path.basename(filename))
+            with open(local_path, 'wb') as f:
+                f.write(img_data)
+            local_saved = True
+        except Exception as local_err:
+            current_app.logger.warning(f"Erro ao salvar cache local do QR PIX ({local_err}).")
+
+        s3_saved = False
         try:
             storage = get_storage_service()
             full_key = storage.upload_file(
@@ -54,17 +66,13 @@ def save_base64_as_png(base64_string, charge_id):
                 folder=Config.PAYMENT_QRCODES_FOLDER_NAME,
                 content_type="image/png"
             )
-            if full_key:
-                return filename
+            s3_saved = bool(full_key)
         except Exception as s3_err:
-            current_app.logger.warning(f"S3 indisponível para QR PIX ({s3_err}); usando fallback local.")
+            current_app.logger.warning(f"S3 indisponível para QR PIX ({s3_err}); usando cache local.")
 
-        local_dir = _pix_local_dir()
-        os.makedirs(local_dir, exist_ok=True)
-        local_path = os.path.join(local_dir, os.path.basename(filename))
-        with open(local_path, 'wb') as f:
-            f.write(img_data)
-        return filename
+        if local_saved or s3_saved:
+            return filename
+        return None
     except Exception as e:
         current_app.logger.error(f"Erro ao salvar imagem base64 para charge_id {charge_id}: {e}")
         return None
@@ -211,7 +219,7 @@ def generate_qr_code_image(qr_data, guest_name, party, output_format='PNG', font
 
         party_h = block_height(party_lines, font_party_name, line_gap=8)
         guest_h = block_height(guest_lines, font_guest_name, line_gap=6)
-        footer_bb = measure_draw.textbbox((0, 0), "Feito com QRPass", font=font_footer)
+        footer_bb = measure_draw.textbbox((0, 0), "Feito com Entriq", font=font_footer)
         footer_h = footer_bb[3] - footer_bb[1]
 
         content_height = PADDING + party_h + SPACING + img_qr.height + SPACING + guest_h + SPACING + footer_h + PADDING
@@ -253,7 +261,7 @@ def generate_qr_code_image(qr_data, guest_name, party, output_format='PNG', font
         card_img.paste(img_qr, ((CARD_WIDTH - img_qr.width) // 2, int(current_y)))
         current_y += img_qr.height + SPACING
         current_y = draw_centered_lines(guest_lines, font_guest_name, GUEST_NAME_COLOR, current_y, line_gap=6) + SPACING
-        draw_centered_lines(["Feito com QRPass"], font_footer, FOOTER_COLOR, current_y, line_gap=0)
+        draw_centered_lines(["Feito com Entriq"], font_footer, FOOTER_COLOR, current_y, line_gap=0)
 
         canvas.paste(card_img, ((canvas_width - CARD_WIDTH) // 2, (canvas_height - card_height) // 2), card_img)
 
@@ -274,50 +282,18 @@ def generate_unique_code(model, field, length=8, chars=string.ascii_uppercase + 
             return code
 
 def _abacate_api_key():
-    return (
-        current_app.config.get('ABACATE_API_KEY')
-        or os.environ.get('ABACATE_API_KEY')
-        or Config.ABACATE_API_KEY
-    )
+    from app.services.payments.abacatepay import _abacate_api_key as _get_key
+    return _get_key()
 
 
 def create_abacatepay_charge(amount, description, customer_info):
-    url = "https://api.abacatepay.com/v2/transparents/create"
-    headers = {"Authorization": f"Bearer {_abacate_api_key()}", "Content-Type": "application/json"}
-    pix_data = {
-        "amount": int(round(amount * 100)),
-        "expiresIn": 3600,
-        "description": description,
-    }
-    if customer_info:
-        pix_data["customer"] = customer_info
-    payload = {
-        "method": "PIX",
-        "data": pix_data,
-    }
-    current_app.logger.info("Chamando AbacatePay v2 /transparents/create para cobrança PIX.")
-    response = requests.post(url, json=payload, headers=headers, timeout=10)
-    if not response.ok:
-        current_app.logger.error(f"AbacatePay v2 create erro {response.status_code}: {response.text}")
-    response.raise_for_status()
-    data = response.json().get('data', {})
-    if not all([data.get('brCodeBase64'), data.get('brCode'), data.get('id')]):
-        raise ValueError("Resposta da API de PIX incompleta ou sem dados do QR Code.")
-    return data
+    from app.services.payments.abacatepay import create_abacatepay_charge_raw
+    return create_abacatepay_charge_raw(amount, description, customer_info)
+
 
 def check_abacatepay_status(charge_id):
-    url = "https://api.abacatepay.com/v2/transparents/check"
-    headers = {"Authorization": f"Bearer {_abacate_api_key()}"}
-    params = {"id": charge_id}
-    current_app.logger.info(f"Chamando AbacatePay v2 /transparents/check para charge_id: {charge_id}")
-    response = requests.get(url, headers=headers, params=params, timeout=10)
-    if not response.ok:
-        current_app.logger.error(f"AbacatePay v2 check erro {response.status_code}: {response.text}")
-    response.raise_for_status()
-    data = response.json().get('data', {})
-    if not data.get('status'):
-        raise ValueError("Resposta da API de PIX incompleta (status ausente).")
-    return data
+    from app.services.payments.abacatepay import check_abacatepay_status_raw
+    return check_abacatepay_status_raw(charge_id)
 
 def generate_google_maps_url(location_query):
     if not location_query: return None
@@ -404,7 +380,7 @@ class PDF(FPDF):
         self.set_xy(self.l_margin, 6)
         self.set_font(self.current_font_family, 'B', 9)
         self.set_text_color(164, 216, 255)
-        self.cell(0, 5, 'QRPASS · RELATÓRIO DO EVENTO', border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT, align='L')
+        self.cell(0, 5, 'ENTRIQ · RELATÓRIO DO EVENTO', border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT, align='L')
 
         self.set_x(self.l_margin)
         self.set_font(self.current_font_family, 'B', 15)
@@ -570,7 +546,8 @@ class PDF(FPDF):
                 'pending_owner_invite': 'Aguard. Pgto.',
                 'pending': 'Aguard. Pgto.',
                 'paid': 'Pago',
-                'failed': 'Falhou'
+                'failed': 'Falhou',
+                'refunded': 'Estornado',
             }.get(guest_obj.payment_status, guest_obj.payment_status)
 
             purchase_price_display = f"R$ {guest_obj.purchase_price:.2f}" if guest_obj.purchase_price is not None else '-'

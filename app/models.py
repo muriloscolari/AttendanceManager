@@ -25,6 +25,36 @@ class User(UserMixin, db.Model):
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
 
+    @property
+    def has_active_mercadopago(self):
+        return bool(self.mp_account and self.mp_account.is_active)
+
+
+class MercadoPagoAccount(db.Model):
+    """Armazena as credenciais OAuth (criptografadas) da conta Mercado Pago do organizador."""
+    __tablename__ = 'mercado_pago_account'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), unique=True, nullable=False)
+    mp_user_id = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    mp_email = db.Column(db.String(120), nullable=True)
+    mp_nickname = db.Column(db.String(120), nullable=True)
+    public_key = db.Column(db.String(255), nullable=True)
+    access_token_encrypted = db.Column(db.Text, nullable=False)
+    refresh_token_encrypted = db.Column(db.Text, nullable=False)
+    scope = db.Column(db.Text, nullable=True)
+    live_mode = db.Column(db.Boolean, default=True, nullable=False)
+    token_expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    connected_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(Config.BRASILIA_TZ), nullable=False)
+    updated_at = db.Column(
+        db.DateTime(timezone=True),
+        default=lambda: datetime.now(Config.BRASILIA_TZ),
+        onupdate=lambda: datetime.now(Config.BRASILIA_TZ),
+        nullable=False,
+    )
+
+    user = db.relationship('User', backref=db.backref('mp_account', uselist=False, cascade='all, delete-orphan'))
+
 class Party(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
@@ -67,10 +97,15 @@ class Guest(db.Model):
     added_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     adder = db.relationship('User', foreign_keys=[added_by_user_id], backref='added_guests')
     payment_status = db.Column(db.String(30), default='not_applicable', nullable=False)
+    payment_provider = db.Column(db.String(30), default='mercadopago', server_default='abacatepay', nullable=False)
     payment_charge_id = db.Column(db.String(120), unique=True, nullable=True)
+    payment_token = db.Column(db.String(64), unique=True, nullable=True, index=True)
     pix_qr_code_filename = db.Column(db.String(255), nullable=True)
     pix_emv_code = db.Column(db.Text, nullable=True)
     pix_created_at = db.Column(db.DateTime, nullable=True)
+    pix_expires_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    payment_ticket_url = db.Column(db.String(512), nullable=True)
+    payment_idempotency_key = db.Column(db.String(64), nullable=True)
     purchase_link_id = db.Column(db.String(64), unique=True, nullable=True)
     purchased_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     purchaser = db.relationship('User', foreign_keys=[purchased_by_user_id], backref='purchased_tickets')

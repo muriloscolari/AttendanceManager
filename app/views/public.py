@@ -23,7 +23,7 @@ def public_scanner():
                             path='/')
             return resp
         else:
-            flash('Código da festa inválido.', 'danger')
+            flash('Código do evento inválido.', 'danger')
 
     party_code_param = request.args.get('party_code', '').strip().upper()
     if party_code_param:
@@ -35,7 +35,7 @@ def public_scanner():
                             path='/')
             return resp
         else:
-            flash('Código da festa inválido.', 'danger')
+            flash('Código do evento inválido.', 'danger')
 
     party_code_from_cookie = request.cookies.get('party_code')
     if party_code_from_cookie:

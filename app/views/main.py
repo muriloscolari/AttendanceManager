@@ -5,6 +5,8 @@ from app.models import User, Guest, Party
 from app.extensions import db
 from app.config import Config
 from app.services.storage import get_storage_service
+from app.services.payments import get_active_provider_name
+from app.services.payments.mercadopago import MercadoPagoOAuthService
 from app.views import safe_redirect_target
 
 bp = Blueprint('main', __name__)
@@ -24,7 +26,13 @@ def about():
 def dashboard():
     owned_parties = current_user.parties
     collaborated_parties = current_user.collaborations
-    return render_template('dashboard.html', owned_parties=owned_parties, collaborated_parties=collaborated_parties)
+    return render_template(
+        'dashboard.html',
+        owned_parties=owned_parties,
+        collaborated_parties=collaborated_parties,
+        active_payment_provider=get_active_provider_name(),
+        mp_configured=MercadoPagoOAuthService.is_configured(),
+    )
 
 @bp.route('/my_invitations')
 @login_required

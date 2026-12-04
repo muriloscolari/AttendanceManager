@@ -2,14 +2,17 @@
 <html lang="pt-BR" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" id="themeColorMeta" content="#040d2a">
-    <meta name="description" content="{{ party.public_description or ('Detalhes do evento ' ~ party.name ~ ' no QRPass.') }}">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" id="themeColorMeta" content="#05102e">
+    <meta name="msapplication-navbutton-color" content="#05102e">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+    <meta name="description" content="{{ party.public_description or ('Detalhes do evento ' ~ party.name ~ ' na Entriq.') }}">
     <title>{{ party.name }} - Detalhes do Evento</title>
 
     <!-- Metatags OG para compartilhamento -->
     <meta property="og:title" content="{{ party.name }}">
-    <meta property="og:description" content="{{ party.public_description or 'Detalhes do evento em QRPass.' }}">
+    <meta property="og:description" content="{{ party.public_description or 'Detalhes do evento na Entriq.' }}">
     {% if party.logo_filename %}
     <meta property="og:image" content="{{ url_for('main.serve_persistent_file', filename='party_logos/' + party.logo_filename, _external=True) }}">
     {% endif %}
@@ -279,7 +282,7 @@
 
         <footer class="text-center mt-5">
             <a id="footer-link" href="{{ url_for('main.landing') }}" class="text-sm hover:underline" style="color: var(--pc-muted);">
-                Criado com <strong style="color: var(--pc-ink);">QRPass</strong>
+                Criado com <strong style="color: var(--pc-ink);">Entriq</strong>
             </a>
         </footer>
     </main>
@@ -347,7 +350,7 @@
                 }).then(canvas => {
                     const link = document.createElement('a');
                     const partyName = {{ party.name | tojson }}.replace(/[^a-z0-9]/gi, '_').toLowerCase();
-                    link.download = `convite_${partyName || 'festa'}.png`;
+                    link.download = `convite_${partyName || 'evento'}.png`;
                     link.href = canvas.toDataURL('image/png');
                     link.click();
                 }).catch(error => {

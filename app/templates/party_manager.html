@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 
-{% block title %}{{ party.name }} - Gerenciador de Festa{% endblock %}
+{% block title %}{{ party.name }} - Gerenciador de Evento - Entriq{% endblock %}
 {% block body_attrs %}data-party-id="{{ party.id }}"{% endblock %}
 
 {% block header_actions %}
@@ -347,7 +347,22 @@
 
                 <div class="well p-6">
                     <h2 class="mb-4" style="font-size: var(--text-title);">Convidar para pagar ingresso</h2>
-                    {% if party.ticket_price > 0 %}
+                    {% if active_payment_provider == 'mercadopago' and not party.owner.has_active_mercadopago %}
+                    <div class="flash-banner flash-banner--danger space-y-2" role="alert">
+                        <p class="font-semibold">Conta Mercado Pago não conectada</p>
+                        {% if party.user_id == current_user.id %}
+                        <p class="text-sm">Para gerar links de pagamento Pix direto para sua conta, conecte seu Mercado Pago primeiro.</p>
+                        {% if mp_configured %}
+                        <a href="{{ url_for('payment.mercadopago_connect', next=url_for('party.party_manager', party_id=party.id)) }}" class="btn btn--ink btn--sm inline-flex mt-2">
+                            <i class="fas fa-plug" aria-hidden="true"></i>
+                            <span>Conectar Mercado Pago</span>
+                        </a>
+                        {% endif %}
+                        {% else %}
+                        <p class="text-sm">O organizador dono deste evento (<strong>{{ party.owner.username }}</strong>) precisa conectar a conta Mercado Pago dele antes de gerar links pagos.</p>
+                        {% endif %}
+                    </div>
+                    {% elif party.ticket_price > 0 %}
                     <form id="inviteForPaymentForm" class="space-y-4">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="flex flex-col sm:flex-row gap-3">
@@ -387,7 +402,7 @@
                 <div class="space-y-5">
                     <div>
                         <h2 style="font-size: var(--text-title);">Escolha a fonte</h2>
-                        <p class="text-sm muted mt-1">Defina a tipografia usada para o nome da festa no convite:</p>
+                        <p class="text-sm muted mt-1">Defina a tipografia usada para o nome do evento no convite:</p>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="font-selection-container"></div>
                     <button id="saveFontButton" type="button" class="btn btn--ink w-full">
@@ -416,7 +431,7 @@
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="space-y-4">
                                 <div>
-                                    <label for="party_name" class="field-label">Nome da festa</label>
+                                    <label for="party_name" class="field-label">Nome do evento</label>
                                     <input type="text" name="party_name" id="party_name" value="{{ party.name }}" required class="field">
                                 </div>
                                 <div>
@@ -433,6 +448,24 @@
                                     <input type="checkbox" name="allow_public_purchase" id="allow_public_purchase" class="h-4 w-4" {% if party.allow_public_purchase %}checked{% endif %}>
                                     <label for="allow_public_purchase" class="text-sm font-medium">Permitir compra direta pela página pública</label>
                                 </div>
+                                {% if active_payment_provider == 'mercadopago' %}
+                                <div class="p-3 rounded-md text-xs" style="border: 1px solid var(--color-rule); background-color: var(--color-paper-2);">
+                                    {% if party.owner.has_active_mercadopago %}
+                                    <span class="font-medium" style="color: var(--color-success);">
+                                        <i class="fas fa-check-circle mr-1" aria-hidden="true"></i>
+                                        Pix Mercado Pago ativo ({{ party.owner.mp_account.mp_email or party.owner.mp_account.mp_nickname or ('ID ' ~ party.owner.mp_account.mp_user_id) }})
+                                    </span>
+                                    {% else %}
+                                    <span class="font-medium" style="color: var(--color-error);">
+                                        <i class="fas fa-exclamation-circle mr-1" aria-hidden="true"></i>
+                                        Conta Mercado Pago do organizador não vinculada.
+                                    </span>
+                                    {% if party.user_id == current_user.id and mp_configured %}
+                                    <a href="{{ url_for('payment.mercadopago_connect', next=url_for('party.party_manager', party_id=party.id)) }}" class="underline ml-2 font-semibold">Conectar agora</a>
+                                    {% endif %}
+                                    {% endif %}
+                                </div>
+                                {% endif %}
                                 <hr style="border-color: var(--color-rule);">
                                 <div>
                                     <label for="location" class="field-label">Localização do evento (endereço)</label>
@@ -696,7 +729,8 @@
                             showToast(data.message, 'success');
                             // Optionally, update the party name in the header if it changed
                             if (data.party_name) {
-                                document.querySelector('h1 .text-primary').textContent = data.party_name;
+                                const partyTitle = document.querySelector('h1');
+                                if (partyTitle) partyTitle.textContent = data.party_name;
                             }
                         } else {
                             showToast(data.message, 'error');
@@ -1078,6 +1112,9 @@
         } else if (status === 'failed') {
             badge.className = 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200';
             html = '<i class="fas fa-exclamation-triangle mr-1"></i>Falhou';
+        } else if (status === 'refunded') {
+            badge.className = 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200';
+            html = '<i class="fas fa-undo mr-1"></i>Estornado';
         } else {
             badge.className = 'inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300';
             html = '<i class="fas fa-ticket-alt mr-1"></i>Gratuito';
