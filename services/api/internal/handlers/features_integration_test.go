@@ -24,7 +24,7 @@ func csrfOnlyClient(t *testing.T, tsURL, csrf string) *http.Client {
 	}
 	base, _ := url.Parse(tsURL)
 	jar.SetCookies(base, []*http.Cookie{ //nolint:gosec // test fixture
-		{Name: security.CSRFCookieName, Value: csrf, Path: "/"},
+		{Name: security.CSRFCookieName, Value: csrf, Path: "/"}, //nolint:gosec // test fixture
 	})
 	return &http.Client{
 		Jar:           jar,
