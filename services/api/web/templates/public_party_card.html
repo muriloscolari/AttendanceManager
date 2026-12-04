@@ -351,6 +351,7 @@
                     dstEl.style.borderColor = toRGBA(cs.borderColor, 'rgba(255, 255, 255, 0.12)');
                     dstEl.style.margin = cs.margin;
                     dstEl.style.padding = cs.padding;
+                    dstEl.style.borderRadius = cs.borderRadius;
                     dstEl.style.fontFamily = cs.fontFamily;
                     dstEl.style.fontSize = cs.fontSize;
                     dstEl.style.fontWeight = cs.fontWeight;
@@ -362,6 +363,13 @@
                         dstEl.style.display = 'flex';
                         dstEl.style.alignItems = 'center';
                         dstEl.style.justifyContent = 'center';
+                    }
+                    if (dstEl.tagName === 'I') {
+                        dstEl.style.lineHeight = '1';
+                        dstEl.style.display = 'inline-block';
+                        if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
+                            dstEl.style.marginRight = '8px';
+                        }
                     }
                     const srcChildren = srcEl.children;
                     const dstChildren = dstEl.children;
