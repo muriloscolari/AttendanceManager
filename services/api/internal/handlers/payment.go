@@ -941,7 +941,7 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 			order, err := s.Repo.CreateTicketOrder(r.Context(), party.ID, user.ID, names, 0, s.Cfg.PaymentProvider, true)
 			if errors.Is(err, repository.ErrCapacityExceeded) {
 				web.AddFlash(w, "danger", "O limite de convidados deste evento foi atingido.", s.Cfg.SessionCookieSecure)
-				http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+				http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
 				return
 			}
 			if err != nil {
@@ -1005,7 +1005,7 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 	order, err := s.Repo.CreateTicketOrder(r.Context(), party.ID, user.ID, names, party.TicketPriceCents, s.Cfg.PaymentProvider, false)
 	if errors.Is(err, repository.ErrCapacityExceeded) {
 		web.AddFlash(w, "danger", "O limite de convidados deste evento foi atingido.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+		http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
 		return
 	}
 	if err != nil {

@@ -197,7 +197,8 @@ func TestFreeMultiTicketPurchaseCreatesOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create party: %v", err)
 	}
-	if err := srv.Repo.UpdatePartyDetails(ctx, party.ID, party.Name, nil, nil, 0, true, nil, nil, nil); err != nil {
+	maxGuests := 2
+	if err := srv.Repo.UpdatePartyDetails(ctx, party.ID, party.Name, nil, nil, 0, true, nil, nil, &maxGuests); err != nil {
 		t.Fatalf("enable public purchase: %v", err)
 	}
 
@@ -247,6 +248,20 @@ func TestFreeMultiTicketPurchaseCreatesOrder(t *testing.T) {
 	if paidCount != 2 {
 		t.Fatalf("expected 2 confirmed free tickets, got %d", paidCount)
 	}
+
+	// The next purchase must return to the purchase page with feedback.
+	resp = formPost(t, client, ts.URL+"/buy_ticket/party/"+strconv.FormatInt(party.ID, 10), url.Values{
+		"quantity":     {"1"},
+		"guest_name_1": {"Terceiro"},
+		"csrf_token":   {csrf},
+	})
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("over-capacity purchase status = %d", resp.StatusCode)
+	}
+	if location := resp.Header.Get("Location"); !strings.HasPrefix(location, "/buy_ticket/party/") {
+		t.Fatalf("over-capacity purchase should return to buy page, got %s", location)
+	}
+	_ = resp.Body.Close()
 }
 
 func TestPaidMultiTicketOrderAndWebhook(t *testing.T) {
