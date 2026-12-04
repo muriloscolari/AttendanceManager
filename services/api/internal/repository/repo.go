@@ -703,6 +703,12 @@ func (r *Repo) MarkGuestRefunded(ctx context.Context, guestID int64) error {
 	return err
 }
 
+func (r *Repo) SetGuestPurchasedBy(ctx context.Context, guestID, userID int64) error {
+	const q = `UPDATE guest SET purchased_by_user_id = $1 WHERE id = $2 AND purchased_by_user_id IS NULL`
+	_, err := r.pool.Exec(ctx, q, userID, guestID)
+	return err
+}
+
 type UserTicket struct {
 	Guest     models.Guest
 	PartyName string

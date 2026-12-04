@@ -781,6 +781,9 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 				http.Error(w, "Erro ao atualizar cobrança", http.StatusInternalServerError)
 				return
 			}
+			if curUser := auth.UserFromContext(r.Context()); curUser != nil && guest.PurchasedByUserID == nil {
+				_ = s.Repo.SetGuestPurchasedBy(r.Context(), guest.ID, curUser.ID)
+			}
 			ident := params.PaymentToken
 			if guest.PaymentToken != nil && *guest.PaymentToken != "" {
 				ident = *guest.PaymentToken
@@ -1008,6 +1011,9 @@ func (s *Server) handleShowTicketPayment(w http.ResponseWriter, r *http.Request)
 	}
 
 	if guest.PaymentStatus == "paid" {
+		if curUser := auth.UserFromContext(r.Context()); curUser != nil && guest.PurchasedByUserID == nil && guest.PurchaseLinkID != nil && *guest.PurchaseLinkID != "" {
+			_ = s.Repo.SetGuestPurchasedBy(r.Context(), guest.ID, curUser.ID)
+		}
 		s.Renderer.Render(w, r, "show_ticket_payment.html", map[string]any{
 			"guest":            s.guestToMap(r, *guest, *party),
 			"payment_pending":  false,

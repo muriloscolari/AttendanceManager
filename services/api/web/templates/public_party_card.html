@@ -326,12 +326,31 @@
 
                 const cardToRender = invitationCard.cloneNode(true);
                 cardToRender.id = 'invitation-card-render-clone';
+
+                // Convert any modern CSS color (oklch, oklab, color-mix, color(srgb...)) to legacy rgba()
+                const colorCtx = document.createElement('canvas').getContext('2d');
+                const toRGBA = (cssColor, fallback) => {
+                    if (!cssColor || cssColor === 'none' || cssColor === 'transparent') return cssColor || fallback;
+                    if (/^(rgb|rgba|#)/i.test(cssColor.trim())) return cssColor;
+                    try {
+                        colorCtx.clearRect(0, 0, 1, 1);
+                        colorCtx.fillStyle = fallback;
+                        colorCtx.fillStyle = cssColor;
+                        colorCtx.fillRect(0, 0, 1, 1);
+                        const [r, g, b, a] = colorCtx.getImageData(0, 0, 1, 1).data;
+                        return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
+                    } catch (_) {
+                        return fallback;
+                    }
+                };
+
                 const copyComputedColors = (srcEl, dstEl) => {
                     const cs = window.getComputedStyle(srcEl);
-                    dstEl.style.color = cs.color;
-                    dstEl.style.backgroundColor = cs.backgroundColor;
-                    dstEl.style.borderColor = cs.borderColor;
-                    dstEl.style.boxShadow = cs.boxShadow;
+                    dstEl.style.color = toRGBA(cs.color, 'rgb(243, 246, 252)');
+                    dstEl.style.backgroundColor = toRGBA(cs.backgroundColor, 'transparent');
+                    dstEl.style.borderColor = toRGBA(cs.borderColor, 'rgba(255, 255, 255, 0.12)');
+                    dstEl.style.boxShadow = 'none';
+                    dstEl.style.backgroundImage = 'none';
                     const srcChildren = srcEl.children;
                     const dstChildren = dstEl.children;
                     for (let i = 0; i < srcChildren.length && i < dstChildren.length; i++) {
@@ -360,18 +379,18 @@
                     useCORS: true,
                     scale: 3,
                     logging: false,
-                    allowTaint: true,
                     backgroundColor: null,
                     onclone: (clonedDoc) => {
-                        // html2canvas@1.4.1 cannot parse oklch() / color-mix() in hallmark.css/tokens.css
+                        // html2canvas@1.4.1 crashes on oklch() / oklab() / color-mix() in stylesheets
                         clonedDoc.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => {
                             const href = el.getAttribute('href') || '';
                             if (href.includes('hallmark.css') || href.includes('tokens.css') || href.includes('base.css')) {
                                 el.remove();
-                            } else if (el.tagName === 'STYLE' && (el.textContent.includes('oklch') || el.textContent.includes('color-mix'))) {
+                            } else if (el.tagName === 'STYLE' && /oklch|oklab|color-mix/i.test(el.textContent)) {
                                 el.textContent = el.textContent
-                                    .replace(/color-mix\([^;{}]+\)/g, 'rgba(59, 130, 246, 0.14)')
-                                    .replace(/oklch\([^)]+\)/g, '#0f172a');
+                                    .replace(/color-mix\([^;{}]+\)/gi, 'rgba(59, 130, 246, 0.14)')
+                                    .replace(/oklch\([^)]+\)/gi, '#0f172a')
+                                    .replace(/oklab\([^)]+\)/gi, '#0f172a');
                             }
                         });
                     }
