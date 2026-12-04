@@ -81,6 +81,23 @@
             overflow: hidden;
         }
 
+        /* Last block of the card uses an explicit margin instead of a margin
+           that collapses through the card. html2canvas renders margins
+           differently and would crop the bottom padding of the export. */
+        .party-card-content {
+            padding: 1.5rem;
+        }
+
+        @media (min-width: 640px) {
+            .party-card-content {
+                padding: 2rem;
+            }
+        }
+
+        .party-card-action {
+            margin-top: 1.75rem;
+        }
+
         .party-invite-title {
             color: var(--pc-ink);
             font-size: clamp(1.85rem, 3vw + 0.75rem, 2.5rem);
@@ -193,7 +210,7 @@
             </div>
             {% endif %}
 
-            <div class="p-6 sm:p-8">
+            <div class="party-card-content">
                 <h1 class="party-invite-title" style="font-family: '{% if party.invite_font %}{{ party.invite_font }}{% else %}Montserrat-Regular{% endif %}', sans-serif;">
                     {{ party.name }}
                 </h1>
@@ -247,21 +264,21 @@
                 {% endif %}
 
                 {% if party.ticket_price > 0 and party.allow_public_purchase %}
-                <div class="mt-7">
+                <div class="party-card-action mt-7">
                     <a href="/buy_ticket/party/{{ party.id }}" class="party-cta-primary btn-action">
                         <i class="fas fa-ticket-alt" aria-hidden="true"></i>
                         <span>Comprar Ingresso (R$ {{ party.ticket_price|floatformat:2 }})</span>
                     </a>
                 </div>
                 {% elif party.ticket_price == 0 and party.allow_public_purchase %}
-                <div class="mt-7">
+                <div class="party-card-action mt-7">
                     <a href="/buy_ticket/party/{{ party.id }}" class="party-cta-primary btn-action">
                         <i class="fas fa-ticket-alt" aria-hidden="true"></i>
                         <span>Obter Ingresso Gratuito</span>
                     </a>
                 </div>
                 {% elif party.ticket_price > 0 and not party.allow_public_purchase %}
-                <div class="mt-7 p-4 rounded-lg text-center" style="border: 1px solid var(--pc-rule); background-color: color-mix(in oklab, var(--pc-accent) 10%, transparent);">
+                <div class="party-card-action mt-7 p-4 rounded-lg text-center" style="border: 1px solid var(--pc-rule); background-color: color-mix(in oklab, var(--pc-accent) 10%, transparent);">
                     <p class="font-semibold">Ingressos por convite direto.</p>
                     <p class="party-meta-secondary fig">Preço do ingresso: R$ {{ party.ticket_price|floatformat:2 }}</p>
                 </div>
@@ -320,9 +337,17 @@
             const downloadButton = document.getElementById('download-btn');
             const invitationCard = document.getElementById('invitation-card');
 
-            downloadButton.addEventListener('click', () => {
+            downloadButton.addEventListener('click', async () => {
                 downloadButton.disabled = true;
                 downloadButton.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>Salvando...</span>';
+
+                // Icon glyphs and the CTA label must be measured from the live
+                // layout, so make sure every webfont is actually loaded first.
+                if (document.fonts && document.fonts.ready) {
+                    try { await document.fonts.ready; } catch (_) {}
+                }
+
+                const partyName = {{ party.name | tojson }}.replace(/[^a-z0-9]/gi, '_').toLowerCase();
 
                 const cardToRender = invitationCard.cloneNode(true);
                 cardToRender.id = 'invitation-card-render-clone';
@@ -349,44 +374,26 @@
                     dstEl.style.color = toRGBA(cs.color, 'rgb(243, 246, 252)');
                     dstEl.style.backgroundColor = toRGBA(cs.backgroundColor, 'transparent');
                     dstEl.style.borderColor = toRGBA(cs.borderColor, 'rgba(255, 255, 255, 0.12)');
+                    dstEl.style.borderStyle = cs.borderStyle;
+                    dstEl.style.borderWidth = cs.borderWidth;
                     dstEl.style.margin = cs.margin;
                     dstEl.style.padding = cs.padding;
+                    // `gap` relies on CSS variables defined in tokens.css, which
+                    // is stripped inside html2canvas; without this the rows and
+                    // the icon/text spacing collapse.
+                    dstEl.style.gap = cs.gap;
                     dstEl.style.borderRadius = cs.borderRadius;
                     dstEl.style.fontFamily = cs.fontFamily;
                     dstEl.style.fontSize = cs.fontSize;
                     dstEl.style.fontWeight = cs.fontWeight;
                     dstEl.style.lineHeight = cs.lineHeight;
+                    dstEl.style.letterSpacing = cs.letterSpacing;
                     dstEl.style.textAlign = cs.textAlign;
+                    dstEl.style.textTransform = cs.textTransform;
+                    dstEl.style.whiteSpace = cs.whiteSpace;
+                    dstEl.style.opacity = cs.opacity;
                     dstEl.style.boxShadow = 'none';
                     dstEl.style.backgroundImage = 'none';
-                    if (dstEl.classList && dstEl.classList.contains('party-meta-icon')) {
-                        dstEl.style.display = 'block';
-                        dstEl.style.textAlign = 'center';
-                        dstEl.style.boxSizing = 'border-box';
-                        dstEl.style.height = '34px';
-                        dstEl.style.padding = '8px 0';
-                        dstEl.style.lineHeight = '18px';
-                    }
-                    if (dstEl.classList && dstEl.classList.contains('party-cta-primary')) {
-                        dstEl.style.display = 'block';
-                        dstEl.style.textAlign = 'center';
-                        dstEl.style.height = 'auto';
-                        dstEl.style.minHeight = '0';
-                        dstEl.style.padding = '13px 24px';
-                        dstEl.style.lineHeight = '22px';
-                    }
-                    if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
-                        dstEl.style.lineHeight = '22px';
-                        dstEl.style.verticalAlign = 'middle';
-                    }
-                    if (dstEl.tagName === 'I') {
-                        dstEl.style.display = 'inline-block';
-                        dstEl.style.lineHeight = '1';
-                        dstEl.style.verticalAlign = 'middle';
-                        if (dstEl.parentElement && dstEl.parentElement.classList.contains('party-cta-primary')) {
-                            dstEl.style.marginRight = '8px';
-                        }
-                    }
                     const srcChildren = srcEl.children;
                     const dstChildren = dstEl.children;
                     for (let i = 0; i < srcChildren.length && i < dstChildren.length; i++) {
@@ -394,6 +401,8 @@
                     }
                 };
                 copyComputedColors(invitationCard, cardToRender);
+
+                const cardBounds = invitationCard.getBoundingClientRect();
 
                 const imageContainer = cardToRender.querySelector('#image-container');
                 const imageElement = cardToRender.querySelector('#party-logo-image');
@@ -404,6 +413,16 @@
                     imageElement.remove();
                 }
 
+                // html2canvas@1.4.1 paints in its own stacking order: a static
+                // CTA (inside an unpositioned wrapper) is drawn in the "block
+                // level" phase, after the inline text of the card itself, so its
+                // background covered the label. Promoting it to a positioned
+                // element keeps the background below its own text.
+                cardToRender.querySelectorAll('.party-cta-primary').forEach((cta) => {
+                    cta.style.position = 'relative';
+                    cta.style.zIndex = '1';
+                });
+
                 cardToRender.style.position = 'absolute';
                 cardToRender.style.left = '-9999px';
                 cardToRender.style.top = '0px';
@@ -411,11 +430,25 @@
 
                 document.body.appendChild(cardToRender);
 
+                // html2canvas@1.4.1 measures text baselines with a hidden 1x1
+                // <img> probe appended to this document. Tailwind Preflight's
+                // `img { display: block }` collapses that probe, so every text
+                // was painted ~0.5em below its box (icons and button labels in
+                // particular). Restore inline layout for the probe only, and
+                // only for the duration of the export.
+                const exportProbeFix = document.createElement('style');
+                exportProbeFix.textContent = 'img[style*="vertical-align: baseline"]{display:inline !important}';
+                document.head.appendChild(exportProbeFix);
+
                 html2canvas(cardToRender, {
                     useCORS: true,
                     scale: 3,
                     logging: false,
                     backgroundColor: null,
+                    // Explicit size: html2canvas can under-measure the clone in
+                    // its iframe and otherwise crops the card's bottom padding.
+                    width: Math.ceil(cardBounds.width),
+                    height: Math.ceil(cardBounds.height),
                     onclone: (clonedDoc) => {
                         // html2canvas@1.4.1 crashes on oklch() / oklab() / color-mix() in stylesheets
                         clonedDoc.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => {
@@ -430,17 +463,36 @@
                             }
                         });
                     }
-                }).then(canvas => {
-                    const link = document.createElement('a');
-                    const partyName = {{ party.name | tojson }}.replace(/[^a-z0-9]/gi, '_').toLowerCase();
-                    link.download = `convite_${partyName || 'evento'}.png`;
-                    link.href = canvas.toDataURL('image/png');
-                    link.click();
+                }).then(async (canvas) => {
+                    // Anchor must be in the document for the `download`
+                    // attribute to name the file; otherwise some browsers save
+                    // it under a random UUID without an extension.
+                    const filename = `convite_${partyName || 'evento'}.png`;
+                    await new Promise((resolve, reject) => {
+                        canvas.toBlob((blob) => {
+                            if (!blob) {
+                                reject(new Error('Falha ao converter a imagem do convite.'));
+                                return;
+                            }
+                            const objectUrl = URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.download = filename;
+                            link.href = objectUrl;
+                            link.rel = 'noopener';
+                            link.style.display = 'none';
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+                            setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+                            resolve();
+                        }, 'image/png');
+                    });
                 }).catch(error => {
                     console.error('Erro ao gerar imagem:', error);
                     alert('Não foi possível salvar o convite. Tente novamente.');
                 }).finally(() => {
                     document.body.removeChild(cardToRender);
+                    exportProbeFix.remove();
                     downloadButton.disabled = false;
                     downloadButton.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Salvar Convite</span>';
                 });
