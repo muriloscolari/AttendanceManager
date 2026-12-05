@@ -2,6 +2,16 @@
 # Ajuste server_name e os caminhos do certificado. O ponto importante é
 # client_max_body_size: o backend aceita uploads de até 10 MB (logos), então o
 # nginx precisa de um limite igual ou maior. O padrão do nginx (1 MB) causa 413.
+#
+# O bloco `upstream` com keepalive evita abrir uma conexão TCP nova ao backend a
+# cada request. Sem ele, cada request consome 2 entradas na tabela de conntrack
+# do kernel (cliente->nginx e nginx->app), o que esgota nf_conntrack_max sob
+# carga e derruba o servidor inteiro (inclusive SSH) em VMs pequenas.
+upstream qrpass_api {
+    server 127.0.0.1:5757;
+    keepalive 64;
+}
+
 server {
     server_name qrpass.example.com;
 
@@ -9,7 +19,9 @@ server {
     client_max_body_size 12m;
 
     location / {
-        proxy_pass http://127.0.0.1:5757;
+        proxy_pass http://qrpass_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

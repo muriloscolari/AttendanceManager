@@ -138,17 +138,22 @@ APP_PORT=5050 docker compose --env-file /caminho/para/.env -p attendancemanager 
 
 ## 6. Deploy e Produção
 
-- **Produção:** o servidor `ssh oracle` é a produção real. O projeto fica em
-  `~/docker/qrpass`, compose project `qrpass`, porta `5757`. Qualquer alteração
-  feita ali afeta usuários reais; faça backup antes de cutovers.
+- **Produção:** o servidor `ssh oracle-arm` (Oracle ARM, `VM.Standard.A1.Flex`)
+  é a produção real desde 2026-12. O projeto fica em `~/docker/qrpass`, compose
+  project `qrpass`, porta `5757`. Qualquer alteração feita ali afeta usuários
+  reais; faça backup antes de cutovers.
+- **Fallback:** `ssh oracle` (x86) teve o stack `qrpass` parado no cutover; a VM
+  segue ligada com os volumes `qrpass_postgres_data` e `qrpass_qrpass_storage`
+  preservados. Não religue sem antes tirar o `qrpass.muriloscolari.me` do DNS.
 - Push na `main` publica `ghcr.io/muriloscolari/attendancemanager-api` e
-  `ghcr.io/muriloscolari/attendancemanager-media`.
-- Servidor: `ssh oracle` (Ubuntu/Oracle), projeto em `~/docker/qrpass`,
+  `ghcr.io/muriloscolari/attendancemanager-media` em **multi-arch**
+  (`linux/amd64` + `linux/arm64`).
+- Servidor: `ssh oracle-arm` (Ubuntu/Oracle), projeto em `~/docker/qrpass`,
   compose project `qrpass`, porta `5757`.
 - Atualização:
 
   ```bash
-  ssh oracle
+  ssh oracle-arm
   cd ~/docker/qrpass
   git pull --ff-only origin main
   docker compose -p qrpass pull
