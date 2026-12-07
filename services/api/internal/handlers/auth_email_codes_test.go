@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
 	"github.com/muriloscolari/attendancemanager/api/internal/repository"
 	"github.com/muriloscolari/attendancemanager/api/internal/security"
-	"net/http/httptest"
 )
 
 func extractSixDigitCode(t *testing.T, text string) string {
