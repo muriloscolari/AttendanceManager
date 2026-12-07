@@ -43,6 +43,14 @@ type Config struct {
 	GoogleClientID                     string
 	GoogleClientSecret                 string
 	GoogleRedirectURI                  string
+	EmailProvider                      string
+	EmailFrom                          string
+	ResendAPIKey                       string
+	SMTPHost                           string
+	SMTPPort                           int
+	SMTPUser                           string
+	SMTPPass                           string
+	PublicBaseURL                      string
 	MaxBodyBytes                       int64
 }
 
@@ -126,6 +134,14 @@ func Load() Config {
 		GoogleClientID:                     strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
 		GoogleClientSecret:                 strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
 		GoogleRedirectURI:                  strings.TrimSpace(os.Getenv("GOOGLE_REDIRECT_URI")),
+		EmailProvider:                      strings.ToLower(strings.TrimSpace(os.Getenv("EMAIL_PROVIDER"))),
+		EmailFrom:                          strings.TrimSpace(os.Getenv("EMAIL_FROM")),
+		ResendAPIKey:                       strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		SMTPHost:                           strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort:                           parseInt(os.Getenv("SMTP_PORT"), 587),
+		SMTPUser:                           strings.TrimSpace(os.Getenv("SMTP_USER")),
+		SMTPPass:                           os.Getenv("SMTP_PASS"),
+		PublicBaseURL:                      strings.TrimRight(strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL")), "/"),
 		MaxBodyBytes:                       10 * 1024 * 1024, // 10 MB
 	}
 }
@@ -219,6 +235,30 @@ func (c Config) Validate() error {
 				problems = append(problems, name+" is required when Google OAuth is configured")
 			}
 		}
+	}
+
+	switch c.EmailProvider {
+	case "":
+		// Email delivery is optional; when unset, orders still work via direct link.
+	case "resend":
+		if c.ResendAPIKey == "" {
+			problems = append(problems, "RESEND_API_KEY is required when EMAIL_PROVIDER=resend")
+		}
+		if c.EmailFrom == "" {
+			problems = append(problems, "EMAIL_FROM is required when EMAIL_PROVIDER=resend")
+		}
+	case "smtp":
+		if c.SMTPHost == "" {
+			problems = append(problems, "SMTP_HOST is required when EMAIL_PROVIDER=smtp")
+		}
+		if c.SMTPPort <= 0 || c.SMTPPort > 65535 {
+			problems = append(problems, "SMTP_PORT must be between 1 and 65535 when EMAIL_PROVIDER=smtp")
+		}
+		if c.EmailFrom == "" {
+			problems = append(problems, "EMAIL_FROM is required when EMAIL_PROVIDER=smtp")
+		}
+	default:
+		problems = append(problems, "EMAIL_PROVIDER must be 'resend', 'smtp', or empty")
 	}
 
 	if len(problems) > 0 {
