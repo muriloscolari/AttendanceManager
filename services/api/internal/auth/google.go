@@ -16,7 +16,7 @@ import (
 
 const (
 	defaultGoogleAuthURL     = "https://accounts.google.com/o/oauth2/v2/auth"
-	defaultGoogleTokenURL    = "https://oauth2.googleapis.com/token"
+	defaultGoogleTokenURL    = "https://oauth2.googleapis.com/token" //nolint:gosec // public Google OAuth token endpoint
 	defaultGoogleUserInfoURL = "https://openidconnect.googleapis.com/v1/userinfo"
 )
 
@@ -125,7 +125,7 @@ func (c *GoogleOAuthClient) ExchangeCode(ctx context.Context, code, codeVerifier
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("google token exchange returned status %d", resp.StatusCode)
@@ -155,7 +155,7 @@ func (c *GoogleOAuthClient) FetchUserInfo(ctx context.Context, accessToken strin
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("google userinfo returned status %d", resp.StatusCode)

@@ -61,7 +61,7 @@ func TestTurnstileEnforcementAndRendering(t *testing.T) {
 		"cf-turnstile-response": {"bad-token"},
 	})
 	bodyBytes, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(bodyBytes), "verificação anti-bot") {
 		t.Fatalf("expected anti-bot error on invalid Turnstile token, got status=%d body=%s", resp.StatusCode, string(bodyBytes))
 	}
@@ -73,7 +73,7 @@ func TestTurnstileEnforcementAndRendering(t *testing.T) {
 		"password":              {"StrongPass123!"},
 		"cf-turnstile-response": {"valid-cf-token"},
 	})
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/dashboard" {
 		t.Fatalf("expected 302 -> /dashboard with valid Turnstile token, got %d (%s)", resp.StatusCode, resp.Header.Get("Location"))
 	}
@@ -85,7 +85,7 @@ func TestTurnstileEnforcementAndRendering(t *testing.T) {
 		"cf-turnstile-response": {""},
 	})
 	scannerBody, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(scannerBody), "verificação anti-bot") {
 		t.Fatalf("expected anti-bot error on scanner login, got status=%d", resp.StatusCode)
 	}
@@ -132,7 +132,7 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GET /auth/google/login: %v", err)
 		}
-		startResp.Body.Close()
+		_ = startResp.Body.Close()
 		if startResp.StatusCode != http.StatusFound {
 			t.Fatalf("expected 302 from /auth/google/login, got %d", startResp.StatusCode)
 		}
@@ -157,7 +157,7 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		GivenName:     "Maria",
 		FamilyName:    "Oliveira",
 	})
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/my_invitations" {
 		t.Fatalf("expected redirect to /my_invitations, got %d (%s)", resp.StatusCode, resp.Header.Get("Location"))
 	}
@@ -182,7 +182,7 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		GivenName:     "João",
 		FamilyName:    "Souza",
 	})
-	resp2.Body.Close()
+	_ = resp2.Body.Close()
 	if resp2.StatusCode != http.StatusFound || resp2.Header.Get("Location") != "/dashboard" {
 		t.Fatalf("expected redirect to /dashboard on linked login, got %d", resp2.StatusCode)
 	}
@@ -198,7 +198,7 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		EmailVerified: false,
 		GivenName:     "Fake",
 	})
-	resp3.Body.Close()
+	_ = resp3.Body.Close()
 	if resp3.StatusCode != http.StatusFound || resp3.Header.Get("Location") != "/auth/login" {
 		t.Fatalf("expected redirect to /auth/login for unverified email, got %d (%s)", resp3.StatusCode, resp3.Header.Get("Location"))
 	}
