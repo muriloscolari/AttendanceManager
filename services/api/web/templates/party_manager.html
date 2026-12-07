@@ -608,6 +608,117 @@
                     {% endif %}
                 </div>
             </div>
+
+            {% if is_owner %}
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6 pt-6" style="border-top: 1px solid var(--color-rule);">
+                <!-- Lotes e Tipos de Ingresso -->
+                <div class="well p-6 space-y-4" id="tiersSection" data-party-id="{{ party.id }}" data-public-base="{{ external_base }}/p/{{ party.shareable_link_id }}">
+                    <div>
+                        <h2 style="font-size: var(--text-title);">Lotes e Tipos de Ingresso</h2>
+                        <p class="text-xs muted mt-1">Configure diferentes tipos (ex.: Pista, VIP) ou lotes com virada automática. Se não houver lotes, o evento usa o preço único.</p>
+                    </div>
+
+                    <form id="createTierForm" class="space-y-3 p-4 rounded-lg" style="background: var(--color-surface); border: 1px solid var(--color-rule);">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="tierName" class="field-label">Nome do lote/tipo</label>
+                                <input type="text" id="tierName" required maxlength="120" placeholder="Ex.: Pista - 1º Lote" class="field text-sm">
+                            </div>
+                            <div>
+                                <label for="tierPrice" class="field-label">Preço (R$)</label>
+                                <input type="text" id="tierPrice" required value="0,00" placeholder="50,00" class="field fig text-sm">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="tierMaxQty" class="field-label">Estoque (opcional)</label>
+                                <input type="number" id="tierMaxQty" min="1" placeholder="Ilimitado" class="field fig text-sm">
+                            </div>
+                            <div>
+                                <label for="tierAfter" class="field-label">Abre após esgotar/encerrar</label>
+                                <select id="tierAfter" class="field text-sm">
+                                    <option value="">Imediatamente (sem dependência)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="tierStartsAt" class="field-label">Início (opcional)</label>
+                                <input type="datetime-local" id="tierStartsAt" class="field fig text-sm">
+                            </div>
+                            <div>
+                                <label for="tierEndsAt" class="field-label">Fim (opcional)</label>
+                                <input type="datetime-local" id="tierEndsAt" class="field fig text-sm">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn--ink btn--sm w-full">
+                            <i class="fas fa-plus" aria-hidden="true"></i>
+                            <span>Adicionar lote/tipo</span>
+                        </button>
+                    </form>
+
+                    <div id="tiersList" class="space-y-2">
+                        <p class="text-sm muted">Carregando lotes...</p>
+                    </div>
+                </div>
+
+                <!-- Cupons e Promoters -->
+                <div class="well p-6 space-y-4" id="couponsSection" data-party-id="{{ party.id }}">
+                    <div>
+                        <h2 style="font-size: var(--text-title);">Cupons e Promoters</h2>
+                        <p class="text-xs muted mt-1">Crie códigos de desconto ou links de promoter (0% apenas para rastrear vendas e gerar ranking).</p>
+                    </div>
+
+                    <form id="createCouponForm" class="space-y-3 p-4 rounded-lg" style="background: var(--color-surface); border: 1px solid var(--color-rule);">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="couponCode" class="field-label">Código</label>
+                                <input type="text" id="couponCode" required maxlength="40" placeholder="Ex.: VIP20 ou JOAO" class="field fig text-sm uppercase">
+                            </div>
+                            <div>
+                                <label for="couponPromoter" class="field-label">Promoter (opcional)</label>
+                                <input type="text" id="couponPromoter" maxlength="100" placeholder="Nome do promoter" class="field text-sm">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label for="couponType" class="field-label">Tipo</label>
+                                <select id="couponType" class="field text-sm">
+                                    <option value="percent">Percentual (%)</option>
+                                    <option value="fixed_cents">Valor fixo (R$)</option>
+                                    <option value="none">Rastreio (0%)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="couponValue" class="field-label">Desconto</label>
+                                <input type="number" id="couponValue" min="0" step="1" value="10" class="field fig text-sm">
+                            </div>
+                            <div>
+                                <label for="couponMaxUses" class="field-label">Limite usos</label>
+                                <input type="number" id="couponMaxUses" min="1" placeholder="Ilimitado" class="field fig text-sm">
+                            </div>
+                        </div>
+                        <div id="couponTiersFilter" class="hidden space-y-1">
+                            <p class="field-label">Restringir a lotes (opcional — vazio vale para todos)</p>
+                            <div id="couponTierCheckboxes" class="flex flex-wrap gap-2 text-xs"></div>
+                        </div>
+                        <button type="submit" class="btn btn--ink btn--sm w-full">
+                            <i class="fas fa-tag" aria-hidden="true"></i>
+                            <span>Criar cupom / link</span>
+                        </button>
+                    </form>
+
+                    <div id="couponsList" class="space-y-2">
+                        <p class="text-sm muted">Carregando cupons...</p>
+                    </div>
+
+                    <div class="pt-3" style="border-top: 1px solid var(--color-rule);">
+                        <h3 class="text-sm font-semibold mb-2">Ranking de Promoters e Cupons</h3>
+                        <div id="couponStatsList" class="text-xs muted">Carregando ranking...</div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -1366,9 +1477,20 @@
             row.className = 'hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors';
 
             const nameCell = document.createElement('td');
-            nameCell.className = 'px-4 py-3 text-sm font-medium text-gray-900 dark:text-white truncate';
+            nameCell.className = 'px-4 py-3 text-sm font-medium text-gray-900 dark:text-white';
             nameCell.title = guest.name;
-            nameCell.textContent = guest.name;
+            const nameText = document.createElement('div');
+            nameText.className = 'truncate';
+            nameText.textContent = guest.name;
+            nameCell.appendChild(nameText);
+            if (guest.ticket_tier_name) {
+                const tierTag = document.createElement('span');
+                tierTag.className = 'inline-block mt-1 px-2 py-0.5 text-[11px] rounded font-medium';
+                tierTag.style.backgroundColor = 'var(--color-paper-2)';
+                tierTag.style.color = 'var(--color-muted)';
+                tierTag.textContent = guest.ticket_tier_name;
+                nameCell.appendChild(tierTag);
+            }
             row.appendChild(nameCell);
 
             const paymentCell = document.createElement('td');
@@ -1621,6 +1743,337 @@
             showToast(error.message, 'error');
         }
     }
+
+    (function initTiersAndCoupons() {
+        const tiersSection = document.getElementById('tiersSection');
+        const couponsSection = document.getElementById('couponsSection');
+        if (!tiersSection || !couponsSection) return;
+
+        const pId = tiersSection.dataset.partyId;
+        const publicBase = tiersSection.dataset.publicBase || '';
+        const tiersListEl = document.getElementById('tiersList');
+        const tierAfterSelect = document.getElementById('tierAfter');
+        const couponTiersFilter = document.getElementById('couponTiersFilter');
+        const couponTierCheckboxes = document.getElementById('couponTierCheckboxes');
+        const couponsListEl = document.getElementById('couponsList');
+        const couponStatsEl = document.getElementById('couponStatsList');
+
+        let currentTiers = [];
+
+        const stateLabels = {
+            open: 'À venda',
+            scheduled: 'Agendado',
+            waiting_previous: 'Aguardando lote anterior',
+            sold_out: 'Esgotado',
+            ended: 'Encerrado',
+            inactive: 'Pausado'
+        };
+
+        function formatBRL(cents) {
+            return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
+        }
+
+        function refreshTierSelectors() {
+            tierAfterSelect.textContent = '';
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = 'Imediatamente (sem dependência)';
+            tierAfterSelect.appendChild(defaultOpt);
+
+            couponTierCheckboxes.textContent = '';
+            currentTiers.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t.id;
+                opt.textContent = t.name;
+                tierAfterSelect.appendChild(opt);
+
+                const lbl = document.createElement('label');
+                lbl.className = 'inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer';
+                lbl.style.borderColor = 'var(--color-rule)';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = t.id;
+                cb.className = 'coupon-tier-cb';
+                const span = document.createElement('span');
+                span.textContent = t.name;
+                lbl.appendChild(cb);
+                lbl.appendChild(span);
+                couponTierCheckboxes.appendChild(lbl);
+            });
+            couponTiersFilter.classList.toggle('hidden', currentTiers.length === 0);
+        }
+
+        async function loadTiers() {
+            try {
+                const res = await fetch(`/party/api/${pId}/tiers`);
+                const data = await res.json();
+                currentTiers = data.tiers || [];
+                refreshTierSelectors();
+                tiersListEl.textContent = '';
+
+                if (currentTiers.length === 0) {
+                    const p = document.createElement('p');
+                    p.className = 'text-xs muted';
+                    p.textContent = 'Nenhum lote cadastrado. O evento está usando o preço único configurado acima.';
+                    tiersListEl.appendChild(p);
+                    return;
+                }
+
+                currentTiers.forEach(t => {
+                    const row = document.createElement('div');
+                    row.className = 'p-3 rounded-lg flex flex-wrap items-center justify-between gap-2';
+                    row.style.background = 'var(--color-surface)';
+                    row.style.border = '1px solid var(--color-rule)';
+
+                    const info = document.createElement('div');
+                    const title = document.createElement('div');
+                    title.className = 'font-medium text-sm';
+                    title.textContent = `${t.name} · ${t.price_cents === 0 ? 'Gratuito' : formatBRL(t.price_cents)}`;
+                    const meta = document.createElement('div');
+                    meta.className = 'text-xs muted mt-0.5';
+                    const stockText = t.max_quantity ? `${t.sold_count}/${t.max_quantity} vendidos` : `${t.sold_count} vendidos (ilimitado)`;
+                    meta.textContent = `${stateLabels[t.availability_state] || t.availability_state} · ${stockText}`;
+                    info.appendChild(title);
+                    info.appendChild(meta);
+
+                    const btns = document.createElement('div');
+                    btns.className = 'flex items-center gap-2';
+
+                    const toggleBtn = document.createElement('button');
+                    toggleBtn.type = 'button';
+                    toggleBtn.className = 'btn btn--card btn--sm text-xs';
+                    toggleBtn.textContent = t.is_active ? 'Pausar' : 'Ativar';
+                    toggleBtn.addEventListener('click', async () => {
+                        const upd = {
+                            name: t.name,
+                            description: t.description || null,
+                            price_cents: t.price_cents,
+                            max_quantity: t.max_quantity || null,
+                            starts_at: t.starts_at || null,
+                            ends_at: t.ends_at || null,
+                            activates_after_tier_id: t.activates_after_tier_id || null,
+                            sort_order: t.sort_order || 0,
+                            is_active: !t.is_active
+                        };
+                        const r = await fetch(`/party/api/${pId}/tiers/${t.id}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(upd)
+                        });
+                        if (r.ok) {
+                            showToast('Lote atualizado.', 'success');
+                            loadTiers();
+                        } else {
+                            const err = await r.json().catch(() => ({}));
+                            showToast(err.error || 'Erro ao atualizar lote.', 'error');
+                        }
+                    });
+
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'btn btn--ghost btn--sm text-xs';
+                    delBtn.style.color = 'var(--color-error)';
+                    delBtn.textContent = 'Excluir';
+                    delBtn.addEventListener('click', async () => {
+                        const r = await fetch(`/party/api/${pId}/tiers/${t.id}`, { method: 'DELETE' });
+                        if (r.ok) {
+                            showToast('Lote excluído.', 'success');
+                            loadTiers();
+                            loadCoupons();
+                        }
+                    });
+
+                    btns.appendChild(toggleBtn);
+                    btns.appendChild(delBtn);
+                    row.appendChild(info);
+                    row.appendChild(btns);
+                    tiersListEl.appendChild(row);
+                });
+            } catch (e) {
+                tiersListEl.textContent = 'Erro ao carregar lotes.';
+            }
+        }
+
+        document.getElementById('createTierForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const maxQtyVal = document.getElementById('tierMaxQty').value;
+            const afterVal = tierAfterSelect.value;
+            const payload = {
+                name: document.getElementById('tierName').value.trim(),
+                price_brl: document.getElementById('tierPrice').value.trim(),
+                max_quantity: maxQtyVal ? parseInt(maxQtyVal, 10) : null,
+                activates_after_tier_id: afterVal ? parseInt(afterVal, 10) : null,
+                starts_at: document.getElementById('tierStartsAt').value || null,
+                ends_at: document.getElementById('tierEndsAt').value || null,
+                sort_order: currentTiers.length + 1,
+                is_active: true
+            };
+            const r = await fetch(`/party/api/${pId}/tiers`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) {
+                showToast(data.error || 'Erro ao criar lote.', 'error');
+                return;
+            }
+            e.target.reset();
+            document.getElementById('tierPrice').value = '0,00';
+            showToast('Lote criado com sucesso!', 'success');
+            loadTiers();
+        });
+
+        async function loadCoupons() {
+            try {
+                const [cRes, sRes] = await Promise.all([
+                    fetch(`/party/api/${pId}/coupons`),
+                    fetch(`/party/api/${pId}/coupons/stats`)
+                ]);
+                const cData = await cRes.json();
+                const sData = await sRes.json();
+                const coupons = cData.coupons || [];
+                const stats = sData.stats || [];
+
+                couponsListEl.textContent = '';
+                if (coupons.length === 0) {
+                    const p = document.createElement('p');
+                    p.className = 'text-xs muted';
+                    p.textContent = 'Nenhum cupom ou link de promoter criado ainda.';
+                    couponsListEl.appendChild(p);
+                } else {
+                    coupons.forEach(c => {
+                        const row = document.createElement('div');
+                        row.className = 'p-3 rounded-lg flex flex-wrap items-center justify-between gap-2';
+                        row.style.background = 'var(--color-surface)';
+                        row.style.border = '1px solid var(--color-rule)';
+
+                        const info = document.createElement('div');
+                        const title = document.createElement('div');
+                        title.className = 'font-medium text-sm fig';
+                        let desc = 'Rastreio (0%)';
+                        if (c.discount_type === 'percent') desc = `${c.discount_value}% OFF`;
+                        else if (c.discount_type === 'fixed_cents') desc = `${formatBRL(c.discount_value)} OFF`;
+                        title.textContent = `${c.code} · ${desc}`;
+
+                        const meta = document.createElement('div');
+                        meta.className = 'text-xs muted mt-0.5';
+                        const usesText = c.max_uses ? `${c.used_count}/${c.max_uses} usos` : `${c.used_count} usos`;
+                        const promText = c.promoter_name ? `Promoter: ${c.promoter_name} · ` : '';
+                        meta.textContent = `${promText}${usesText} · ${c.is_active ? 'Ativo' : 'Pausado'}`;
+                        info.appendChild(title);
+                        info.appendChild(meta);
+
+                        const btns = document.createElement('div');
+                        btns.className = 'flex items-center gap-2';
+
+                        const copyBtn = document.createElement('button');
+                        copyBtn.type = 'button';
+                        copyBtn.className = 'btn btn--card btn--sm text-xs';
+                        copyBtn.textContent = 'Copiar link';
+                        copyBtn.addEventListener('click', () => {
+                            const url = `${publicBase}?cupom=${encodeURIComponent(c.code)}`;
+                            navigator.clipboard?.writeText(url);
+                            showToast(`Link copiado: ${c.code}`, 'success');
+                        });
+
+                        const delBtn = document.createElement('button');
+                        delBtn.type = 'button';
+                        delBtn.className = 'btn btn--ghost btn--sm text-xs';
+                        delBtn.style.color = 'var(--color-error)';
+                        delBtn.textContent = 'Excluir';
+                        delBtn.addEventListener('click', async () => {
+                            const r = await fetch(`/party/api/${pId}/coupons/${c.id}`, { method: 'DELETE' });
+                            if (r.ok) {
+                                showToast('Cupom excluído.', 'success');
+                                loadCoupons();
+                            }
+                        });
+
+                        btns.appendChild(copyBtn);
+                        btns.appendChild(delBtn);
+                        row.appendChild(info);
+                        row.appendChild(btns);
+                        couponsListEl.appendChild(row);
+                    });
+                }
+
+                couponStatsEl.textContent = '';
+                if (stats.length === 0) {
+                    couponStatsEl.textContent = 'Nenhuma venda com cupom/promoter ainda.';
+                } else {
+                    const list = document.createElement('div');
+                    list.className = 'space-y-1.5';
+                    stats.forEach((st, idx) => {
+                        const line = document.createElement('div');
+                        line.className = 'flex justify-between items-center py-1';
+                        line.style.borderBottom = '1px solid var(--color-rule)';
+                        const left = document.createElement('span');
+                        left.textContent = `${idx + 1}. ${st.promoter_name || st.code} (${st.code})`;
+                        const right = document.createElement('span');
+                        right.className = 'fig font-medium';
+                        right.textContent = `${st.tickets_sold} ing. · ${formatBRL(st.revenue_cents)}`;
+                        line.appendChild(left);
+                        line.appendChild(right);
+                        list.appendChild(line);
+                    });
+                    couponStatsEl.appendChild(list);
+                }
+            } catch (e) {
+                couponsListEl.textContent = 'Erro ao carregar cupons.';
+            }
+        }
+
+        const couponTypeEl = document.getElementById('couponType');
+        const couponValueEl = document.getElementById('couponValue');
+        couponTypeEl.addEventListener('change', () => {
+            if (couponTypeEl.value === 'none') {
+                couponValueEl.value = '0';
+                couponValueEl.disabled = true;
+            } else {
+                couponValueEl.disabled = false;
+            }
+        });
+
+        document.getElementById('createCouponForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const dt = couponTypeEl.value;
+            let val = parseInt(couponValueEl.value || '0', 10) || 0;
+            if (dt === 'fixed_cents') val = val * 100;
+            if (dt === 'none') val = 0;
+
+            const maxUsesVal = document.getElementById('couponMaxUses').value;
+            const tierIDs = Array.from(document.querySelectorAll('.coupon-tier-cb:checked')).map(el => parseInt(el.value, 10));
+
+            const payload = {
+                code: document.getElementById('couponCode').value.trim(),
+                promoter_name: document.getElementById('couponPromoter').value.trim() || null,
+                discount_type: dt,
+                discount_value: val,
+                max_uses: maxUsesVal ? parseInt(maxUsesVal, 10) : null,
+                tier_ids: tierIDs,
+                is_active: true
+            };
+            const r = await fetch(`/party/api/${pId}/coupons`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) {
+                showToast(data.error || 'Erro ao criar cupom.', 'error');
+                return;
+            }
+            e.target.reset();
+            couponValueEl.disabled = false;
+            couponValueEl.value = '10';
+            showToast('Cupom criado!', 'success');
+            loadCoupons();
+        });
+
+        loadTiers();
+        loadCoupons();
+    })();
 </script>
 
 {% endblock %}

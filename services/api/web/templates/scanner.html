@@ -122,11 +122,12 @@
             if (!response.ok) {
                 showOverlayFeedback('error', '<i class="fas fa-times-circle"></i>', result.error || 'QR inválido/não encontrado.');
             } else {
+                const tierSuffix = result.ticket_tier_name ? ` · [${result.ticket_tier_name}]` : '';
                 if (result.is_new_entry) {
-                    showOverlayFeedback('success', '<i class="fas fa-check-circle"></i>', result.message);
+                    showOverlayFeedback('success', '<i class="fas fa-check-circle"></i>', `${result.message}${tierSuffix}`);
                     if (beepAudio) beepAudio.play().catch(e => console.error("Erro ao tocar beep:", e));
                 } else {
-                    showOverlayFeedback('warning', '<i class="fas fa-info-circle"></i>', result.message);
+                    showOverlayFeedback('warning', '<i class="fas fa-info-circle"></i>', `${result.message}${tierSuffix}`);
                 }
             }
         } catch (error) {

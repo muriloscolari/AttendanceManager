@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
 	"github.com/muriloscolari/attendancemanager/api/internal/config"
+	"github.com/muriloscolari/attendancemanager/api/internal/mailer"
 	"github.com/muriloscolari/attendancemanager/api/internal/mediaclient"
 	"github.com/muriloscolari/attendancemanager/api/internal/payment"
 	"github.com/muriloscolari/attendancemanager/api/internal/repository"
@@ -29,6 +30,7 @@ type Server struct {
 	MercadoPago *payment.MercadoPagoClient
 	Turnstile   *security.TurnstileVerifier
 	GoogleOAuth *auth.GoogleOAuthClient
+	Mailer      mailer.Sender
 	Renderer    *web.Renderer
 	StaticFS    fs.FS
 	BRLoc       *time.Location
@@ -58,6 +60,7 @@ func NewServer(
 		MercadoPago: mp,
 		Turnstile:   security.NewTurnstileVerifier(cfg.TurnstileSiteKey, cfg.TurnstileSecretKey),
 		GoogleOAuth: auth.NewGoogleOAuthClient(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURI),
+		Mailer:      mailer.NewFromConfig(cfg),
 		Renderer:    renderer,
 		StaticFS:    staticSub,
 		BRLoc:       brLoc,
@@ -127,6 +130,17 @@ func (s *Server) Router() http.Handler {
 		pr.Delete("/api/{partyID}/guests/{qrHash}", s.handleDeleteGuest)
 		pr.Get("/api/{partyID}/export/csv", s.handleExportCSV)
 		pr.Get("/api/{partyID}/export/pdf", s.handleExportPDF)
+
+		pr.Get("/api/{partyID}/tiers", s.handleListTiers)
+		pr.Post("/api/{partyID}/tiers", s.handleCreateTier)
+		pr.Put("/api/{partyID}/tiers/{tierID}", s.handleUpdateTier)
+		pr.Delete("/api/{partyID}/tiers/{tierID}", s.handleDeleteTier)
+
+		pr.Get("/api/{partyID}/coupons", s.handleListCoupons)
+		pr.Post("/api/{partyID}/coupons", s.handleCreateCoupon)
+		pr.Put("/api/{partyID}/coupons/{couponID}", s.handleUpdateCoupon)
+		pr.Delete("/api/{partyID}/coupons/{couponID}", s.handleDeleteCoupon)
+		pr.Get("/api/{partyID}/coupons/stats", s.handleCouponStats)
 	})
 
 	// Mercado Pago OAuth routes (support both /integrations/mercadopago/* and /oauth/mercadopago/*)

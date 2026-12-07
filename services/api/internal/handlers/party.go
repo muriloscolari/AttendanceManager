@@ -373,7 +373,7 @@ func (s *Server) handleServeQRCode(w http.ResponseWriter, r *http.Request) {
 
 	if guest.PaymentStatus == "paid" || guest.PaymentStatus == "not_applicable" {
 		logoBytes := s.loadPartyLogoBytes(r.Context(), party)
-		pngBytes, err := s.Media.RenderInvite(r.Context(), guest.QRHash, guest.Name, party.Name, party.InviteFont, logoBytes)
+		pngBytes, err := s.Media.RenderInviteWithTier(r.Context(), guest.QRHash, guest.Name, party.Name, party.InviteFont, derefString(guest.TicketTierName), logoBytes)
 		if err != nil {
 			http.Error(w, "Falha ao gerar a imagem do QR Code.", http.StatusInternalServerError)
 			return
@@ -609,6 +609,7 @@ func (s *Server) handleGuests(w http.ResponseWriter, r *http.Request) {
 			"purchased_by":     g.PurchasedByUsername,
 			"purchase_link_id": g.PurchaseLinkID,
 			"purchase_price":   g.PurchasePriceFloat(),
+			"ticket_tier_name": derefString(g.TicketTierName),
 		})
 	}
 	totalPages := int((gp.TotalItems + int64(perPage) - 1) / int64(perPage))
@@ -679,25 +680,27 @@ func (s *Server) handleMarkEntered(w http.ResponseWriter, r *http.Request) {
 
 	if !outcome.IsNewEntry {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"id":            g.ID,
-			"name":          g.Name,
-			"qr_hash":       g.QRHash,
-			"entered":       true,
-			"message":       fmt.Sprintf("%s já entrou às %s.", g.Name, g.CheckInTimeStr(s.BRLoc)),
-			"is_new_entry":  false,
-			"check_in_time": g.CheckInTimeStr(s.BRLoc),
+			"id":               g.ID,
+			"name":             g.Name,
+			"qr_hash":          g.QRHash,
+			"entered":          true,
+			"message":          fmt.Sprintf("%s já entrou às %s.", g.Name, g.CheckInTimeStr(s.BRLoc)),
+			"is_new_entry":     false,
+			"check_in_time":    g.CheckInTimeStr(s.BRLoc),
+			"ticket_tier_name": derefString(g.TicketTierName),
 		})
 		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"id":            g.ID,
-		"name":          g.Name,
-		"qr_hash":       g.QRHash,
-		"entered":       true,
-		"message":       fmt.Sprintf("Entrada liberada! Bem-vindo(a), %s!", g.Name),
-		"is_new_entry":  true,
-		"check_in_time": g.CheckInTimeStr(s.BRLoc),
+		"id":               g.ID,
+		"name":             g.Name,
+		"qr_hash":          g.QRHash,
+		"entered":          true,
+		"message":          fmt.Sprintf("Entrada liberada! Bem-vindo(a), %s!", g.Name),
+		"is_new_entry":     true,
+		"check_in_time":    g.CheckInTimeStr(s.BRLoc),
+		"ticket_tier_name": derefString(g.TicketTierName),
 	})
 }
 
@@ -844,7 +847,7 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 
 	var buf bytes.Buffer
 	cw := csv.NewWriter(&buf)
-	_ = cw.Write([]string{"Nome", "Status Entrada", "Data Check-in", "Status Pagamento", "Preço Pago", "Comprado Por", "Adicionado Por"})
+	_ = cw.Write([]string{"Nome", "Lote", "Status Entrada", "Data Check-in", "Status Pagamento", "Preço Pago", "Comprado Por", "Adicionado Por"})
 
 	for _, g := range guests {
 		statusDisplay := paymentLabels[g.PaymentStatus]
@@ -867,8 +870,13 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 		if g.Entered {
 			enteredStr = "Sim"
 		}
+		tierName := derefString(g.TicketTierName)
+		if tierName == "" {
+			tierName = "-"
+		}
 		row := []string{
 			SanitizeCSVCell(g.Name),
+			SanitizeCSVCell(tierName),
 			SanitizeCSVCell(enteredStr),
 			SanitizeCSVCell(g.CheckInTimeStr(s.BRLoc)),
 			SanitizeCSVCell(statusDisplay),
