@@ -39,7 +39,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/color-thief/2.3.0/color-thief.umd.js" integrity="sha384-07Ka54GYFmGT6htTx6GjVUECzNkAlI5knfdu+4zu1L+8M8n+BAsvvVfNDaRc8fMi" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="/static/css/hallmark.css">
+    <link rel="stylesheet" href="/static/css/hallmark.css?v={{ static_version }}">
     <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
 
     <style>
@@ -250,7 +250,7 @@
                             <i class="fas fa-users"></i>
                         </div>
                         <div class="min-w-0 flex-1">
-                            <p class="party-meta-primary fig">{{ stats.total_invited }} Convidados</p>
+                            <p class="party-meta-primary fig">{{ stats.TotalInvited|default:0 }} Convidados</p>
                             <p class="party-meta-secondary">Confirmados na lista do evento.</p>
                         </div>
                     </div>
@@ -296,7 +296,7 @@
                         {% if has_tiers %}
                         <span>Escolher Ingressos</span>
                         {% elif party.ticket_price > 0 %}
-                        <span>Comprar Ingresso (R$ {{ party.ticket_price|floatformat:2 }})</span>
+                        <span>Comprar Ingresso (R$ {{ party.ticket_price|brl }})</span>
                         {% else %}
                         <span>Obter Ingresso Gratuito</span>
                         {% endif %}
@@ -305,22 +305,27 @@
                 {% elif party.ticket_price > 0 %}
                 <div class="party-card-action mt-7 p-4 rounded-lg text-center" style="border: 1px solid var(--pc-rule); background-color: color-mix(in oklab, var(--pc-accent) 10%, transparent);">
                     <p class="font-semibold">Ingressos por convite direto.</p>
-                    <p class="party-meta-secondary fig">Preço do ingresso: R$ {{ party.ticket_price|floatformat:2 }}</p>
+                    <p class="party-meta-secondary fig">Preço do ingresso: R$ {{ party.ticket_price|brl }}</p>
                 </div>
                 {% endif %}
             </div>
         </div>
 
-        <div class="mt-5 flex items-center justify-center gap-3">
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
             <button id="download-btn" type="button" class="party-cta-secondary btn-action">
                 <i class="fas fa-download" aria-hidden="true"></i>
                 <span>Salvar Convite</span>
             </button>
-            <button id="partyThemeToggle" type="button" class="icon-btn" aria-label="Alternar tema claro ou escuro">
-                <i class="fas fa-moon dark:hidden" aria-hidden="true"></i>
-                <i class="fas fa-sun hidden dark:inline" aria-hidden="true"></i>
+            <button id="share-party-btn" type="button" class="party-cta-secondary btn-action">
+                <i class="fas fa-share-alt" aria-hidden="true"></i>
+                <span>Compartilhar</span>
             </button>
         </div>
+
+        <button id="partyThemeToggle" type="button" class="icon-btn fixed top-4 right-4 z-30" aria-label="Alternar tema claro ou escuro">
+            <i class="fas fa-moon dark:hidden" aria-hidden="true"></i>
+            <i class="fas fa-sun hidden dark:inline" aria-hidden="true"></i>
+        </button>
 
         <footer class="text-center mt-5">
             <a id="footer-link" href="/" class="text-sm hover:underline" style="color: var(--pc-muted);">
@@ -359,6 +364,30 @@
         })();
 
         document.addEventListener('DOMContentLoaded', () => {
+            const sharePartyBtn = document.getElementById('share-party-btn');
+            if (sharePartyBtn) {
+                sharePartyBtn.addEventListener('click', async () => {
+                    const shareUrl = window.location.href;
+                    const shareTitle = {{ party.name | tojson }};
+                    if (navigator.share) {
+                        try {
+                            await navigator.share({ title: shareTitle, url: shareUrl });
+                            return;
+                        } catch (e) {
+                            if (e && e.name === 'AbortError') return;
+                        }
+                    }
+                    try {
+                        await navigator.clipboard.writeText(shareUrl);
+                        const label = sharePartyBtn.querySelector('span');
+                        if (label) {
+                            const prev = label.textContent;
+                            label.textContent = 'Link copiado!';
+                            setTimeout(() => { label.textContent = prev; }, 2000);
+                        }
+                    } catch (_) {}
+                });
+            }
             const downloadButton = document.getElementById('download-btn');
             const invitationCard = document.getElementById('invitation-card');
 

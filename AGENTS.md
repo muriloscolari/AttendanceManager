@@ -125,10 +125,16 @@ BASE_URL=http://127.0.0.1:5050 uv run --with pytest --with httpx \
   pytest tests/parity/test_parity_and_security.py -v
 ```
 
-### Subir a stack completa no Docker
+### Subir a stack completa no Docker (com Cloudflare Tunnel `dev-qrpass`)
 ```bash
-APP_PORT=5050 docker compose --env-file /caminho/para/.env -p attendancemanager up -d --build --wait
+# Garanta que o túnel cloudflared está ativo no host
+systemctl status cloudflared.service
+
+# Suba a stack na porta 5050 (apontada pelo túnel dev-qrpass)
+APP_PORT=5050 docker compose --env-file .env -p attendancemanager up -d --build --wait
 ```
+
+> **Domínio de desenvolvimento:** para testar no navegador (incluindo **Cloudflare Turnstile**, **Google OAuth**, **Mercado Pago OAuth** e **webhooks Pix**), acesse sempre via **`https://dev-qrpass.muriloscolari.me`** (exposto pelo `cloudflared.service` apontando para `127.0.0.1:5050`, com `PUBLIC_BASE_URL=https://dev-qrpass.muriloscolari.me` no `.env`), e não por `http://127.0.0.1:5050` onde o Turnstile retorna erro de domínio (`110200`).
 
 > No CI, `go test` roda com Go **1.27** e `govulncheck` (0 vulnerabilidades
 > alcançáveis). A cobertura total tem piso de **30%**; a suíte de paridade sobe

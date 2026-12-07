@@ -67,12 +67,12 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js" integrity="sha384-9MhbyIRcBVQiiC7FSd7T38oJNj2Zh+EfxS7/vjhBi4OOT78NlHSnzM31EZRWR1LZ" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha384-fXdIufVbE9aU7STmdk/DWK0imNOozId9fTwzM/gi0NfPjphEIC3gq0M760UnsKVy" crossorigin="anonymous"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.2.0/css/all.min.css" rel="stylesheet" integrity="sha384-SOnAn/m2fVJCwnbEYgD4xzrPtvsXdElhOVvR8ND1YjB5nhGNwwf7nBQlhfAwHAZC" crossorigin="anonymous">
-    <link rel="stylesheet" href="/static/css/hallmark.css">
+    <link rel="stylesheet" href="/static/css/hallmark.css?v={{ static_version }}">
     <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
     <link rel="alternate icon" href="/static/logo.png" type="image/png">
     {% block head_extra %}{% endblock %}
 </head>
-<body {% block body_attrs %}{% endblock %}>
+<body {% if is_authenticated %}class="has-bottom-nav" {% endif %}{% block body_attrs %}{% endblock %}>
     <header class="site-nav">
         <div class="container site-nav__inner">
             <a href="/" class="site-nav__brand" aria-label="Entriq Página Inicial">
@@ -86,12 +86,12 @@
                 {% endif %}
                 {% block header_actions %}{% endblock %}
                 {% if is_authenticated and not is_dashboard %}
-                    <a href="/auth/logout" class="btn btn--ghost btn--sm hidden md:inline-flex">
+                    <a href="/auth/logout" class="btn btn--ghost btn--sm">
                         <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
-                        <span>Sair</span>
+                        <span class="hidden sm:inline">Sair</span>
                     </a>
                 {% endif %}
-                {% if not hide_mobile_scanner %}
+                {% if not is_authenticated and not hide_mobile_scanner %}
                     <a href="/scanner" class="btn btn--card btn--sm sm:hidden">
                         <i class="fas fa-qrcode" aria-hidden="true"></i>
                         <span>Scanner</span>
@@ -104,16 +104,6 @@
             </nav>
         </div>
     </header>
-    {% if is_authenticated %}
-    <nav class="md:hidden" aria-label="Atalhos móveis" style="border-bottom: 1px solid var(--color-rule); background-color: var(--color-paper-2);">
-        <div class="container flex items-center justify-between gap-2 py-2 overflow-x-auto">
-            <a href="/dashboard" class="nav-link text-xs">Meus Eventos</a>
-            <a href="/my_invitations" class="nav-link text-xs">Meus Ingressos</a>
-            <a href="/scanner" class="nav-link text-xs">Scanner</a>
-            <a href="/auth/logout" class="nav-link text-xs">Sair</a>
-        </div>
-    </nav>
-    {% endif %}
 
     <main class="{% block main_class %}container py-8{% endblock %}">
         {% if flash_messages %}
@@ -141,6 +131,23 @@
             <p class="text-sm">Entriq, controle de acesso para eventos ({{ current_year }}).</p>
         </div>
     </footer>
+
+    {% if is_authenticated %}
+    <nav class="mobile-bottom-nav md:hidden" aria-label="Navegação rápida">
+        <a href="/dashboard" class="mobile-bottom-nav__item" {% if current_path == '/dashboard' %}aria-current="page"{% endif %}>
+            <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+            <span>Eventos</span>
+        </a>
+        <a href="/my_invitations" class="mobile-bottom-nav__item" {% if current_path == '/my_invitations' %}aria-current="page"{% endif %}>
+            <i class="fas fa-ticket-alt" aria-hidden="true"></i>
+            <span>Ingressos</span>
+        </a>
+        <a href="/scanner" class="mobile-bottom-nav__item" {% if current_path == '/scanner' %}aria-current="page"{% endif %}>
+            <i class="fas fa-qrcode" aria-hidden="true"></i>
+            <span>Scanner</span>
+        </a>
+    </nav>
+    {% endif %}
 
     <script>
         (function () {

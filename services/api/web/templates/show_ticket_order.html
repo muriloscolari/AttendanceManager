@@ -3,16 +3,16 @@
 {% block title %}Seu Pedido - {{ party.name }} - Entriq{% endblock %}
 
 {% block content %}
-<div class="max-w-2xl mx-auto py-8 space-y-6">
-    <div class="stock p-8 space-y-5">
+<div class="max-w-2xl mx-auto py-4 sm:py-8 space-y-6">
+    <div class="stock p-4 sm:p-8 space-y-5">
         <div>
             <p class="text-sm muted">Pedido de ingressos</p>
             <h1 style="font-size: var(--text-section);" class="mt-1">{{ party.name }}</h1>
             <p class="text-sm muted mt-1">
                 {{ order.quantity }} ingresso(s) · Total:
-                <strong style="color: var(--color-ink);">R$ {{ order.total_price_display }}</strong>
+                <strong class="whitespace-nowrap" style="color: var(--color-ink);">R$ {{ order.total_price_display }}</strong>
                 {% if order.has_discount %}
-                <span class="text-xs ml-1" style="color: var(--color-success);">(Desconto R$ {{ order.discount_display }} · {{ order.coupon_code }})</span>
+                <span class="text-xs ml-1 whitespace-nowrap" style="color: var(--color-success);">(Desconto R$ {{ order.discount_display }} · {{ order.coupon_code }})</span>
                 {% endif %}
             </p>
             {% if order_items %}
@@ -27,29 +27,57 @@
         </div>
 
         {% if payment_pending %}
-            <h2 style="font-size: var(--text-title);">Aguardando pagamento</h2>
-            <p class="text-sm muted">Escaneie o QR Code abaixo com seu banco para confirmar os {{ order.quantity }} ingressos.</p>
-            <div id="orderTimer" class="fig text-xl font-medium" style="color: var(--color-error);"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 style="font-size: var(--text-title);">Aguardando pagamento</h2>
+                <div id="orderTimer" class="fig text-base sm:text-xl font-medium whitespace-nowrap" style="color: var(--color-error);"></div>
+            </div>
 
             {% if order.pix_qr_code_url %}
-                <img src="{{ order.pix_qr_code_url }}" alt="QR Code PIX do pedido" class="mx-auto rounded-md max-w-[240px]" style="border: 1px solid var(--color-rule);">
-
-                <div class="text-left space-y-2">
-                    <label for="pixEmvCode" class="field-label">Ou copie o código Pix</label>
-                    <div class="relative w-full">
-                        <input type="text" id="pixEmvCode" value="{{ order.pix_emv_code }}" readonly class="field fig text-xs pr-12">
-                        <button type="button" id="copyPixButton" class="icon-btn absolute right-1 top-1/2 -translate-y-1/2" style="width: 34px; height: 34px;" aria-label="Copiar código Pix">
-                            <i class="fas fa-copy" aria-hidden="true"></i>
-                        </button>
+                <!-- Mobile-first Pix Copia e Cola -->
+                <div class="well p-4 space-y-3">
+                    <button type="button" id="copyPixPrimaryBtn" class="btn btn--ink btn--lg w-full">
+                        <i class="fas fa-copy" aria-hidden="true"></i>
+                        <span>Copiar código Pix</span>
+                    </button>
+                    <ol class="text-xs muted space-y-1 pl-4 list-decimal">
+                        <li>Toque em <strong>Copiar código Pix</strong> acima.</li>
+                        <li>Abra o app do seu banco e escolha <strong>Pix Copia e Cola</strong>.</li>
+                        <li>Volte para esta tela — seus ingressos são liberados automaticamente.</li>
+                    </ol>
+                    <div class="pt-1">
+                        <label for="pixEmvCode" class="visually-hidden">Código Pix Copia e Cola</label>
+                        <div class="relative w-full">
+                            <input type="text" id="pixEmvCode" value="{{ order.pix_emv_code }}" readonly class="field fig text-xs pr-12">
+                            <button type="button" id="copyPixButton" class="icon-btn absolute right-1 top-1/2 -translate-y-1/2" style="width: 36px; height: 36px;" aria-label="Copiar código Pix">
+                                <i class="fas fa-copy" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
-                <p class="text-sm font-medium muted" id="orderStatusMessage">Verificando status do pagamento...</p>
-                {% if order.payment_ticket_url %}
-                <a href="{{ order.payment_ticket_url }}" target="_blank" rel="noopener noreferrer" class="btn btn--card btn--sm">
-                    <i class="fas fa-external-link-alt" aria-hidden="true"></i>
-                    <span>Abrir página Pix no Mercado Pago</span>
-                </a>
-                {% endif %}
+
+                <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <p class="font-medium muted flex items-center gap-2" id="orderStatusMessage">
+                        <i class="fas fa-circle-notch fa-spin text-xs" aria-hidden="true"></i>
+                        <span>Verificando pagamento automaticamente...</span>
+                    </p>
+                    <button type="button" id="checkOrderNowBtn" class="btn btn--card btn--sm">
+                        <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                        <span>Já paguei</span>
+                    </button>
+                </div>
+
+                <details class="well p-3 sm:p-4" open>
+                    <summary class="text-xs font-medium muted cursor-pointer">Pagar com QR Code (outro aparelho)</summary>
+                    <div class="pt-3 text-center space-y-3">
+                        <img src="{{ order.pix_qr_code_url }}" alt="QR Code PIX do pedido" class="mx-auto rounded-md max-w-[220px]" style="border: 1px solid var(--color-rule);">
+                        {% if order.payment_ticket_url %}
+                        <a href="{{ order.payment_ticket_url }}" target="_blank" rel="noopener noreferrer" class="btn btn--card btn--sm">
+                            <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+                            <span>Abrir página Pix no Mercado Pago</span>
+                        </a>
+                        {% endif %}
+                    </div>
+                </details>
 
                 {% if can_edit_names %}
                 <div class="pt-4 space-y-3 text-left" style="border-top: 1px solid var(--color-rule);">
@@ -93,7 +121,7 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {% for guest in guests %}
-                <div class="well p-4 text-center space-y-3">
+                <div class="well p-3 sm:p-4 text-center space-y-3">
                     <div>
                         <p class="font-medium">{{ guest.name }}</p>
                         {% if guest.ticket_tier_name %}
@@ -101,10 +129,16 @@
                         {% endif %}
                     </div>
                     <img src="{{ guest.qr_image_url }}" alt="QR Code de {{ guest.name }}" class="mx-auto rounded-md max-w-[220px]" style="border: 2px solid var(--color-success);">
-                    <a href="{{ guest.qr_image_url }}" download="ingresso_{{ guest.SafeName }}.png" class="btn btn--ink btn--sm w-full">
-                        <i class="fas fa-download" aria-hidden="true"></i>
-                        <span>Baixar ingresso</span>
-                    </a>
+                    <div class="flex flex-col gap-2">
+                        <a href="{{ guest.qr_image_url }}" download="ingresso_{{ guest.SafeName }}.png" class="btn btn--ink w-full">
+                            <i class="fas fa-download" aria-hidden="true"></i>
+                            <span>Baixar ingresso</span>
+                        </a>
+                        <button type="button" class="btn btn--card w-full share-ticket-btn" data-url="{{ guest.qr_image_url }}" data-name="{{ guest.name }}" data-filename="ingresso_{{ guest.SafeName }}.png">
+                            <i class="fas fa-share-alt" aria-hidden="true"></i>
+                            <span>Compartilhar</span>
+                        </button>
+                    </div>
                     {% if can_edit_names %}
                     <details class="text-left">
                         <summary class="text-xs underline cursor-pointer muted">Editar nome deste ingresso</summary>
@@ -121,16 +155,16 @@
             </div>
 
             {% if email_enabled and order.buyer_email %}
-            <div class="well p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div class="well p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
                 <div>
                     <p class="font-medium">Envio por e-mail</p>
                     <p class="text-xs muted">
                         {% if order.email_sent %}Cópia enviada para {{ order.buyer_email }}.{% else %}Enviaremos para {{ order.buyer_email }}.{% endif %}
                     </p>
                 </div>
-                <form method="POST" action="/show_ticket_order/{{ order.public_token }}/resend_email">
+                <form method="POST" action="/show_ticket_order/{{ order.public_token }}/resend_email" class="w-full sm:w-auto">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button type="submit" class="btn btn--card btn--sm">
+                    <button type="submit" class="btn btn--card w-full sm:w-auto">
                         <i class="fas fa-envelope" aria-hidden="true"></i>
                         <span>Reenviar ingressos</span>
                     </button>
@@ -144,7 +178,7 @@
         </div>
     </div>
 
-    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-3 w-full max-w-xs"></div>
+    <div id="toastContainer" class="fixed inset-x-4 bottom-20 sm:bottom-5 sm:inset-x-auto sm:right-5 z-50 space-y-3 sm:w-full sm:max-w-xs" role="status" aria-live="polite"></div>
 </div>
 {% endblock %}
 
@@ -152,6 +186,8 @@
 <script>
     (function () {
         const copyButton = document.getElementById('copyPixButton');
+        const copyPrimaryBtn = document.getElementById('copyPixPrimaryBtn');
+        const checkNowBtn = document.getElementById('checkOrderNowBtn');
         const pixInput = document.getElementById('pixEmvCode');
         const statusMessage = document.getElementById('orderStatusMessage');
         const timer = document.getElementById('orderTimer');
@@ -170,19 +206,57 @@
             setTimeout(function () { toast.remove(); }, 3000);
         }
 
-        if (copyButton && pixInput) {
-            copyButton.addEventListener('click', function () {
-                const value = pixInput.value;
-                const done = function () { showToast('Copiado!', 'success'); };
-                if (navigator.clipboard && window.isSecureContext) {
-                    navigator.clipboard.writeText(value).then(done).catch(function () { pixInput.select(); document.execCommand('copy'); done(); });
-                } else {
-                    pixInput.select();
-                    document.execCommand('copy');
-                    done();
+        function copyPixCode() {
+            if (!pixInput) return;
+            const value = pixInput.value;
+            const done = function () {
+                showToast('Código Pix copiado!', 'success');
+                if (copyPrimaryBtn) {
+                    const label = copyPrimaryBtn.querySelector('span');
+                    if (label) {
+                        label.textContent = '✓ Código copiado! Abra seu banco';
+                        setTimeout(() => { label.textContent = 'Copiar código Pix'; }, 3000);
+                    }
                 }
-            });
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(value).then(done).catch(function () { pixInput.select(); document.execCommand('copy'); done(); });
+            } else {
+                pixInput.select();
+                document.execCommand('copy');
+                done();
+            }
         }
+
+        if (copyButton) copyButton.addEventListener('click', copyPixCode);
+        if (copyPrimaryBtn) copyPrimaryBtn.addEventListener('click', copyPixCode);
+
+        document.querySelectorAll('.share-ticket-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const url = btn.dataset.url;
+                const name = btn.dataset.name;
+                const filename = btn.dataset.filename || 'ingresso.png';
+                if (navigator.share) {
+                    try {
+                        const res = await fetch(url);
+                        const blob = await res.blob();
+                        const file = new File([blob], filename, { type: blob.type || 'image/png' });
+                        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                            await navigator.share({ title: `Ingresso — ${name}`, files: [file] });
+                            return;
+                        }
+                        await navigator.share({ title: `Ingresso — ${name}`, url: window.location.href });
+                        return;
+                    } catch (e) {
+                        if (e && e.name === 'AbortError') return;
+                    }
+                }
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                a.click();
+            });
+        });
 
         if (timer && expiresISO) {
             const deadline = new Date(expiresISO).getTime();
@@ -200,8 +274,10 @@
 
         if (paymentPending && orderToken) {
             let attempts = 0;
-            const poll = function () {
+            let pollTimeout = null;
+            const poll = function (manual) {
                 attempts += 1;
+                if (manual && checkNowBtn) checkNowBtn.disabled = true;
                 fetch('/payment/check_order_status/' + encodeURIComponent(orderToken), { headers: { 'Accept': 'application/json' } })
                     .then(function (response) { return response.json(); })
                     .then(function (data) {
@@ -215,16 +291,24 @@
                             window.location.reload();
                             return;
                         }
-                        if (statusMessage) statusMessage.textContent = 'Verificando status do pagamento...';
+                        if (manual) showToast('Ainda aguardando confirmação do banco.', 'info');
                     })
                     .catch(function () {
                         if (statusMessage) statusMessage.textContent = 'Não foi possível verificar agora. Tentando novamente...';
                     })
                     .finally(function () {
-                        if (attempts < 150) setTimeout(poll, 4000);
+                        if (manual && checkNowBtn) checkNowBtn.disabled = false;
+                        if (!manual && attempts < 150) pollTimeout = setTimeout(function () { poll(false); }, 4000);
                     });
             };
-            setTimeout(poll, 2000);
+            if (checkNowBtn) {
+                checkNowBtn.addEventListener('click', function () {
+                    clearTimeout(pollTimeout);
+                    poll(true);
+                    pollTimeout = setTimeout(function () { poll(false); }, 4000);
+                });
+            }
+            pollTimeout = setTimeout(function () { poll(false); }, 2000);
         }
     })();
 </script>

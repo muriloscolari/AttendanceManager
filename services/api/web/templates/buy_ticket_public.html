@@ -9,8 +9,8 @@
 {% endblock %}
 
 {% block content %}
-<div class="max-w-lg mx-auto py-8">
-    <div class="stock p-8 space-y-6">
+<div class="max-w-lg mx-auto py-4 sm:py-8 pb-24 md:pb-8">
+    <div class="stock p-4 sm:p-8 space-y-5">
         <div>
             <p class="text-sm muted">Ingresso para evento</p>
             <h1 style="font-size: var(--text-section);" class="mt-1">{{ party.name }}</h1>
@@ -64,11 +64,10 @@
                         <label for="tier_qty_{{ t.id }}" class="visually-hidden">Quantidade {{ t.name }}</label>
                         <select id="tier_qty_{{ t.id }}"
                                 name="tier_qty_{{ t.id }}"
-                                class="field fig tier-qty-select"
+                                class="tier-qty-select hidden"
                                 data-tier-id="{{ t.id }}"
                                 data-tier-name="{{ t.name }}"
-                                data-price-cents="{{ t.price_cents }}"
-                                style="width: 78px;">
+                                data-price-cents="{{ t.price_cents }}">
                             <option value="0">0</option>
                             <option value="1">1</option>
                             <option value="2">2</option>
@@ -81,15 +80,23 @@
                             <option value="9">9</option>
                             <option value="10">10</option>
                         </select>
+                        <div class="qty-stepper" data-stepper-for="tier_qty_{{ t.id }}">
+                            <button type="button" class="qty-stepper__btn" data-step="-1" aria-label="Diminuir {{ t.name }}">−</button>
+                            <span class="qty-stepper__val" data-stepper-val>0</span>
+                            <button type="button" class="qty-stepper__btn" data-step="1" aria-label="Aumentar {{ t.name }}">+</button>
+                        </div>
                     </div>
                     {% endif %}
                 </div>
                 {% endfor %}
             </div>
             {% else %}
-            <div>
-                <label for="quantity" class="field-label">1. Quantidade de ingressos</label>
-                <select id="quantity" name="quantity" class="field fig">
+            <div class="well p-4 flex items-center justify-between gap-3">
+                <div>
+                    <label for="quantity" class="field-label mb-0">1. Quantidade</label>
+                    <p class="text-xs muted">Máx. {{ max_quantity }} por compra</p>
+                </div>
+                <select id="quantity" name="quantity" class="hidden">
                     <option value="1">1</option>
                     <option value="2">2</option>
                     <option value="3">3</option>
@@ -101,26 +108,32 @@
                     <option value="9">9</option>
                     <option value="10">10</option>
                 </select>
-                <p class="text-xs muted mt-1">Máximo de {{ max_quantity }} ingressos por compra.</p>
+                <div class="qty-stepper" data-stepper-for="quantity">
+                    <button type="button" class="qty-stepper__btn" data-step="-1" aria-label="Diminuir quantidade">−</button>
+                    <span class="qty-stepper__val" data-stepper-val>1</span>
+                    <button type="button" class="qty-stepper__btn" data-step="1" aria-label="Aumentar quantidade">+</button>
+                </div>
             </div>
             {% endif %}
 
             <!-- Cupom promocional -->
             <div class="space-y-2">
-                <label for="coupon_code" class="field-label">Cupom ou código de promoter (opcional)</label>
-                <div class="flex gap-2">
-                    <input type="text" id="coupon_code" name="coupon_code" value="{{ cupom }}" maxlength="40" placeholder="Ex.: VIP20" class="field fig uppercase flex-1">
-                    <button type="button" id="applyCouponBtn" class="btn btn--card btn--sm">Aplicar</button>
+                <button type="button" id="toggleCouponBtn" class="text-xs underline font-medium {% if cupom %}hidden{% endif %}" style="color: var(--color-accent-light, var(--color-accent));">
+                    <i class="fas fa-tag mr-1" aria-hidden="true"></i>Tenho um cupom ou código de promoter
+                </button>
+                <div id="couponBox" class="space-y-2 {% if not cupom %}hidden{% endif %}">
+                    <label for="coupon_code" class="field-label">Cupom ou código de promoter (opcional)</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="coupon_code" name="coupon_code" value="{{ cupom }}" maxlength="40" placeholder="Ex.: VIP20" class="field fig uppercase flex-1">
+                        <button type="button" id="applyCouponBtn" class="btn btn--card btn--sm shrink-0">Aplicar</button>
+                    </div>
+                    <p id="couponFeedback" class="text-xs hidden"></p>
                 </div>
-                <p id="couponFeedback" class="text-xs hidden"></p>
             </div>
-
-            <!-- Nomes nos ingressos -->
-            <div id="guestNames" class="space-y-3" data-default-name="{{ guest_name_default }}" data-unit-price="{{ party.ticket_price }}"></div>
 
             <!-- Dados do comprador -->
             <div class="space-y-3 pt-3" style="border-top: 1px solid var(--color-rule);">
-                <p class="field-label">Seus dados para envio dos ingressos</p>
+                <p class="field-label">2. Seus dados para envio dos ingressos</p>
                 <div>
                     <label for="buyer_name" class="field-label">Seu nome completo</label>
                     <input type="text" id="buyer_name" name="buyer_name" value="{{ buyer_name_default }}" maxlength="120" required autocomplete="name" class="field">
@@ -131,15 +144,20 @@
                 </div>
                 <div id="taxIdWrapper">
                     <label for="buyer_tax_id" class="field-label">CPF ou CNPJ (exigido pelo Pix)</label>
-                    <input type="text" id="buyer_tax_id" name="buyer_tax_id" value="{{ buyer_tax_id_default }}" maxlength="20" placeholder="000.000.000-00" class="field fig">
+                    <input type="text" id="buyer_tax_id" name="buyer_tax_id" value="{{ buyer_tax_id_default }}" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="000.000.000-00" class="field fig">
                 </div>
                 {% if needs_cellphone %}
                 <div id="cellphoneWrapper">
                     <label for="buyer_cellphone" class="field-label">Telefone / WhatsApp</label>
-                    <input type="tel" id="buyer_cellphone" name="buyer_cellphone" value="{{ buyer_cellphone_default }}" maxlength="20" placeholder="(11) 99999-9999" class="field fig">
+                    <input type="tel" id="buyer_cellphone" name="buyer_cellphone" value="{{ buyer_cellphone_default }}" inputmode="tel" autocomplete="tel" maxlength="16" placeholder="(11) 99999-9999" class="field fig">
                 </div>
                 {% endif %}
             </div>
+
+            <!-- Nomes nos ingressos -->
+            <div id="guestNames" class="space-y-3 pt-3" style="border-top: 1px solid var(--color-rule);" data-default-name="{{ guest_name_default }}" data-unit-price="{{ party.ticket_price }}"></div>
+
+            <div id="formErrorBanner" class="flash-banner flash-banner--danger hidden" role="alert"></div>
 
             <!-- Resumo de valores -->
             <div class="well p-4 space-y-2" id="summaryBox">
@@ -165,6 +183,17 @@
                 {% endif %}
             </button>
         </form>
+
+        <!-- Barra fixa mobile -->
+        <div id="stickyCheckoutBar" class="sticky-mobile-bar md:hidden flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <div class="text-xs muted" id="stickyQtyLabel">1 ingresso</div>
+                <div class="fig text-lg font-semibold whitespace-nowrap" style="color: var(--color-success);" id="stickyTotalPrice">R$ {{ ticket_price_display }}</div>
+            </div>
+            <button type="button" id="stickySubmitBtn" class="btn btn--ink shrink-0">
+                {% if party.ticket_price > 0 or has_tiers %}Gerar Pix{% else %}Confirmar{% endif %}
+            </button>
+        </div>
 
         <div class="pt-4 text-sm muted space-y-1" style="border-top: 1px solid var(--color-rule);">
             <p>Você será redirecionado para os seus ingressos e receberá uma cópia por e-mail.</p>
@@ -198,13 +227,67 @@
         const applyCouponBtn = document.getElementById('applyCouponBtn');
         const taxIdWrapper = document.getElementById('taxIdWrapper');
         const taxIdInput = document.getElementById('buyer_tax_id');
+        const cellphoneInput = document.getElementById('buyer_cellphone');
         const submitBtn = document.getElementById('submitPurchaseBtn');
         const buyerNameInput = document.getElementById('buyer_name');
+        const toggleCouponBtn = document.getElementById('toggleCouponBtn');
+        const couponBox = document.getElementById('couponBox');
+        const formErrorBanner = document.getElementById('formErrorBanner');
+        const stickyBar = document.getElementById('stickyCheckoutBar');
+        const stickyQtyLabel = document.getElementById('stickyQtyLabel');
+        const stickyTotalPrice = document.getElementById('stickyTotalPrice');
+        const stickySubmitBtn = document.getElementById('stickySubmitBtn');
 
         let appliedCouponDiscountCents = 0;
+        let firstGuestManuallyEdited = false;
 
         function formatBRL(cents) {
             return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
+        }
+
+        function totalSelectedQuantity() {
+            if (!hasTiers) {
+                return Math.min(Math.max(parseInt(quantitySelect.value, 10) || 1, 1), maxQuantity);
+            }
+            return tierSelects.reduce((acc, s) => acc + (parseInt(s.value, 10) || 0), 0);
+        }
+
+        function maskTaxID(val) {
+            const d = val.replace(/\D/g, '').slice(0, 14);
+            if (d.length <= 11) {
+                return d
+                    .replace(/(\d{3})(\d)/, '$1.$2')
+                    .replace(/(\d{3})(\d)/, '$1.$2')
+                    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+            }
+            return d
+                .replace(/^(\d{2})(\d)/, '$1.$2')
+                .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+                .replace(/\.(\d{3})(\d)/, '.$1/$2')
+                .replace(/(\d{4})(\d{1,2})$/, '$1-$2');
+        }
+
+        function maskPhone(val) {
+            const d = val.replace(/\D/g, '').slice(0, 11);
+            if (d.length <= 10) {
+                return d.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{4})(\d)/, '$1-$2');
+            }
+            return d.replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2');
+        }
+
+        if (taxIdInput) {
+            taxIdInput.addEventListener('input', () => { taxIdInput.value = maskTaxID(taxIdInput.value); });
+        }
+        if (cellphoneInput) {
+            cellphoneInput.addEventListener('input', () => { cellphoneInput.value = maskPhone(cellphoneInput.value); });
+        }
+
+        if (toggleCouponBtn && couponBox) {
+            toggleCouponBtn.addEventListener('click', () => {
+                toggleCouponBtn.classList.add('hidden');
+                couponBox.classList.remove('hidden');
+                couponInput.focus();
+            });
         }
 
         function computeSubtotalCents() {
@@ -233,6 +316,17 @@
             }
             totalPrice.textContent = net === 0 ? 'Gratuito (R$ 0,00)' : formatBRL(net);
 
+            const qty = totalSelectedQuantity();
+            if (stickyQtyLabel) {
+                stickyQtyLabel.textContent = qty === 1 ? '1 ingresso' : `${qty} ingressos`;
+            }
+            if (stickyTotalPrice) {
+                stickyTotalPrice.textContent = net === 0 ? 'Gratuito' : formatBRL(net);
+            }
+            if (stickySubmitBtn) {
+                stickySubmitBtn.textContent = net > 0 ? 'Gerar Pix' : 'Confirmar';
+            }
+
             if (taxIdWrapper && taxIdInput) {
                 const needsPix = net > 0;
                 taxIdWrapper.style.display = needsPix ? 'block' : 'none';
@@ -251,6 +345,12 @@
             container.textContent = '';
 
             const firstNameDefault = (buyerNameInput && buyerNameInput.value.trim()) || defaultName;
+            const sectionLabel = document.createElement('p');
+            sectionLabel.className = 'field-label';
+            sectionLabel.textContent = '3. Nomes nos ingressos';
+            container.appendChild(sectionLabel);
+
+            let firstGuestInput = null;
             let idx = 0;
 
             if (!hasTiers) {
@@ -262,7 +362,7 @@
                     const label = document.createElement('label');
                     label.className = 'field-label';
                     label.setAttribute('for', fieldName);
-                    label.textContent = i === 1 ? 'Seu nome no ingresso' : 'Nome do convidado ' + i;
+                    label.textContent = i === 1 ? 'Ingresso 1 (seu nome ou participante)' : 'Nome do convidado ' + i;
                     const input = document.createElement('input');
                     input.type = 'text';
                     input.className = 'field';
@@ -271,6 +371,7 @@
                     input.maxLength = 100;
                     input.required = true;
                     input.value = prevValues[fieldName] !== undefined ? prevValues[fieldName] : (i === 1 ? firstNameDefault : '');
+                    if (i === 1) firstGuestInput = input;
                     wrapper.appendChild(label);
                     wrapper.appendChild(input);
                     container.appendChild(wrapper);
@@ -296,10 +397,17 @@
                         input.maxLength = 100;
                         input.required = true;
                         input.value = prevValues[fieldName] !== undefined ? prevValues[fieldName] : (idx === 1 ? firstNameDefault : '');
+                        if (idx === 1) firstGuestInput = input;
                         wrapper.appendChild(label);
                         wrapper.appendChild(input);
                         container.appendChild(wrapper);
                     }
+                });
+            }
+
+            if (firstGuestInput) {
+                firstGuestInput.addEventListener('input', () => {
+                    firstGuestManuallyEdited = firstGuestInput.value.trim() !== '' && firstGuestInput.value.trim() !== (buyerNameInput ? buyerNameInput.value.trim() : '');
                 });
             }
 
@@ -368,14 +476,92 @@
             });
         }
 
+        if (buyerNameInput) {
+            buyerNameInput.addEventListener('input', () => {
+                if (firstGuestManuallyEdited) return;
+                const firstGuest = container.querySelector('input[type="text"]');
+                if (firstGuest) {
+                    firstGuest.value = buyerNameInput.value;
+                }
+            });
+        }
+
+        function syncStepperUI(selectEl) {
+            const stepper = document.querySelector(`[data-stepper-for="${selectEl.id}"]`);
+            if (!stepper) return;
+            const val = parseInt(selectEl.value, 10) || 0;
+            const valEl = stepper.querySelector('[data-stepper-val]');
+            const minusBtn = stepper.querySelector('[data-step="-1"]');
+            const plusBtn = stepper.querySelector('[data-step="1"]');
+            if (valEl) valEl.textContent = String(val);
+            const minVal = selectEl.id === 'quantity' ? 1 : 0;
+            if (minusBtn) minusBtn.disabled = val <= minVal;
+            if (plusBtn) {
+                const maxAllowed = hasTiers ? (totalSelectedQuantity() >= maxQuantity) : (val >= maxQuantity);
+                plusBtn.disabled = maxAllowed || val >= 10;
+            }
+        }
+
+        function syncAllSteppers() {
+            if (quantitySelect) syncStepperUI(quantitySelect);
+            tierSelects.forEach(syncStepperUI);
+        }
+
+        document.querySelectorAll('.qty-stepper').forEach(stepper => {
+            const selectId = stepper.getAttribute('data-stepper-for');
+            const selectEl = document.getElementById(selectId);
+            if (!selectEl) return;
+            stepper.querySelectorAll('.qty-stepper__btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const delta = parseInt(btn.dataset.step, 10) || 0;
+                    const minVal = selectEl.id === 'quantity' ? 1 : 0;
+                    const cur = parseInt(selectEl.value, 10) || 0;
+                    const next = Math.min(Math.max(cur + delta, minVal), 10);
+                    if (delta > 0 && totalSelectedQuantity() >= maxQuantity) return;
+                    if (next === cur) return;
+                    selectEl.value = String(next);
+                    selectEl.dispatchEvent(new Event('change'));
+                    syncAllSteppers();
+                });
+            });
+        });
+
         applyCouponBtn.addEventListener('click', validateCoupon);
+        couponInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                validateCoupon();
+            }
+        });
+
+        if (stickySubmitBtn) {
+            stickySubmitBtn.addEventListener('click', () => {
+                if (typeof form.requestSubmit === 'function') form.requestSubmit();
+                else submitBtn.click();
+            });
+        }
+
+        if (stickyBar && submitBtn && 'IntersectionObserver' in window) {
+            const obs = new IntersectionObserver((entries) => {
+                stickyBar.classList.toggle('hidden', entries[0].isIntersecting);
+            }, { threshold: 0.1 });
+            obs.observe(submitBtn);
+        }
+
+        function showFormError(msg) {
+            if (!formErrorBanner) return;
+            formErrorBanner.textContent = msg;
+            formErrorBanner.classList.remove('hidden');
+            formErrorBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
 
         form.addEventListener('submit', function (event) {
+            if (formErrorBanner) formErrorBanner.classList.add('hidden');
             if (hasTiers) {
-                const totalSelected = tierSelects.reduce((acc, s) => acc + (parseInt(s.value, 10) || 0), 0);
+                const totalSelected = totalSelectedQuantity();
                 if (totalSelected < 1 || totalSelected > maxQuantity) {
                     event.preventDefault();
-                    alert(`Selecione entre 1 e ${maxQuantity} ingressos.`);
+                    showFormError(`Selecione entre 1 e ${maxQuantity} ingressos.`);
                     return;
                 }
             }
@@ -383,13 +569,22 @@
             for (const input of inputs) {
                 if (!input.value.trim()) {
                     event.preventDefault();
+                    showFormError('Preencha o nome em todos os ingressos.');
                     input.focus();
                     return;
                 }
             }
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2" aria-hidden="true"></i><span>Processando...</span>';
+            }
+            if (stickySubmitBtn) {
+                stickySubmitBtn.disabled = true;
+            }
         });
 
         renderNameFields();
+        syncAllSteppers();
         if (couponInput.value.trim()) {
             validateCoupon();
         }

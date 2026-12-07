@@ -4,7 +4,7 @@
 
 {% block content %}
 <div id="payment-details"
-     class="max-w-xl mx-auto stock p-8 text-center space-y-5"
+     class="max-w-xl mx-auto stock p-4 sm:p-8 text-center space-y-5"
      data-payment-pending="{{ payment_pending | tojson }}"
      data-payment-token="{% if guest.payment_token %}{{ guest.payment_token }}{% elif guest.payment_charge_id %}{{ guest.payment_charge_id }}{% endif %}"
      data-expired-redirect-url="{% if guest.purchase_link_id %}/buy_ticket/owner_invite/{{ guest.purchase_link_id }}{% elif guest.purchased_by_user_id %}/buy_ticket/party/{{ guest.party.id }}{% else %}/p/{{ guest.party.shareable_link_id }}{% endif %}"
@@ -13,32 +13,44 @@
 
     {% if payment_pending %}
         <h1 style="font-size: var(--text-section);" class="mx-auto">Aguardando pagamento</h1>
-        <p class="text-sm muted">Escaneie o QR Code abaixo com seu banco para finalizar o ingresso de <strong style="color: var(--color-ink);">{{ guest.name }}</strong> para <strong style="color: var(--color-ink);">{{ guest.party.name }}</strong>.</p>
-        <p class="fig text-2xl font-medium" style="color: var(--color-success);">R$ {{ guest.party.ticket_price|floatformat:2 }}</p>
+        <p class="text-sm muted">Finalize o ingresso de <strong style="color: var(--color-ink);">{{ guest.name }}</strong> para <strong style="color: var(--color-ink);">{{ guest.party.name }}</strong>.</p>
+        <p class="fig text-2xl font-medium whitespace-nowrap" style="color: var(--color-success);">R$ {{ guest.party.ticket_price|brl }}</p>
 
         <div id="pix-timer" class="fig text-xl font-medium" style="color: var(--color-error);"></div>
 
         {% if guest.pix_qr_code_url %}
-            <img src="{{ guest.pix_qr_code_url }}" alt="QR Code PIX" class="mx-auto rounded-md max-w-[240px]" style="border: 1px solid var(--color-rule);">
-
-            <div class="text-left space-y-2">
-                <label for="pixEmvCode" class="field-label">Ou copie o código Pix</label>
+            <div class="well p-4 text-left space-y-3">
+                <button type="button" onclick="copyToClipboard(document.getElementById('pixEmvCode'), '#copyPixBtnIcon')" class="btn btn--ink btn--lg w-full">
+                    <i class="fas fa-copy" aria-hidden="true"></i>
+                    <span>Copiar código Pix</span>
+                </button>
+                <ol class="text-xs muted space-y-1 pl-4 list-decimal">
+                    <li>Toque em <strong>Copiar código Pix</strong> acima.</li>
+                    <li>Cole em <strong>Pix Copia e Cola</strong> no app do seu banco.</li>
+                    <li>Volte para esta tela: a confirmação é automática.</li>
+                </ol>
                 <div class="relative w-full">
                     <input type="text" id="pixEmvCode" value="{{ guest.pix_emv_code }}" readonly class="field fig text-xs pr-12">
-                    <button type="button" onclick="copyToClipboard(document.getElementById('pixEmvCode'), '#copyPixBtnIcon')" class="icon-btn absolute right-1 top-1/2 -translate-y-1/2" style="width: 34px; height: 34px;" aria-label="Copiar código Pix">
+                    <button type="button" onclick="copyToClipboard(document.getElementById('pixEmvCode'), '#copyPixBtnIcon')" class="icon-btn absolute right-1 top-1/2 -translate-y-1/2" style="width: 36px; height: 36px;" aria-label="Copiar código Pix">
                         <i id="copyPixBtnIcon" class="fas fa-copy" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
-            <p class="text-sm font-medium muted" id="paymentStatusMessage">Verificando status do pagamento...</p>
-            {% if guest.payment_ticket_url %}
-            <div class="pt-1">
-                <a href="{{ guest.payment_ticket_url }}" target="_blank" rel="noopener noreferrer" class="btn btn--card btn--sm">
-                    <i class="fas fa-external-link-alt" aria-hidden="true"></i>
-                    <span>Abrir página Pix no Mercado Pago</span>
-                </a>
-            </div>
-            {% endif %}
+            <p class="text-sm font-medium muted" id="paymentStatusMessage">Verificando pagamento automaticamente...</p>
+            <details class="well p-3 sm:p-4" open>
+                <summary class="text-xs font-medium muted cursor-pointer">Pagar com QR Code (outro aparelho)</summary>
+                <div class="pt-3 text-center space-y-3">
+                    <img src="{{ guest.pix_qr_code_url }}" alt="QR Code PIX" class="mx-auto rounded-md max-w-[220px]" style="border: 1px solid var(--color-rule);">
+                    {% if guest.payment_ticket_url %}
+                    <div>
+                        <a href="{{ guest.payment_ticket_url }}" target="_blank" rel="noopener noreferrer" class="btn btn--card btn--sm">
+                            <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+                            <span>Abrir página Pix no Mercado Pago</span>
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+            </details>
         {% else %}
             <p class="font-medium text-lg" style="color: var(--color-error);">Erro ao carregar o QR Code Pix.</p>
             <p class="text-sm muted">{% if error_message %}{{ error_message }}{% else %}Não foi possível obter o QR Code Pix. Tente recarregar a página.{% endif %}</p>
@@ -69,7 +81,7 @@
     </div>
 </div>
 
-<div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-3 w-full max-w-xs"></div>
+<div id="toastContainer" class="fixed inset-x-4 bottom-20 sm:bottom-5 sm:inset-x-auto sm:right-5 z-50 space-y-3 sm:w-full sm:max-w-xs" role="status" aria-live="polite"></div>
 {% endblock %}
 
 

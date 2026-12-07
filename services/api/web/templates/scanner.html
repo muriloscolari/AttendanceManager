@@ -83,7 +83,7 @@
         messageWrapper.textContent = message;
         overlay.appendChild(iconWrapper);
         overlay.appendChild(messageWrapper);
-        overlay.className = 'absolute inset-0 flex flex-col justify-center items-center text-white text-lg font-bold text-center opacity-0 pointer-events-none z-10 p-4 visible';
+        overlay.className = 'absolute inset-0 flex flex-col justify-center items-center text-white text-lg font-bold text-center opacity-100 pointer-events-none z-10 p-4';
 
         overlay.classList.remove('bg-green-600/90', 'bg-red-600/90', 'bg-yellow-600/90');
 
@@ -93,7 +93,8 @@
 
         if (type !== 'processing') {
             overlayTimeoutId = setTimeout(() => {
-                overlay.classList.remove('visible');
+                overlay.classList.remove('opacity-100');
+                overlay.classList.add('opacity-0');
             }, 2500);
         }
 

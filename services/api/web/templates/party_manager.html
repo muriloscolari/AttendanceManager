@@ -4,13 +4,13 @@
 {% block body_attrs %}data-party-id="{{ party.id }}"{% endblock %}
 
 {% block header_actions %}
-<a href="/dashboard" class="btn btn--card btn--sm">
+<a href="/dashboard" class="btn btn--card btn--sm" aria-label="Voltar ao Dashboard">
     <i class="fas fa-arrow-left" aria-hidden="true"></i>
-    <span>Dashboard</span>
+    <span class="hidden sm:inline">Dashboard</span>
 </a>
 <a href="/scanner?party_code={{ party.party_code }}" class="btn btn--ink btn--sm">
     <i class="fas fa-qrcode" aria-hidden="true"></i>
-    <span>Abrir Scanner</span>
+    <span>Scanner</span>
 </a>
 {% endblock %}
 
@@ -114,7 +114,7 @@
     }
 
     .sort-icon::after {
-        font-family: "Font Awesome 5 Free";
+        font-family: "Font Awesome 6 Free";
         content: "\f0dc";
     }
 
@@ -219,7 +219,7 @@
                         </div>
                         <div class="well p-4">
                             <div class="text-sm muted">Comparecimento</div>
-                            <div class="fig text-3xl font-medium mt-2" style="color: var(--color-paid);" id="statsPercentageEntered">-%</div>
+                            <div class="fig text-3xl font-medium mt-2" style="color: var(--color-accent);" id="statsPercentageEntered">-%</div>
                         </div>
                         <div class="well p-4">
                             <div class="text-sm muted">Faturamento</div>
@@ -288,10 +288,30 @@
                     </div>
                 </div>
 
-                <div class="relative">
-                    <label for="searchInput" class="visually-hidden">Buscar convidado por nome</label>
-                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 muted" aria-hidden="true"></i>
-                    <input type="text" id="searchInput" placeholder="Buscar por nome..." class="field pl-10">
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <label for="searchInput" class="visually-hidden">Buscar convidado por nome</label>
+                        <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 muted" aria-hidden="true"></i>
+                        <input type="text" id="searchInput" placeholder="Buscar por nome..." class="field pl-10">
+                    </div>
+                    <div class="lg:hidden sm:w-52">
+                        <label for="mobileSortSelect" class="visually-hidden">Ordenar por</label>
+                        <select id="mobileSortSelect" class="field text-sm">
+                            <option value="name:asc">Ordenar: Nome (A–Z)</option>
+                            <option value="name:desc">Ordenar: Nome (Z–A)</option>
+                            <option value="entered:asc">Ordenar: Não entraram primeiro</option>
+                            <option value="entered:desc">Ordenar: Entraram primeiro</option>
+                            <option value="check_in_time:desc">Ordenar: Check-in recente</option>
+                            <option value="payment_status:asc">Ordenar: Pagamento</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2 lg:hidden" id="mobileGuestFilterChips" role="group" aria-label="Filtrar convidados">
+                    <button type="button" class="btn btn--ink btn--sm guest-filter-chip" data-filter="all">Todos</button>
+                    <button type="button" class="btn btn--card btn--sm guest-filter-chip" data-filter="not_entered">Não entraram</button>
+                    <button type="button" class="btn btn--card btn--sm guest-filter-chip" data-filter="entered">Entraram</button>
+                    <button type="button" class="btn btn--card btn--sm guest-filter-chip" data-filter="pending">Pendentes</button>
                 </div>
 
                 <div class="hidden lg:block data-table-wrap">
@@ -312,7 +332,7 @@
                     </div>
                 </div>
 
-                <div class="lg:hidden max-h-[500px] overflow-y-auto space-y-4" id="guestCardsList"></div>
+                <div class="lg:hidden space-y-3" id="guestCardsList"></div>
                 <nav id="paginationControls" class="flex items-center justify-between mt-4 pt-4" style="border-top: 1px solid var(--color-rule);" aria-label="Paginação"></nav>
             </div>
         </div>
@@ -763,7 +783,7 @@
     </div>
 </div>
 
-<div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-3 w-full max-w-xs"></div>
+<div id="toastContainer" class="fixed inset-x-4 bottom-20 sm:bottom-5 sm:inset-x-auto sm:right-5 z-50 space-y-3 sm:w-full sm:max-w-xs" role="status" aria-live="polite"></div>
 {% endblock %}
 
 
@@ -795,7 +815,7 @@
                     .then(data => {
                         if (data.success) {
                             statusSpan.textContent = data.show_guest_count ? 'Visível' : 'Oculto';
-                            statusSpan.className = data.show_guest_count ? 'text-sm font-bold text-green-500' : 'text-sm font-bold text-red-500';
+                            statusSpan.className = data.show_guest_count ? 'status-pill status-pill--paid' : 'status-pill status-pill--error';
                             button.textContent = data.show_guest_count ? 'Ocultar' : 'Mostrar';
                             showToast(data.message, 'success');
                         } else {
@@ -1065,7 +1085,7 @@
     const API_URL = `/party/api/${partyId}`;
     const SEARCH_DEBOUNCE_MS = 300;
     const GUESTS_PER_PAGE = 50;
-    let appState = { currentPage: 1, totalPages: 1, sortBy: 'name', sortDir: 'asc', searchTerm: '' };
+    let appState = { currentPage: 1, totalPages: 1, sortBy: 'name', sortDir: 'asc', searchTerm: '', mobileFilter: 'all', lastGuests: [], lastTotal: 0 };
 
     // --- VARIÁVEIS PARA OS GRÁFICOS ---
     let attendanceChartInstance = null;
@@ -1084,7 +1104,9 @@
             });
         });
 
-        showTab('dashboard');
+        const validTabs = new Set(['dashboard', 'checkin-analytics', 'guest-list', 'add-invite', 'customize-invite', 'settings']);
+        const initialHash = (window.location.hash || '').replace('#', '');
+        showTab(validTabs.has(initialHash) ? initialHash : 'dashboard');
 
         fetchData();
         const addGuestForm = document.getElementById('addGuestForm');
@@ -1094,6 +1116,29 @@
         if (inviteForPaymentForm) { inviteForPaymentForm.addEventListener('submit', (e) => { e.preventDefault(); inviteGuestForPayment(); }); }
 
         document.getElementById('searchInput').addEventListener('input', debounce(handleSearch, SEARCH_DEBOUNCE_MS));
+
+        const mobileSortSelect = document.getElementById('mobileSortSelect');
+        if (mobileSortSelect) {
+            mobileSortSelect.addEventListener('change', () => {
+                const [col, dir] = mobileSortSelect.value.split(':');
+                appState.sortBy = col;
+                appState.sortDir = dir || 'asc';
+                appState.currentPage = 1;
+                fetchGuests();
+            });
+        }
+
+        document.querySelectorAll('.guest-filter-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                appState.mobileFilter = chip.dataset.filter || 'all';
+                document.querySelectorAll('.guest-filter-chip').forEach(c => {
+                    const active = c === chip;
+                    c.classList.toggle('btn--ink', active);
+                    c.classList.toggle('btn--card', !active);
+                });
+                renderGuests(appState.lastGuests, appState.lastTotal);
+            });
+        });
     });
 
     function animateElements(selector) {
@@ -1116,8 +1161,16 @@
         });
 
         const tabContent = document.getElementById(`tab-${tabId}`);
+        if (!tabContent) return;
         tabContent.classList.remove('hidden');
-        document.querySelector(`.tab-button[data-tab="${tabId}"]`).dataset.active = 'true';
+        const activeBtn = document.querySelector(`.tab-button[data-tab="${tabId}"]`);
+        if (activeBtn) {
+            activeBtn.dataset.active = 'true';
+            activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+        }
+        if (window.location.hash !== `#${tabId}`) {
+            history.replaceState(null, '', `#${tabId}`);
+        }
 
         animateElements(`#tab-${tabId} .glass-effect, #tab-${tabId} .glass-card`);
 
@@ -1446,7 +1499,49 @@
         return actions;
     }
 
+    function buildMobileGuestActions(guest) {
+        const wrap = document.createElement('div');
+        wrap.className = 'pt-2 flex flex-wrap items-center gap-2';
+
+        const toggleButton = document.createElement('button');
+        toggleButton.type = 'button';
+        toggleButton.className = (guest.entered ? 'btn btn--card' : 'btn btn--ink') + ' flex-1 min-w-[140px]';
+        toggleButton.innerHTML = `<i class="fas fa-${guest.entered ? 'user-minus' : 'user-check'}" aria-hidden="true"></i><span>${guest.entered ? 'Desfazer entrada' : 'Marcar entrada'}</span>`;
+        toggleButton.addEventListener('click', () => toggleGuestEntry(guest.qr_hash));
+        wrap.appendChild(toggleButton);
+
+        const qrBtn = buildQrButton(guest);
+        qrBtn.className = 'icon-btn';
+        wrap.appendChild(qrBtn);
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'icon-btn';
+        editBtn.title = 'Editar';
+        editBtn.setAttribute('aria-label', 'Editar nome do convidado');
+        editBtn.innerHTML = '<i class="fas fa-edit" aria-hidden="true"></i>';
+        editBtn.addEventListener('click', () => showEditModal({
+            currentName: guest.name,
+            onConfirm: (newName) => editGuest(guest.qr_hash, newName)
+        }));
+        wrap.appendChild(editBtn);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'icon-btn';
+        delBtn.style.color = 'var(--color-error)';
+        delBtn.title = 'Remover';
+        delBtn.setAttribute('aria-label', 'Remover convidado');
+        delBtn.innerHTML = '<i class="fas fa-trash" aria-hidden="true"></i>';
+        delBtn.addEventListener('click', () => confirmDeleteGuest(guest.qr_hash, guest.name));
+        wrap.appendChild(delBtn);
+
+        return wrap;
+    }
+
     function renderGuests(guests, totalItems) {
+        appState.lastGuests = guests;
+        appState.lastTotal = totalItems;
         const tableBody = document.getElementById('guestList');
         const cardsContainer = document.getElementById('guestCardsList');
         tableBody.textContent = '';
@@ -1454,7 +1549,7 @@
         document.getElementById('guestCount').textContent = totalItems;
         if (guests.length === 0) {
             const message = document.createElement('div');
-            message.className = 'text-center py-8 text-gray-500';
+            message.className = 'text-center py-8 muted';
             message.textContent = appState.searchTerm
                 ? `Nenhum convidado encontrado para "${appState.searchTerm}".`
                 : 'Nenhum convidado adicionado.';
@@ -1468,6 +1563,14 @@
             return;
         }
 
+        const matchesMobileFilter = (g) => {
+            if (appState.mobileFilter === 'entered') return !!g.entered;
+            if (appState.mobileFilter === 'not_entered') return !g.entered;
+            if (appState.mobileFilter === 'pending') return g.payment_status === 'pending' || g.payment_status === 'pending_owner_invite';
+            return true;
+        };
+
+        let mobileRendered = 0;
         guests.forEach(guest => {
             const statusBadge = buildStatusBadge(guest.entered);
             const paymentBadge = buildPaymentBadge(guest.payment_status);
@@ -1519,38 +1622,56 @@
             row.appendChild(actionsCell);
             tableBody.appendChild(row);
 
+            if (!matchesMobileFilter(guest)) return;
+            mobileRendered++;
+
             const card = document.createElement('div');
-            card.className = 'glass-effect rounded-xl p-4';
+            card.className = 'well p-4 space-y-2.5';
             const cardHeader = document.createElement('div');
-            cardHeader.className = 'flex justify-between items-start';
+            cardHeader.className = 'flex justify-between items-start gap-2';
+            const titleWrap = document.createElement('div');
+            titleWrap.className = 'min-w-0';
             const cardTitle = document.createElement('h3');
-            cardTitle.className = 'font-bold text-lg text-gray-900 dark:text-white';
+            cardTitle.className = 'font-semibold text-base truncate';
             cardTitle.textContent = guest.name;
-            cardHeader.appendChild(cardTitle);
+            titleWrap.appendChild(cardTitle);
+            if (guest.ticket_tier_name) {
+                const tierTag = document.createElement('span');
+                tierTag.className = 'inline-block mt-1 px-2 py-0.5 text-[11px] rounded font-medium';
+                tierTag.style.backgroundColor = 'var(--color-surface)';
+                tierTag.style.color = 'var(--color-muted)';
+                tierTag.textContent = guest.ticket_tier_name;
+                titleWrap.appendChild(tierTag);
+            }
+            cardHeader.appendChild(titleWrap);
             cardHeader.appendChild(buildStatusBadge(guest.entered));
             card.appendChild(cardHeader);
 
-            [['Status Pagamento: ', guest.payment_status, true],
-             ['Comprado por: ', guest.purchased_by || 'N/A', false],
-             ['Check-in: ', guest.check_in_time || 'N/A', false],
-             ['Adicionado por: ', guest.added_by || 'N/A', false]].forEach(([label, value, isPayment]) => {
-                const paragraph = document.createElement('p');
-                paragraph.className = 'text-xs text-gray-500 dark:text-gray-400 mt-1';
-                paragraph.appendChild(document.createTextNode(label));
-                if (isPayment) {
-                    paragraph.appendChild(buildPaymentBadge(guest.payment_status));
-                } else {
-                    paragraph.appendChild(document.createTextNode(value));
-                }
-                card.appendChild(paragraph);
-            });
-
-            const cardActions = document.createElement('div');
-            cardActions.className = 'mt-4 flex justify-end items-center';
-            cardActions.appendChild(buildGuestActions(guest));
-            card.appendChild(cardActions);
+            const metaRow = document.createElement('div');
+            metaRow.className = 'flex flex-wrap items-center gap-2 text-xs muted';
+            metaRow.appendChild(buildPaymentBadge(guest.payment_status));
+            if (guest.check_in_time) {
+                const ck = document.createElement('span');
+                ck.className = 'fig';
+                ck.textContent = `Check-in: ${guest.check_in_time}`;
+                metaRow.appendChild(ck);
+            }
+            if (guest.purchased_by) {
+                const pb = document.createElement('span');
+                pb.textContent = `Por: ${guest.purchased_by}`;
+                metaRow.appendChild(pb);
+            }
+            card.appendChild(metaRow);
+            card.appendChild(buildMobileGuestActions(guest));
             cardsContainer.appendChild(card);
         });
+
+        if (mobileRendered === 0) {
+            const emptyFilter = document.createElement('div');
+            emptyFilter.className = 'text-center py-6 text-sm muted';
+            emptyFilter.textContent = 'Nenhum convidado nesta página corresponde ao filtro selecionado.';
+            cardsContainer.appendChild(emptyFilter);
+        }
     }
 
     function updateSortUI() { document.querySelectorAll('.sortable-header').forEach(header => { header.classList.remove('sorted-asc', 'sorted-desc'); if (header.dataset.sortBy === appState.sortBy) { header.classList.add(appState.sortDir === 'asc' ? 'sorted-asc' : 'sorted-desc'); } }); }
@@ -1874,13 +1995,22 @@
                     delBtn.className = 'btn btn--ghost btn--sm text-xs';
                     delBtn.style.color = 'var(--color-error)';
                     delBtn.textContent = 'Excluir';
-                    delBtn.addEventListener('click', async () => {
-                        const r = await fetch(`/party/api/${pId}/tiers/${t.id}`, { method: 'DELETE' });
-                        if (r.ok) {
-                            showToast('Lote excluído.', 'success');
-                            loadTiers();
-                            loadCoupons();
-                        }
+                    delBtn.addEventListener('click', () => {
+                        showConfirmationModal({
+                            title: 'Excluir lote',
+                            message: `Tem certeza que deseja excluir o lote "${t.name}"?`,
+                            confirmText: 'Excluir',
+                            onConfirm: async () => {
+                                const r = await fetch(`/party/api/${pId}/tiers/${t.id}`, { method: 'DELETE' });
+                                if (r.ok) {
+                                    showToast('Lote excluído.', 'success');
+                                    loadTiers();
+                                    loadCoupons();
+                                } else {
+                                    showToast('Erro ao excluir lote.', 'error');
+                                }
+                            }
+                        });
                     });
 
                     btns.appendChild(toggleBtn);
@@ -1982,12 +2112,21 @@
                         delBtn.className = 'btn btn--ghost btn--sm text-xs';
                         delBtn.style.color = 'var(--color-error)';
                         delBtn.textContent = 'Excluir';
-                        delBtn.addEventListener('click', async () => {
-                            const r = await fetch(`/party/api/${pId}/coupons/${c.id}`, { method: 'DELETE' });
-                            if (r.ok) {
-                                showToast('Cupom excluído.', 'success');
-                                loadCoupons();
-                            }
+                        delBtn.addEventListener('click', () => {
+                            showConfirmationModal({
+                                title: 'Excluir cupom',
+                                message: `Tem certeza que deseja excluir o cupom "${c.code}"?`,
+                                confirmText: 'Excluir',
+                                onConfirm: async () => {
+                                    const r = await fetch(`/party/api/${pId}/coupons/${c.id}`, { method: 'DELETE' });
+                                    if (r.ok) {
+                                        showToast('Cupom excluído.', 'success');
+                                        loadCoupons();
+                                    } else {
+                                        showToast('Erro ao excluir cupom.', 'error');
+                                    }
+                                }
+                            });
                         });
 
                         btns.appendChild(copyBtn);

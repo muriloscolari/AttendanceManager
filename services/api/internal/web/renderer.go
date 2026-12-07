@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -17,6 +18,8 @@ import (
 	"github.com/muriloscolari/attendancemanager/api/internal/models"
 	"github.com/muriloscolari/attendancemanager/api/internal/security"
 )
+
+var startupStaticVersion = fmt.Sprintf("%d", time.Now().Unix())
 
 func init() {
 	if !pongo2.FilterExists("maps_url") {
@@ -33,6 +36,11 @@ func init() {
 			// os separadores de linha Unicode para tornar o filtro seguro em
 			// qualquer contexto de atributo ou <script>.
 			return pongo2.AsSafeValue(htmlSafeJSON(in.Interface())), nil
+		})
+	}
+	if !pongo2.FilterExists("brl") {
+		_ = pongo2.RegisterFilter("brl", func(in *pongo2.Value, _ *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+			return pongo2.AsValue(strings.ReplaceAll(fmt.Sprintf("%.2f", in.Float()), ".", ",")), nil
 		})
 	}
 }
@@ -269,7 +277,9 @@ func (r *Renderer) Render(w http.ResponseWriter, req *http.Request, name string,
 	ctx["google_oauth_enabled"] = r.cfg.IsGoogleOAuthEnabled()
 	ctx["current_year"] = time.Now().In(r.brLoc).Year()
 	ctx["cache_bust"] = time.Now().Unix() % 1000
+	ctx["static_version"] = startupStaticVersion
 	ctx["external_base"] = ExternalBaseURL(req)
+	ctx["current_path"] = req.URL.Path
 	if _, ok := ctx["flash_messages"]; !ok {
 		ctx["flash_messages"] = PopFlashes(w, req, r.cfg.SessionCookieSecure)
 	}
