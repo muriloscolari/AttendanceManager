@@ -39,8 +39,16 @@
             </div>
 
             <div>
-                <label for="password" class="field-label">Senha</label>
-                <input type="password" name="password" id="password" required autocomplete="current-password" class="field">
+                <div class="flex items-center justify-between">
+                    <label for="password" class="field-label">Senha</label>
+                    <a href="/auth/forgot_password" class="text-xs underline muted">Esqueci minha senha</a>
+                </div>
+                <div class="relative">
+                    <input type="password" name="password" id="password" required autocomplete="current-password" class="field pr-11">
+                    <button type="button" id="toggleLoginPassword" class="icon-btn absolute right-1.5 top-1/2 -translate-y-1/2" aria-label="Mostrar ou ocultar senha" style="width: 34px; height: 34px;">
+                        <i class="fas fa-eye" aria-hidden="true"></i>
+                    </button>
+                </div>
             </div>
 
             {% if turnstile_enabled %}
@@ -62,4 +70,23 @@
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const btn = document.getElementById('toggleLoginPassword');
+        const input = document.getElementById('password');
+        if (!btn || !input) return;
+        btn.addEventListener('click', function () {
+            const showing = input.type === 'text';
+            input.type = showing ? 'password' : 'text';
+            const icon = btn.querySelector('i');
+            if (icon) {
+                icon.classList.toggle('fa-eye', showing);
+                icon.classList.toggle('fa-eye-slash', !showing);
+            }
+        });
+    })();
+</script>
 {% endblock %}

@@ -178,3 +178,52 @@ func RenderRecoveryEmail(data RecoveryEmailData) (subject, htmlBody, textBody st
 	}
 	return subject, htmlBuf.String(), text.String(), nil
 }
+
+type AuthCodeEmailData struct {
+	Title       string
+	Description string
+	Code        string
+	Minutes     int
+}
+
+var authCodeEmailHTMLTmpl = template.Must(template.New("auth_code_email").Parse(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #d6e0f0;border-radius:12px;overflow:hidden;">
+    <div style="background:#040d2a;padding:22px 26px;color:#ffffff;">
+      <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#a4d8ff;font-weight:700;">ENTRIQ · VERIFICAÇÃO DE SEGURANÇA</div>
+      <h1 style="margin:8px 0 0;font-size:20px;">{{.Title}}</h1>
+    </div>
+    <div style="padding:26px;">
+      <p style="margin:0 0 18px;font-size:14px;color:#475569;">{{.Description}}</p>
+      <div style="background:#f8fafc;border:1px solid #d6e0f0;border-radius:10px;padding:18px;text-align:center;margin:20px 0;">
+        <div style="font-family:'SFMono-Regular',Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:0.25em;color:#040d2a;">{{.Code}}</div>
+      </div>
+      <p style="margin:0;font-size:12px;color:#64748b;">Este código expira em {{.Minutes}} minutos. Se você não solicitou esta ação, ignore este e-mail.</p>
+    </div>
+  </div>
+</body>
+</html>`))
+
+func RenderAuthCodeEmail(purpose, code string) (subject, htmlBody, textBody string, err error) {
+	data := AuthCodeEmailData{
+		Code:    code,
+		Minutes: 15,
+	}
+	if purpose == "password_reset" {
+		subject = "Código para redefinir sua senha - Entriq"
+		data.Title = "Redefinição de senha"
+		data.Description = "Use o código de 6 dígitos abaixo para criar uma nova senha na Entriq:"
+	} else {
+		subject = "Código de verificação de conta - Entriq"
+		data.Title = "Confirme seu e-mail"
+		data.Description = "Use o código de 6 dígitos abaixo para concluir a criação da sua conta na Entriq:"
+	}
+	var htmlBuf bytes.Buffer
+	if err = authCodeEmailHTMLTmpl.Execute(&htmlBuf, data); err != nil {
+		return "", "", "", err
+	}
+	textBody = fmt.Sprintf("%s\n\nCódigo: %s\n\nEste código expira em 15 minutos.", data.Description, code)
+	return subject, htmlBuf.String(), textBody, nil
+}

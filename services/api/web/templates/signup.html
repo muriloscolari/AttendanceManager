@@ -52,13 +52,29 @@
 
             <div>
                 <label for="password" class="field-label">Senha</label>
-                <input type="password" name="password" id="password" required minlength="8" autocomplete="new-password" class="field" aria-describedby="password-status">
+                <div class="relative">
+                    <input type="password" name="password" id="password" required minlength="8" autocomplete="new-password" class="field pr-11" aria-describedby="password-status">
+                    <button type="button" class="icon-btn toggle-password-btn absolute right-1.5 top-1/2 -translate-y-1/2" data-target="password" aria-label="Mostrar ou ocultar senha" style="width: 34px; height: 34px;">
+                        <i class="fas fa-eye" aria-hidden="true"></i>
+                    </button>
+                </div>
                 <div class="flex gap-1 mt-2" aria-hidden="true">
                     <span class="password-bar h-1.5 flex-1 rounded" style="background-color: var(--color-rule);"></span>
                     <span class="password-bar h-1.5 flex-1 rounded" style="background-color: var(--color-rule);"></span>
                     <span class="password-bar h-1.5 flex-1 rounded" style="background-color: var(--color-rule);"></span>
                 </div>
                 <p id="password-status" class="text-xs mt-1.5 min-h-[1rem]" aria-live="polite">Use pelo menos 8 caracteres.</p>
+            </div>
+
+            <div>
+                <label for="confirm_password" class="field-label">Confirmar senha</label>
+                <div class="relative">
+                    <input type="password" name="confirm_password" id="confirm_password" required minlength="8" autocomplete="new-password" class="field pr-11" aria-describedby="confirm-status">
+                    <button type="button" class="icon-btn toggle-password-btn absolute right-1.5 top-1/2 -translate-y-1/2" data-target="confirm_password" aria-label="Mostrar ou ocultar confirmação de senha" style="width: 34px; height: 34px;">
+                        <i class="fas fa-eye" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <p id="confirm-status" class="text-xs mt-1.5 min-h-[1rem]" aria-live="polite"></p>
             </div>
 
             {% if turnstile_enabled %}
@@ -86,7 +102,23 @@
         const emailStatus = document.getElementById('email-status');
         const password = document.getElementById('password');
         const passwordStatus = document.getElementById('password-status');
+        const confirmPassword = document.getElementById('confirm_password');
+        const confirmStatus = document.getElementById('confirm-status');
         const bars = document.querySelectorAll('.password-bar');
+
+        document.querySelectorAll('.toggle-password-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const target = document.getElementById(btn.dataset.target);
+                const icon = btn.querySelector('i');
+                if (!target) return;
+                const showing = target.type === 'text';
+                target.type = showing ? 'password' : 'text';
+                if (icon) {
+                    icon.classList.toggle('fa-eye', showing);
+                    icon.classList.toggle('fa-eye-slash', !showing);
+                }
+            });
+        });
 
         let emailTimer = null;
         let emailController = null;
@@ -180,7 +212,27 @@
             }
         }
 
-        password.addEventListener('input', updatePassword);
+        function updateConfirmPassword() {
+            const val = confirmPassword.value;
+            if (!val) {
+                confirmStatus.textContent = '';
+                return true;
+            }
+            if (val !== password.value) {
+                confirmStatus.textContent = 'As senhas não coincidem.';
+                confirmStatus.style.color = 'var(--color-error)';
+                return false;
+            }
+            confirmStatus.textContent = 'As senhas coincidem.';
+            confirmStatus.style.color = 'var(--color-success)';
+            return true;
+        }
+
+        password.addEventListener('input', function () {
+            updatePassword();
+            updateConfirmPassword();
+        });
+        confirmPassword.addEventListener('input', updateConfirmPassword);
         email.addEventListener('input', function () {
             if (emailTimer) clearTimeout(emailTimer);
             emailTimer = setTimeout(checkEmail, 450);
@@ -192,6 +244,12 @@
                 event.preventDefault();
                 updatePassword();
                 password.focus();
+                return;
+            }
+            if (password.value !== confirmPassword.value) {
+                event.preventDefault();
+                updateConfirmPassword();
+                confirmPassword.focus();
                 return;
             }
             if (emailAvailable === false) {

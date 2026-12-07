@@ -81,6 +81,8 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 		}
 		email := normalizeEmail(r.FormValue("email"))
 		password := r.FormValue("password")
+		confirmPassword := r.FormValue("confirm_password")
+		hasConfirmField := r.Form.Has("confirm_password")
 
 		renderError := func(message string) {
 			s.Renderer.Render(w, r, "signup.html", map[string]any{
@@ -112,6 +114,10 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 			renderError("Informe um e-mail válido.")
 			return
 		}
+		if hasConfirmField && password != confirmPassword {
+			renderError("As senhas não coincidem.")
+			return
+		}
 		if msg := auth.ValidatePassword(password); msg != "" {
 			renderError(msg)
 			return
@@ -127,6 +133,34 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
+
+		if s.Mailer != nil && s.Mailer.Enabled() {
+			code, genErr := repository.GenerateSixDigitCode()
+			if genErr != nil {
+				http.Error(w, "Erro ao gerar código de verificação", http.StatusInternalServerError)
+				return
+			}
+			payloadBytes, _ := json.Marshal(pendingSignupPayload{
+				FirstName:    firstName,
+				LastName:     lastName,
+				PasswordHash: hash,
+				NextPage:     nextPage,
+			})
+			if err := s.Repo.CreateEmailCode(r.Context(), email, "signup", code, string(payloadBytes), emailCodeTTL); err != nil {
+				http.Error(w, "Erro ao iniciar verificação", http.StatusInternalServerError)
+				return
+			}
+			if err := s.sendAuthCodeEmail(r.Context(), email, "signup", code); err != nil {
+				slog.Warn("signup verification email failed", "err", err)
+				renderError("Não foi possível enviar o código para este e-mail. Tente novamente.")
+				return
+			}
+			s.setPendingAuthCookie(w, email, "signup")
+			web.AddFlash(w, "info", "Enviamos um código de 6 dígitos para "+email+".", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, "/auth/verify_email", http.StatusFound)
+			return
+		}
+
 		user, err := s.Repo.CreateUser(r.Context(), firstName, lastName, email, hash)
 		if err != nil {
 			http.Error(w, "Erro ao criar usuário", http.StatusInternalServerError)

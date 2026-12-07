@@ -95,6 +95,10 @@ func (s *Server) Router() http.Handler {
 	// Auth SSR routes
 	r.With(authLimiter.Middleware).HandleFunc("/auth/login", s.handleLogin)
 	r.With(authLimiter.Middleware).HandleFunc("/auth/signup", s.handleSignup)
+	r.With(authLimiter.Middleware).HandleFunc("/auth/verify_email", s.handleVerifySignupEmail)
+	r.With(authLimiter.Middleware).Post("/auth/verify_email/resend", s.handleResendSignupCode)
+	r.With(authLimiter.Middleware).HandleFunc("/auth/forgot_password", s.handleForgotPassword)
+	r.With(authLimiter.Middleware).HandleFunc("/auth/reset_password", s.handleResetPassword)
 	r.With(authLimiter.Middleware).Get("/auth/google/login", s.handleGoogleLogin)
 	r.With(authLimiter.Middleware).Get("/auth/google/callback", s.handleGoogleCallback)
 	r.With(availabilityLimiter.Middleware).Post("/auth/email_availability", s.handleEmailAvailability)
