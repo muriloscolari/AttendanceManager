@@ -93,4 +93,21 @@ func TestSecurityHeadersAndNoStore(t *testing.T) {
 	if recPublic.Header().Get("Cache-Control") == "no-store, max-age=0" {
 		t.Fatal("public page should remain cacheable")
 	}
+
+	csp := recPublic.Header().Get("Content-Security-Policy")
+	for _, directive := range []string{
+		"https://challenges.cloudflare.com",
+		"frame-src https://challenges.cloudflare.com",
+	} {
+		if !strings.Contains(csp, directive) {
+			t.Fatalf("CSP missing %q: %s", directive, csp)
+		}
+	}
+
+	reqGoogle := httptest.NewRequest(http.MethodGet, "/auth/google/callback", nil)
+	recGoogle := httptest.NewRecorder()
+	handler.ServeHTTP(recGoogle, reqGoogle)
+	if recGoogle.Header().Get("Cache-Control") != "no-store, max-age=0" {
+		t.Fatalf("expected no-store on /auth/google/*, got %q", recGoogle.Header().Get("Cache-Control"))
+	}
 }

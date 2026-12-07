@@ -2,6 +2,12 @@
 
 {% block title %}Comprar Ingresso - {{ party.name }} - Entriq{% endblock %}
 
+{% block head_extra %}
+{% if turnstile_enabled %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 <div class="max-w-lg mx-auto py-8">
     <div class="stock p-8 space-y-6">
@@ -50,6 +56,10 @@
                 <span class="text-sm muted">Total</span>
                 <span class="fig text-xl font-medium" id="totalPrice" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
             </div>
+
+            {% if turnstile_enabled %}
+            <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto" data-size="flexible"></div>
+            {% endif %}
 
             <button type="submit" class="btn btn--ink btn--lg w-full">
                 {% if party.ticket_price > 0 %}

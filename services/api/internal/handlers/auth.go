@@ -33,6 +33,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	nextPage := r.URL.Query().Get("next")
 	if r.Method == http.MethodPost {
+		if !s.verifyTurnstile(r) {
+			s.Renderer.Render(w, r, "login.html", map[string]any{
+				"flash_messages": []web.FlashMessage{{Category: "danger", Message: "Falha na verificação anti-bot. Tente novamente."}},
+			})
+			return
+		}
 		email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 		password := r.FormValue("password")
 
@@ -83,6 +89,11 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 				"email":          email,
 				"flash_messages": []web.FlashMessage{{Category: "danger", Message: message}},
 			})
+		}
+
+		if !s.verifyTurnstile(r) {
+			renderError("Falha na verificação anti-bot. Tente novamente.")
+			return
 		}
 
 		if firstName == "" {

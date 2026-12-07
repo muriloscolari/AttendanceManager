@@ -38,7 +38,22 @@ type Config struct {
 	B2AppKey                           string
 	B2BucketName                       string
 	B2EndpointURL                      string
+	TurnstileSiteKey                   string
+	TurnstileSecretKey                 string
+	GoogleClientID                     string
+	GoogleClientSecret                 string
+	GoogleRedirectURI                  string
 	MaxBodyBytes                       int64
+}
+
+func (c Config) IsTurnstileEnabled() bool {
+	return strings.TrimSpace(c.TurnstileSiteKey) != "" && strings.TrimSpace(c.TurnstileSecretKey) != ""
+}
+
+func (c Config) IsGoogleOAuthEnabled() bool {
+	return strings.TrimSpace(c.GoogleClientID) != "" &&
+		strings.TrimSpace(c.GoogleClientSecret) != "" &&
+		strings.TrimSpace(c.GoogleRedirectURI) != ""
 }
 
 var AllowedInviteFonts = map[string]bool{
@@ -106,6 +121,11 @@ func Load() Config {
 		B2AppKey:                           os.Getenv("B2_APP_KEY"),
 		B2BucketName:                       os.Getenv("B2_BUCKET_NAME"),
 		B2EndpointURL:                      os.Getenv("B2_ENDPOINT_URL"),
+		TurnstileSiteKey:                   strings.TrimSpace(os.Getenv("TURNSTILE_SITE_KEY")),
+		TurnstileSecretKey:                 strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY")),
+		GoogleClientID:                     strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
+		GoogleClientSecret:                 strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
+		GoogleRedirectURI:                  strings.TrimSpace(os.Getenv("GOOGLE_REDIRECT_URI")),
 		MaxBodyBytes:                       10 * 1024 * 1024, // 10 MB
 	}
 }
@@ -176,6 +196,27 @@ func (c Config) Validate() error {
 				if strings.TrimSpace(v) == "" {
 					problems = append(problems, name+" is required when Mercado Pago is configured")
 				}
+			}
+		}
+	}
+
+	if c.TurnstileSiteKey != "" || c.TurnstileSecretKey != "" {
+		if c.TurnstileSiteKey == "" {
+			problems = append(problems, "TURNSTILE_SITE_KEY is required when Turnstile is configured")
+		}
+		if c.TurnstileSecretKey == "" {
+			problems = append(problems, "TURNSTILE_SECRET_KEY is required when Turnstile is configured")
+		}
+	}
+
+	if c.GoogleClientID != "" || c.GoogleClientSecret != "" || c.GoogleRedirectURI != "" {
+		for name, v := range map[string]string{
+			"GOOGLE_CLIENT_ID":     c.GoogleClientID,
+			"GOOGLE_CLIENT_SECRET": c.GoogleClientSecret,
+			"GOOGLE_REDIRECT_URI":  c.GoogleRedirectURI,
+		} {
+			if v == "" {
+				problems = append(problems, name+" is required when Google OAuth is configured")
 			}
 		}
 	}

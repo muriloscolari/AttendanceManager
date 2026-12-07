@@ -758,6 +758,17 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 		if r.Method == http.MethodPost {
 			payerEmail := strings.ToLower(strings.TrimSpace(r.FormValue("payer_email")))
 			payerTaxID := strings.TrimSpace(r.FormValue("payer_tax_id"))
+			if !s.verifyTurnstile(r) {
+				s.Renderer.Render(w, r, "buy_ticket_owner_invite.html", map[string]any{
+					"guest":                s.guestToMap(r, *guest, *party),
+					"party":                partyToMap(*party),
+					"ticket_price_display": priceDisplay,
+					"payer_email":          payerEmail,
+					"payer_tax_id":         payerTaxID,
+					"flash_messages":       []web.FlashMessage{{Category: "danger", Message: "Falha na verificação anti-bot. Tente novamente."}},
+				})
+				return
+			}
 			validDoc, _, docDigits := payment.ValidateCPForCNPJ(payerTaxID)
 
 			if payerEmail == "" || !strings.Contains(payerEmail, "@") {
@@ -932,6 +943,11 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 	// Free events: create N free tickets and show them immediately.
 	if party.TicketPriceCents == 0 {
 		if r.Method == http.MethodPost {
+			if !s.verifyTurnstile(r) {
+				web.AddFlash(w, "danger", "Falha na verificação anti-bot. Tente novamente.", s.Cfg.SessionCookieSecure)
+				http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+				return
+			}
 			quantity, names, msg := parseTicketNames(r, user.DisplayName())
 			if msg != "" {
 				web.AddFlash(w, "danger", msg, s.Cfg.SessionCookieSecure)
@@ -977,6 +993,12 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 			"max_quantity":         maxTicketsPerOrder,
 			"guest_name_default":   user.DisplayName(),
 		})
+		return
+	}
+
+	if !s.verifyTurnstile(r) {
+		web.AddFlash(w, "danger", "Falha na verificação anti-bot. Tente novamente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
 		return
 	}
 

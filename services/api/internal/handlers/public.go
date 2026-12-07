@@ -36,6 +36,13 @@ func (s *Server) handlePublicPartyPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePublicScanner(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
+		if !s.verifyTurnstile(r) {
+			s.Renderer.Render(w, r, "scanner_login.html", map[string]any{
+				"hide_mobile_scanner": true,
+				"flash_messages":      []web.FlashMessage{{Category: "danger", Message: "Falha na verificação anti-bot. Tente novamente."}},
+			})
+			return
+		}
 		code := strings.ToUpper(strings.TrimSpace(r.FormValue("party_code")))
 		if party, err := s.Repo.GetPartyByCode(r.Context(), code); err == nil {
 			s.setScannerCookie(w, code)

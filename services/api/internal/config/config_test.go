@@ -58,6 +58,16 @@ func TestValidateRejectsInsecureSettings(t *testing.T) {
 			c.AbacateAPIKey = ""
 			c.AbacateWebhookSecret = "secret"
 		}, "ABACATE_API_KEY"},
+		{"partial turnstile secret missing", func(c *Config) {
+			c.TurnstileSiteKey = "site-key"
+		}, "TURNSTILE_SECRET_KEY"},
+		{"partial turnstile site missing", func(c *Config) {
+			c.TurnstileSecretKey = "secret-key"
+		}, "TURNSTILE_SITE_KEY"},
+		{"partial google oauth", func(c *Config) {
+			c.GoogleClientID = "gid"
+			c.GoogleClientSecret = "gsecret"
+		}, "GOOGLE_REDIRECT_URI"},
 	}
 
 	for _, tc := range tests {

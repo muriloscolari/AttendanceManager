@@ -12,6 +12,7 @@ type User struct {
 	LastName     string  `json:"last_name"`
 	PasswordHash string  `json:"-"`
 	Email        string  `json:"email"`
+	GoogleSub    *string `json:"-"`
 	TaxID        *string `json:"tax_id,omitempty"`
 	Cellphone    *string `json:"cellphone,omitempty"`
 }

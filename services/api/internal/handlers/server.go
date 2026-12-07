@@ -27,6 +27,8 @@ type Server struct {
 	Media       *mediaclient.Client
 	Abacate     *payment.AbacateClient
 	MercadoPago *payment.MercadoPagoClient
+	Turnstile   *security.TurnstileVerifier
+	GoogleOAuth *auth.GoogleOAuthClient
 	Renderer    *web.Renderer
 	StaticFS    fs.FS
 	BRLoc       *time.Location
@@ -54,6 +56,8 @@ func NewServer(
 		Media:       media,
 		Abacate:     abacate,
 		MercadoPago: mp,
+		Turnstile:   security.NewTurnstileVerifier(cfg.TurnstileSiteKey, cfg.TurnstileSecretKey),
+		GoogleOAuth: auth.NewGoogleOAuthClient(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURI),
 		Renderer:    renderer,
 		StaticFS:    staticSub,
 		BRLoc:       brLoc,
@@ -88,6 +92,8 @@ func (s *Server) Router() http.Handler {
 	// Auth SSR routes
 	r.With(authLimiter.Middleware).HandleFunc("/auth/login", s.handleLogin)
 	r.With(authLimiter.Middleware).HandleFunc("/auth/signup", s.handleSignup)
+	r.With(authLimiter.Middleware).Get("/auth/google/login", s.handleGoogleLogin)
+	r.With(authLimiter.Middleware).Get("/auth/google/callback", s.handleGoogleCallback)
 	r.With(availabilityLimiter.Middleware).Post("/auth/email_availability", s.handleEmailAvailability)
 	r.With(auth.RequireAuthPage).Get("/auth/logout", s.handleLogout)
 

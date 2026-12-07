@@ -36,11 +36,11 @@ func (r *Repo) Ping(ctx context.Context) error {
 // --- Users ---
 
 const userSelectCols = `id, COALESCE(username, ''), COALESCE(first_name, ''), COALESCE(last_name, ''),
-	password_hash, email, tax_id, cellphone`
+	COALESCE(password_hash, ''), email, google_sub, tax_id, cellphone`
 
 func scanUser(row pgx.Row) (*models.User, error) {
 	var u models.User
-	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.TaxID, &u.Cellphone)
+	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.GoogleSub, &u.TaxID, &u.Cellphone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -73,6 +73,34 @@ func (r *Repo) CreateUser(ctx context.Context, firstName, lastName, email, passw
 		return nil, err
 	}
 	return &models.User{ID: id, FirstName: firstName, LastName: lastName, Email: email, PasswordHash: passwordHash}, nil
+}
+
+func (r *Repo) GetUserByGoogleSub(ctx context.Context, googleSub string) (*models.User, error) {
+	q := `SELECT ` + userSelectCols + ` FROM "user" WHERE google_sub = $1`
+	return scanUser(r.pool.QueryRow(ctx, q, googleSub))
+}
+
+func (r *Repo) CreateGoogleUser(ctx context.Context, firstName, lastName, email, googleSub string) (*models.User, error) {
+	const q = `INSERT INTO "user" (first_name, last_name, email, google_sub)
+		VALUES ($1, $2, $3, $4) RETURNING id`
+	var id int64
+	if err := r.pool.QueryRow(ctx, q, firstName, lastName, email, googleSub).Scan(&id); err != nil {
+		return nil, err
+	}
+	sub := googleSub
+	return &models.User{
+		ID:        id,
+		FirstName: firstName,
+		LastName:  lastName,
+		Email:     email,
+		GoogleSub: &sub,
+	}, nil
+}
+
+func (r *Repo) LinkGoogleAccount(ctx context.Context, userID int64, googleSub string) error {
+	const q = `UPDATE "user" SET google_sub = $1 WHERE id = $2`
+	_, err := r.pool.Exec(ctx, q, googleSub, userID)
+	return err
 }
 
 func (r *Repo) IsTaxIDUsedByOther(ctx context.Context, taxID string, excludeUserID int64) (bool, error) {

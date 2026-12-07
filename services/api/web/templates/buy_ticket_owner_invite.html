@@ -2,6 +2,12 @@
 
 {% block title %}Pagamento do Convite - {{ party.name }} - Entriq{% endblock %}
 
+{% block head_extra %}
+{% if turnstile_enabled %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 <div class="max-w-lg mx-auto py-8">
     <div class="stock p-8 space-y-6">
@@ -38,6 +44,9 @@
                        value="{{ payer_tax_id|default:"" }}" required class="field fig">
                 <p class="text-xs muted mt-1">Exigido pelo Banco Central / Mercado Pago para emissão do Pix.</p>
             </div>
+            {% if turnstile_enabled %}
+            <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto" data-size="flexible"></div>
+            {% endif %}
             <button type="submit" class="btn btn--ink btn--lg w-full">
                 <i class="fas fa-qrcode" aria-hidden="true"></i>
                 <span>Gerar Pix para pagamento</span>

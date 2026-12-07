@@ -34,6 +34,11 @@ services:
       - B2_APP_KEY=${B2_APP_KEY:-}
       - B2_BUCKET_NAME=${B2_BUCKET_NAME:-}
       - B2_ENDPOINT_URL=${B2_ENDPOINT_URL:-}
+      - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
+      - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-}
     env_file:
       - path: .env
         required: false
