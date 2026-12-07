@@ -340,7 +340,8 @@ const guestSelectCols = `g.id, g.name, g.qr_hash, g.entered, g.check_in_time, g.
 	g.payment_token, g.pix_qr_code_filename, g.pix_emv_code, g.pix_created_at, g.pix_expires_at,
 	g.payment_ticket_url, g.payment_idempotency_key, g.purchase_link_id, g.purchased_by_user_id,
 	COALESCE(NULLIF(TRIM(COALESCE(pu.first_name, '') || ' ' || COALESCE(pu.last_name, '')), ''), pu.username),
-	COALESCE(g.purchase_price_cents, CASE WHEN g.purchase_price IS NOT NULL THEN ROUND(g.purchase_price * 100)::BIGINT END)`
+	COALESCE(g.purchase_price_cents, CASE WHEN g.purchase_price IS NOT NULL THEN ROUND(g.purchase_price * 100)::BIGINT END),
+	g.order_id, g.ticket_tier_id, g.ticket_tier_name`
 
 func scanGuest(row pgx.Row) (*models.Guest, error) {
 	var g models.Guest
@@ -350,6 +351,7 @@ func scanGuest(row pgx.Row) (*models.Guest, error) {
 		&g.PaymentToken, &g.PixQRCodeFilename, &g.PixEMVCode, &g.PixCreatedAt, &g.PixExpiresAt,
 		&g.PaymentTicketURL, &g.PaymentIdempotencyKey, &g.PurchaseLinkID, &g.PurchasedByUserID,
 		&g.PurchasedByUsername, &g.PurchasePriceCents,
+		&g.OrderID, &g.TicketTierID, &g.TicketTierName,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -797,7 +799,7 @@ func (r *Repo) AtomicCheckIn(ctx context.Context, partyID int64, qrHash string, 
 		UPDATE guest
 		SET entered = TRUE, check_in_time = NOW()
 		WHERE party_id = $1 AND qr_hash = $2 AND entered = FALSE
-			AND ($3 <= 0 OR payment_status IN ('paid', 'not_applicable'))
+			AND (payment_status IN ('paid', 'not_applicable') OR ($3 <= 0 AND COALESCE(purchase_price_cents, 0) <= 0))
 		RETURNING id`
 
 	var updatedID int64
@@ -818,7 +820,8 @@ func (r *Repo) AtomicCheckIn(ctx context.Context, partyID int64, qrHash string, 
 	if err != nil {
 		return CheckInOutcome{}, err
 	}
-	if ticketPriceCents > 0 && g.PaymentStatus != "paid" && g.PaymentStatus != "not_applicable" {
+	paidRequired := ticketPriceCents > 0 || (g.PurchasePriceCents != nil && *g.PurchasePriceCents > 0)
+	if paidRequired && g.PaymentStatus != "paid" && g.PaymentStatus != "not_applicable" {
 		return CheckInOutcome{Guest: g, Unpaid: true}, nil
 	}
 	return CheckInOutcome{Guest: g, IsNewEntry: false}, nil
@@ -936,6 +939,7 @@ func (r *Repo) ListUserPurchasedTickets(ctx context.Context, userID int64) ([]Us
 			g.payment_ticket_url, g.payment_idempotency_key,
 			g.purchase_link_id, g.purchased_by_user_id,
 			COALESCE(g.purchase_price_cents, CASE WHEN g.purchase_price IS NOT NULL THEN ROUND(g.purchase_price * 100)::BIGINT END),
+			g.ticket_tier_id, g.ticket_tier_name,
 			p.name, g.order_id, o.public_token
 		FROM guest g
 		JOIN party p ON p.id = g.party_id
@@ -957,6 +961,7 @@ func (r *Repo) ListUserPurchasedTickets(ctx context.Context, userID int64) ([]Us
 			&t.Guest.PixQRCodeFilename, &t.Guest.PixEMVCode, &t.Guest.PixCreatedAt, &t.Guest.PixExpiresAt,
 			&t.Guest.PaymentTicketURL, &t.Guest.PaymentIdempotencyKey,
 			&t.Guest.PurchaseLinkID, &t.Guest.PurchasedByUserID, &t.Guest.PurchasePriceCents,
+			&t.Guest.TicketTierID, &t.Guest.TicketTierName,
 			&t.PartyName, &t.OrderID, &t.OrderPublicToken,
 		); err != nil {
 			return nil, err
@@ -968,16 +973,20 @@ func (r *Repo) ListUserPurchasedTickets(ctx context.Context, userID int64) ([]Us
 
 // --- Ticket orders (multi-ticket purchases) ---
 
-const ticketOrderCols = `id, party_id, buyer_user_id, public_token, quantity, unit_price_cents, total_price_cents,
+const ticketOrderCols = `id, party_id, buyer_user_id, buyer_name, buyer_email, buyer_tax_id, buyer_cellphone,
+	public_token, manage_token, quantity, unit_price_cents, subtotal_cents, discount_cents, total_price_cents,
+	coupon_id, coupon_code_snapshot, promoter_name_snapshot,
 	payment_status, payment_provider, payment_charge_id, payment_token, pix_qr_code_filename, pix_emv_code,
-	pix_created_at, pix_expires_at, payment_ticket_url, payment_idempotency_key, created_at, paid_at`
+	pix_created_at, pix_expires_at, payment_ticket_url, payment_idempotency_key, created_at, paid_at, email_sent_at`
 
 func scanTicketOrder(row pgx.Row) (*models.TicketOrder, error) {
 	var o models.TicketOrder
 	err := row.Scan(
-		&o.ID, &o.PartyID, &o.BuyerUserID, &o.PublicToken, &o.Quantity, &o.UnitPriceCents, &o.TotalPriceCents,
+		&o.ID, &o.PartyID, &o.BuyerUserID, &o.BuyerName, &o.BuyerEmail, &o.BuyerTaxID, &o.BuyerCellphone,
+		&o.PublicToken, &o.ManageToken, &o.Quantity, &o.UnitPriceCents, &o.SubtotalCents, &o.DiscountCents, &o.TotalPriceCents,
+		&o.CouponID, &o.CouponCodeSnapshot, &o.PromoterNameSnapshot,
 		&o.PaymentStatus, &o.PaymentProvider, &o.PaymentChargeID, &o.PaymentToken, &o.PixQRCodeFilename, &o.PixEMVCode,
-		&o.PixCreatedAt, &o.PixExpiresAt, &o.PaymentTicketURL, &o.PaymentIdempotencyKey, &o.CreatedAt, &o.PaidAt,
+		&o.PixCreatedAt, &o.PixExpiresAt, &o.PaymentTicketURL, &o.PaymentIdempotencyKey, &o.CreatedAt, &o.PaidAt, &o.EmailSentAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1049,8 +1058,8 @@ func (r *Repo) CreateTicketOrder(ctx context.Context, partyID, buyerUserID int64
 		}
 		const insOrder = `
 			INSERT INTO ticket_order (party_id, buyer_user_id, public_token, quantity, unit_price_cents,
-				total_price_cents, payment_status, payment_provider, paid_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+				subtotal_cents, discount_cents, total_price_cents, payment_status, payment_provider, paid_at)
+			VALUES ($1, $2, $3, $4, $5, $6, 0, $6, $7, $8, $9)
 			RETURNING id`
 		if err := tx.QueryRow(ctx, insOrder, partyID, buyerUserID, publicToken, len(names), unitPriceCents, total, status, provider, paidAt).Scan(&orderID); err != nil {
 			return err
@@ -1132,7 +1141,7 @@ func (r *Repo) MarkTicketOrderPaid(ctx context.Context, orderID int64) (bool, er
 		}
 		changed = true
 		_, err = tx.Exec(ctx, `
-			UPDATE guest SET payment_status = 'paid', purchase_price_cents = $2
+			UPDATE guest SET payment_status = 'paid', purchase_price_cents = COALESCE(purchase_price_cents, $2)
 			WHERE order_id = $1 AND payment_status <> 'refunded'`, orderID, unitPrice)
 		return err
 	})

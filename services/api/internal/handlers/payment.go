@@ -1176,7 +1176,7 @@ func (s *Server) orderViewData(r *http.Request, order models.TicketOrder, party 
 		guestMaps = append(guestMaps, s.guestToMap(r, g, party))
 	}
 	canEditNames := false
-	if u := auth.UserFromContext(r.Context()); u != nil && u.ID == order.BuyerUserID &&
+	if u := auth.UserFromContext(r.Context()); u != nil && order.BuyerUserID != nil && u.ID == *order.BuyerUserID &&
 		(order.PaymentStatus == "paid" || order.PaymentStatus == "pending") {
 		canEditNames = true
 	}
@@ -1226,7 +1226,7 @@ func (s *Server) handleRenameOrderGuest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	user := auth.UserFromContext(r.Context())
-	if user == nil || order.BuyerUserID != user.ID {
+	if user == nil || order.BuyerUserID == nil || *order.BuyerUserID != user.ID {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
