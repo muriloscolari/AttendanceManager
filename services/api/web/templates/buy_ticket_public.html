@@ -16,6 +16,7 @@
             <h1 style="font-size: var(--text-section);" class="mt-1">{{ party.name }}</h1>
         </div>
 
+        {% if not has_tiers %}
         <div class="well p-4 flex items-center justify-between">
             <span class="text-sm muted">Valor por ingresso</span>
             {% if party.ticket_price > 0 %}
@@ -24,17 +25,70 @@
             <span class="stamp-paid">Gratuito</span>
             {% endif %}
         </div>
+        {% endif %}
 
         <p class="text-sm muted">
-            Escolha quantos ingressos quer comprar e informe o nome de cada pessoa.
-            Você não precisa criar conta para os convidados.
+            Escolha seus ingressos, informe os nomes dos participantes e finalize em segundos — não precisa criar conta.
         </p>
 
-        <form method="POST" class="space-y-4" id="multiTicketForm">
+        <form method="POST" class="space-y-5" id="multiTicketForm" data-party-id="{{ party.id }}" data-has-tiers="{% if has_tiers %}1{% else %}0{% endif %}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
+            {% if has_tiers %}
+            <div class="space-y-3" id="tiersCartContainer">
+                <p class="field-label">1. Escolha os ingressos (máx. {{ max_quantity }} no total)</p>
+                {% for t in tiers %}
+                <div class="well p-4 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="font-medium text-sm">{{ t.name }}</div>
+                        {% if t.description %}
+                        <p class="text-xs muted mt-0.5">{{ t.description }}</p>
+                        {% endif %}
+                        <div class="text-sm font-semibold fig mt-1" style="color: var(--color-success);">
+                            {% if t.price_cents > 0 %}R$ {{ t.price_display }}{% else %}Gratuito{% endif %}
+                        </div>
+                        {% if t.availability_state == 'sold_out' %}
+                        <span class="text-xs font-medium" style="color: var(--color-error);">Esgotado</span>
+                        {% elif t.availability_state == 'waiting_previous' %}
+                        <span class="text-xs muted">Libera após esgotar o lote anterior</span>
+                        {% elif t.availability_state == 'scheduled' %}
+                        <span class="text-xs muted">Vendas em breve</span>
+                        {% elif t.availability_state == 'ended' %}
+                        <span class="text-xs muted">Vendas encerradas</span>
+                        {% elif t.remaining != nil and t.remaining <= 15 %}
+                        <span class="text-xs" style="color: var(--color-warning);">Restam {{ t.remaining }}</span>
+                        {% endif %}
+                    </div>
+                    {% if t.is_open %}
+                    <div class="shrink-0">
+                        <label for="tier_qty_{{ t.id }}" class="visually-hidden">Quantidade {{ t.name }}</label>
+                        <select id="tier_qty_{{ t.id }}"
+                                name="tier_qty_{{ t.id }}"
+                                class="field fig tier-qty-select"
+                                data-tier-id="{{ t.id }}"
+                                data-tier-name="{{ t.name }}"
+                                data-price-cents="{{ t.price_cents }}"
+                                style="width: 78px;">
+                            <option value="0">0</option>
+                            <option value="1">1</option>
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                            <option value="5">5</option>
+                            <option value="6">6</option>
+                            <option value="7">7</option>
+                            <option value="8">8</option>
+                            <option value="9">9</option>
+                            <option value="10">10</option>
+                        </select>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
             <div>
-                <label for="quantity" class="field-label">Quantidade de ingressos</label>
+                <label for="quantity" class="field-label">1. Quantidade de ingressos</label>
                 <select id="quantity" name="quantity" class="field fig">
                     <option value="1">1</option>
                     <option value="2">2</option>
@@ -49,20 +103,62 @@
                 </select>
                 <p class="text-xs muted mt-1">Máximo de {{ max_quantity }} ingressos por compra.</p>
             </div>
+            {% endif %}
 
+            <!-- Cupom promocional -->
+            <div class="space-y-2">
+                <label for="coupon_code" class="field-label">Cupom ou código de promoter (opcional)</label>
+                <div class="flex gap-2">
+                    <input type="text" id="coupon_code" name="coupon_code" value="{{ cupom }}" maxlength="40" placeholder="Ex.: VIP20" class="field fig uppercase flex-1">
+                    <button type="button" id="applyCouponBtn" class="btn btn--card btn--sm">Aplicar</button>
+                </div>
+                <p id="couponFeedback" class="text-xs hidden"></p>
+            </div>
+
+            <!-- Nomes nos ingressos -->
             <div id="guestNames" class="space-y-3" data-default-name="{{ guest_name_default }}" data-unit-price="{{ party.ticket_price }}"></div>
 
-            <div class="well p-4 flex items-center justify-between" id="totalRow" {% if party.ticket_price == 0 %}style="display:none;"{% endif %}>
-                <span class="text-sm muted">Total</span>
-                <span class="fig text-xl font-medium" id="totalPrice" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
+            <!-- Dados do comprador -->
+            <div class="space-y-3 pt-3" style="border-top: 1px solid var(--color-rule);">
+                <p class="field-label">Seus dados para envio dos ingressos</p>
+                <div>
+                    <label for="buyer_name" class="field-label">Seu nome completo</label>
+                    <input type="text" id="buyer_name" name="buyer_name" value="{{ buyer_name_default }}" maxlength="120" required autocomplete="name" class="field">
+                </div>
+                <div>
+                    <label for="buyer_email" class="field-label">E-mail para receber os ingressos</label>
+                    <input type="email" id="buyer_email" name="buyer_email" value="{{ buyer_email_default }}" maxlength="120" required autocomplete="email" class="field">
+                </div>
+                <div id="taxIdWrapper">
+                    <label for="buyer_tax_id" class="field-label">CPF ou CNPJ (exigido pelo Pix)</label>
+                    <input type="text" id="buyer_tax_id" name="buyer_tax_id" value="{{ buyer_tax_id_default }}" maxlength="20" placeholder="000.000.000-00" class="field fig">
+                </div>
+                {% if needs_cellphone %}
+                <div id="cellphoneWrapper">
+                    <label for="buyer_cellphone" class="field-label">Telefone / WhatsApp</label>
+                    <input type="tel" id="buyer_cellphone" name="buyer_cellphone" value="{{ buyer_cellphone_default }}" maxlength="20" placeholder="(11) 99999-9999" class="field fig">
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Resumo de valores -->
+            <div class="well p-4 space-y-2" id="summaryBox">
+                <div class="flex items-center justify-between text-sm hidden" id="discountRow">
+                    <span class="muted">Desconto (<span id="discountCouponLabel"></span>)</span>
+                    <span class="fig" style="color: var(--color-success);" id="discountDisplay">- R$ 0,00</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm muted">Total</span>
+                    <span class="fig text-xl font-medium" id="totalPrice" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
+                </div>
             </div>
 
             {% if turnstile_enabled %}
             <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto" data-size="flexible"></div>
             {% endif %}
 
-            <button type="submit" class="btn btn--ink btn--lg w-full">
-                {% if party.ticket_price > 0 %}
+            <button type="submit" id="submitPurchaseBtn" class="btn btn--ink btn--lg w-full">
+                {% if party.ticket_price > 0 or has_tiers %}
                 Gerar Pix para pagamento
                 {% else %}
                 Obter ingressos gratuitos
@@ -71,9 +167,10 @@
         </form>
 
         <div class="pt-4 text-sm muted space-y-1" style="border-top: 1px solid var(--color-rule);">
-            <p>Você será redirecionado para o pagamento (se aplicável) ou para os seus ingressos.</p>
-            <p class="pt-2">Já tem uma conta? <a href="/auth/login{{ next_query }}" class="underline font-medium" style="color: var(--color-ink);">Faça login</a></p>
-            <p>Não tem uma conta? <a href="/auth/signup{{ next_query }}" class="underline font-medium" style="color: var(--color-ink);">Cadastre-se</a></p>
+            <p>Você será redirecionado para os seus ingressos e receberá uma cópia por e-mail.</p>
+            {% if not is_logged_in %}
+            <p class="pt-2">Já tem uma conta? <a href="/auth/login{{ next_query }}" class="underline font-medium" style="color: var(--color-ink);">Faça login</a> · <a href="/tickets/recover" class="underline font-medium" style="color: var(--color-ink);">Reenviar ingressos</a></p>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -82,51 +179,207 @@
 {% block scripts %}
 <script>
     (function () {
+        const form = document.getElementById('multiTicketForm');
+        const partyId = form.dataset.partyId;
+        const hasTiers = form.dataset.hasTiers === '1';
         const maxQuantity = {{ max_quantity|default:10 }};
         const quantitySelect = document.getElementById('quantity');
+        const tierSelects = Array.from(document.querySelectorAll('.tier-qty-select'));
         const container = document.getElementById('guestNames');
         const defaultName = container.dataset.defaultName || '';
-        const unitPrice = parseFloat(container.dataset.unitPrice) || 0;
-        const totalPrice = document.getElementById('totalPrice');
-        const totalRow = document.getElementById('totalRow');
-        const form = document.getElementById('multiTicketForm');
+        const legacyUnitCents = Math.round((parseFloat(container.dataset.unitPrice) || 0) * 100);
 
-        function formatBRL(value) {
-            return 'R$ ' + value.toFixed(2).replace('.', ',');
+        const totalPrice = document.getElementById('totalPrice');
+        const discountRow = document.getElementById('discountRow');
+        const discountCouponLabel = document.getElementById('discountCouponLabel');
+        const discountDisplay = document.getElementById('discountDisplay');
+        const couponInput = document.getElementById('coupon_code');
+        const couponFeedback = document.getElementById('couponFeedback');
+        const applyCouponBtn = document.getElementById('applyCouponBtn');
+        const taxIdWrapper = document.getElementById('taxIdWrapper');
+        const taxIdInput = document.getElementById('buyer_tax_id');
+        const submitBtn = document.getElementById('submitPurchaseBtn');
+        const buyerNameInput = document.getElementById('buyer_name');
+
+        let appliedCouponDiscountCents = 0;
+
+        function formatBRL(cents) {
+            return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
+        }
+
+        function computeSubtotalCents() {
+            if (!hasTiers) {
+                const q = Math.min(Math.max(parseInt(quantitySelect.value, 10) || 1, 1), maxQuantity);
+                return legacyUnitCents * q;
+            }
+            let sum = 0;
+            tierSelects.forEach(sel => {
+                const q = parseInt(sel.value, 10) || 0;
+                const price = parseInt(sel.dataset.priceCents, 10) || 0;
+                sum += q * price;
+            });
+            return sum;
+        }
+
+        function updateTotalsUI(discountCents, couponCode) {
+            const sub = computeSubtotalCents();
+            const net = Math.max(0, sub - discountCents);
+            if (discountCents > 0 && couponCode) {
+                discountRow.classList.remove('hidden');
+                discountCouponLabel.textContent = couponCode;
+                discountDisplay.textContent = '- ' + formatBRL(discountCents);
+            } else {
+                discountRow.classList.add('hidden');
+            }
+            totalPrice.textContent = net === 0 ? 'Gratuito (R$ 0,00)' : formatBRL(net);
+
+            if (taxIdWrapper && taxIdInput) {
+                const needsPix = net > 0;
+                taxIdWrapper.style.display = needsPix ? 'block' : 'none';
+                taxIdInput.required = needsPix;
+            }
+            if (submitBtn) {
+                submitBtn.textContent = net > 0 ? 'Gerar Pix para pagamento' : 'Obter ingressos gratuitos';
+            }
         }
 
         function renderNameFields() {
-            const quantity = Math.min(Math.max(parseInt(quantitySelect.value, 10) || 1, 1), maxQuantity);
-            container.innerHTML = '';
-            for (let i = 1; i <= quantity; i++) {
-                const wrapper = document.createElement('div');
-                const label = document.createElement('label');
-                label.className = 'field-label';
-                label.setAttribute('for', 'guest_name_' + i);
-                label.textContent = i === 1 ? 'Seu nome no ingresso' : 'Nome do convidado ' + i;
-                const input = document.createElement('input');
-                input.type = 'text';
-                input.className = 'field';
-                input.id = 'guest_name_' + i;
-                input.name = 'guest_name_' + i;
-                input.maxLength = 100;
-                input.required = true;
-                input.autocomplete = i === 1 ? 'name' : 'off';
-                input.value = i === 1 ? defaultName : '';
-                wrapper.appendChild(label);
-                wrapper.appendChild(input);
-                container.appendChild(wrapper);
+            const prevValues = {};
+            container.querySelectorAll('input').forEach(inp => {
+                prevValues[inp.name] = inp.value;
+            });
+            container.textContent = '';
+
+            const firstNameDefault = (buyerNameInput && buyerNameInput.value.trim()) || defaultName;
+            let idx = 0;
+
+            if (!hasTiers) {
+                const quantity = Math.min(Math.max(parseInt(quantitySelect.value, 10) || 1, 1), maxQuantity);
+                for (let i = 1; i <= quantity; i++) {
+                    idx++;
+                    const fieldName = 'guest_name_' + i;
+                    const wrapper = document.createElement('div');
+                    const label = document.createElement('label');
+                    label.className = 'field-label';
+                    label.setAttribute('for', fieldName);
+                    label.textContent = i === 1 ? 'Seu nome no ingresso' : 'Nome do convidado ' + i;
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.className = 'field';
+                    input.id = fieldName;
+                    input.name = fieldName;
+                    input.maxLength = 100;
+                    input.required = true;
+                    input.value = prevValues[fieldName] !== undefined ? prevValues[fieldName] : (i === 1 ? firstNameDefault : '');
+                    wrapper.appendChild(label);
+                    wrapper.appendChild(input);
+                    container.appendChild(wrapper);
+                }
+            } else {
+                tierSelects.forEach(sel => {
+                    const q = parseInt(sel.value, 10) || 0;
+                    const tid = sel.dataset.tierId;
+                    const tname = sel.dataset.tierName;
+                    for (let i = 1; i <= q; i++) {
+                        idx++;
+                        const fieldName = `tier_${tid}_guest_name_${i}`;
+                        const wrapper = document.createElement('div');
+                        const label = document.createElement('label');
+                        label.className = 'field-label';
+                        label.setAttribute('for', fieldName);
+                        label.textContent = `${tname} — Participante ${i}`;
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.className = 'field';
+                        input.id = fieldName;
+                        input.name = fieldName;
+                        input.maxLength = 100;
+                        input.required = true;
+                        input.value = prevValues[fieldName] !== undefined ? prevValues[fieldName] : (idx === 1 ? firstNameDefault : '');
+                        wrapper.appendChild(label);
+                        wrapper.appendChild(input);
+                        container.appendChild(wrapper);
+                    }
+                });
             }
-            if (totalRow) {
-                totalRow.style.display = unitPrice > 0 ? 'flex' : 'none';
-                if (totalPrice) totalPrice.textContent = formatBRL(unitPrice * quantity);
+
+            updateTotalsUI(appliedCouponDiscountCents, couponInput.value.trim().toUpperCase());
+        }
+
+        async function validateCoupon() {
+            const code = couponInput.value.trim();
+            if (!code) {
+                appliedCouponDiscountCents = 0;
+                couponFeedback.classList.add('hidden');
+                updateTotalsUI(0, '');
+                return;
+            }
+            const items = tierSelects.map(sel => ({
+                tier_id: parseInt(sel.dataset.tierId, 10),
+                quantity: parseInt(sel.value, 10) || 0
+            })).filter(it => it.quantity > 0);
+            const legacyQty = quantitySelect ? (parseInt(quantitySelect.value, 10) || 1) : 0;
+
+            try {
+                const res = await fetch(`/buy_ticket/party/${partyId}/validate_coupon`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code, items, legacy_quantity: legacyQty })
+                });
+                const data = await res.json();
+                couponFeedback.classList.remove('hidden');
+                if (data.valid) {
+                    appliedCouponDiscountCents = data.discount_cents || 0;
+                    couponFeedback.style.color = 'var(--color-success)';
+                    couponFeedback.textContent = data.promoter_name
+                        ? `Cupom ${data.code} aplicado (Promoter: ${data.promoter_name})`
+                        : `Cupom ${data.code} aplicado!`;
+                    updateTotalsUI(appliedCouponDiscountCents, data.code);
+                } else {
+                    appliedCouponDiscountCents = 0;
+                    couponFeedback.style.color = 'var(--color-error)';
+                    couponFeedback.textContent = data.message || 'Cupom inválido.';
+                    updateTotalsUI(0, '');
+                }
+            } catch (e) {
+                appliedCouponDiscountCents = 0;
+                updateTotalsUI(0, '');
             }
         }
 
-        quantitySelect.addEventListener('change', renderNameFields);
+        if (quantitySelect) {
+            quantitySelect.addEventListener('change', () => {
+                renderNameFields();
+                if (couponInput.value.trim()) validateCoupon();
+            });
+        }
+
+        if (hasTiers && tierSelects.length > 0) {
+            // Default first open tier to 1 ticket so checkout is 1-click ready.
+            const anySelected = tierSelects.some(s => (parseInt(s.value, 10) || 0) > 0);
+            if (!anySelected) {
+                tierSelects[0].value = '1';
+            }
+            tierSelects.forEach(sel => {
+                sel.addEventListener('change', () => {
+                    renderNameFields();
+                    if (couponInput.value.trim()) validateCoupon();
+                });
+            });
+        }
+
+        applyCouponBtn.addEventListener('click', validateCoupon);
 
         form.addEventListener('submit', function (event) {
-            const inputs = container.querySelectorAll('input[name^="guest_name_"]');
+            if (hasTiers) {
+                const totalSelected = tierSelects.reduce((acc, s) => acc + (parseInt(s.value, 10) || 0), 0);
+                if (totalSelected < 1 || totalSelected > maxQuantity) {
+                    event.preventDefault();
+                    alert(`Selecione entre 1 e ${maxQuantity} ingressos.`);
+                    return;
+                }
+            }
+            const inputs = container.querySelectorAll('input[type="text"]');
             for (const input of inputs) {
                 if (!input.value.trim()) {
                     event.preventDefault();
@@ -137,6 +390,9 @@
         });
 
         renderNameFields();
+        if (couponInput.value.trim()) {
+            validateCoupon();
+        }
     })();
 </script>
 {% endblock %}

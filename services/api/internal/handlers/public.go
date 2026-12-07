@@ -1,11 +1,15 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/muriloscolari/attendancemanager/api/internal/models"
+	"github.com/muriloscolari/attendancemanager/api/internal/repository"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
 )
 
@@ -21,6 +25,26 @@ func (s *Server) handlePublicPartyPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Erro ao carregar estatísticas", http.StatusInternalServerError)
 		return
 	}
+	tiers, _ := s.Repo.ListTicketTiersWithStatus(r.Context(), party.ID, time.Now().UTC())
+	tierMaps := make([]map[string]any, 0, len(tiers))
+	for _, t := range tiers {
+		if t.AvailabilityState == models.TierStateInactive {
+			continue
+		}
+		tierMaps = append(tierMaps, map[string]any{
+			"id":                 t.ID,
+			"name":               t.Name,
+			"price_display":      strings.ReplaceAll(fmt.Sprintf("%.2f", t.PriceFloat()), ".", ","),
+			"price_cents":        t.PriceCents,
+			"availability_state": t.AvailabilityState,
+			"remaining":          t.Remaining,
+		})
+	}
+	cupom := repository.NormalizeCouponCode(r.URL.Query().Get("cupom"))
+	buyQuery := ""
+	if cupom != "" {
+		buyQuery = "?cupom=" + url.QueryEscape(cupom)
+	}
 	var mapsURL string
 	if party.Location != nil && *party.Location != "" {
 		mapsURL = "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(*party.Location)
@@ -29,6 +53,10 @@ func (s *Server) handlePublicPartyPage(w http.ResponseWriter, r *http.Request) {
 	s.Renderer.Render(w, r, "public_party_card.html", map[string]any{
 		"party":               partyToMap(*party),
 		"stats":               stats,
+		"tiers":               tierMaps,
+		"has_tiers":           len(tierMaps) > 0,
+		"cupom":               cupom,
+		"buy_query":           buyQuery,
 		"google_maps_url":     mapsURL,
 		"hide_mobile_scanner": false,
 	})

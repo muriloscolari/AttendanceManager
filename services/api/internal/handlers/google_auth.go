@@ -219,6 +219,9 @@ func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.persistRefreshSession(r.Context(), user.ID, pair)
 	auth.SetAuthCookies(w, pair, s.Cfg.SessionCookieSecure)
+	if info.EmailVerified {
+		_, _ = s.Repo.ClaimGuestOrdersForUser(r.Context(), user.ID, user.Email)
+	}
 
 	target := security.SafeRedirectTarget(oauthCtx.Next, r.Host, "/dashboard")
 	http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // sanitized by SafeRedirectTarget

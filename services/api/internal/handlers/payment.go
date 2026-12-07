@@ -150,6 +150,7 @@ func (s *Server) guestToMap(r *http.Request, g models.Guest, p models.Party) map
 		"purchase_link_id":     purchaseLink,
 		"purchased_by_user_id": purchasedBy,
 		"party_id":             g.PartyID,
+		"ticket_tier_name":     derefString(g.TicketTierName),
 		"party":                partyToMap(p),
 	}
 }
@@ -925,73 +926,67 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user := auth.UserFromContext(r.Context())
-	if user == nil {
-		web.AddFlash(w, "info", "Faça login ou cadastre-se para comprar seu ingresso.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, "/auth/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
-		return
-	}
-
-	if user.TaxID == nil || *user.TaxID == "" || user.Cellphone == nil || *user.Cellphone == "" {
-		web.AddFlash(w, "warning", "Por favor, complete seu perfil com CPF/CNPJ e Telefone para comprar ingressos.", s.Cfg.SessionCookieSecure)
-		http.Redirect(w, r, "/complete_profile?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
-		return
-	}
-
-	priceDisplay := strings.ReplaceAll(fmt.Sprintf("%.2f", party.TicketPriceFloat()), ".", ",")
 	buyURL := fmt.Sprintf("/buy_ticket/party/%d", party.ID)
+	priceDisplay := strings.ReplaceAll(fmt.Sprintf("%.2f", party.TicketPriceFloat()), ".", ",")
+	now := time.Now().UTC()
+	tiers, _ := s.Repo.ListTicketTiersWithStatus(r.Context(), party.ID, now)
 
-	// Free events: create N free tickets and show them immediately.
-	if party.TicketPriceCents == 0 {
-		if r.Method == http.MethodPost {
-			if !s.verifyTurnstile(r) {
-				web.AddFlash(w, "danger", "Falha na verificação anti-bot. Tente novamente.", s.Cfg.SessionCookieSecure)
-				http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
-				return
-			}
-			quantity, names, msg := parseTicketNames(r, user.DisplayName())
-			if msg != "" {
-				web.AddFlash(w, "danger", msg, s.Cfg.SessionCookieSecure)
-				http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
-				return
-			}
-			order, err := s.Repo.CreateTicketOrder(r.Context(), party.ID, user.ID, names, 0, s.Cfg.PaymentProvider, true)
-			if errors.Is(err, repository.ErrCapacityExceeded) {
-				web.AddFlash(w, "danger", "O limite de convidados deste evento foi atingido.", s.Cfg.SessionCookieSecure)
-				http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
-				return
-			}
-			if err != nil {
-				http.Error(w, "Erro ao gerar ingresso", http.StatusInternalServerError)
-				return
-			}
-			_ = quantity
-			web.AddFlash(w, "success", "Seus ingressos gratuitos estão prontos!", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, "/show_ticket_order/"+order.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
-			return
+	tierMaps := make([]map[string]any, 0, len(tiers))
+	for _, t := range tiers {
+		if t.AvailabilityState == models.TierStateInactive {
+			continue
 		}
-		s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
-			"party":                partyToMap(*party),
-			"ticket_price_display": "0,00",
-			"max_quantity":         maxTicketsPerOrder,
-			"guest_name_default":   user.DisplayName(),
+		tierMaps = append(tierMaps, map[string]any{
+			"id":                 t.ID,
+			"name":               t.Name,
+			"description":        derefString(t.Description),
+			"price_cents":        t.PriceCents,
+			"price_float":        t.PriceFloat(),
+			"price_display":      formatCentsDecimal(t.PriceCents),
+			"availability_state": t.AvailabilityState,
+			"remaining":          t.Remaining,
+			"is_open":            t.AvailabilityState == models.TierStateOpen,
 		})
-		return
+	}
+	hasTiers := len(tierMaps) > 0
+	cupomCode := repository.NormalizeCouponCode(r.URL.Query().Get("cupom"))
+
+	buyerNameDefault := ""
+	buyerEmailDefault := ""
+	buyerTaxIDDefault := ""
+	buyerCellDefault := ""
+	if user != nil {
+		buyerNameDefault = user.DisplayName()
+		buyerEmailDefault = user.Email
+		buyerTaxIDDefault = derefString(user.TaxID)
+		buyerCellDefault = derefString(user.Cellphone)
 	}
 
 	if r.Method == http.MethodGet {
-		// Reuse an open Pix instead of creating a duplicate order.
-		if err := s.Repo.ExpireStaleTicketOrders(r.Context(), party.ID, user.ID); err == nil {
-			if existing, err := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); err == nil &&
-				existing.PaymentChargeID != nil && *existing.PaymentChargeID != "" && !isOrderPixExpired(*existing) {
-				http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
-				return
+		// Reuse an open Pix instead of creating a duplicate order for logged-in users.
+		if user != nil {
+			if err := s.Repo.ExpireStaleTicketOrders(r.Context(), party.ID, user.ID); err == nil {
+				if existing, err := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); err == nil &&
+					existing.PaymentChargeID != nil && *existing.PaymentChargeID != "" && !isOrderPixExpired(*existing) {
+					http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+					return
+				}
 			}
 		}
 		s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
-			"party":                partyToMap(*party),
-			"ticket_price_display": priceDisplay,
-			"max_quantity":         maxTicketsPerOrder,
-			"guest_name_default":   user.DisplayName(),
+			"party":                   partyToMap(*party),
+			"ticket_price_display":    priceDisplay,
+			"max_quantity":            maxTicketsPerOrder,
+			"guest_name_default":      buyerNameDefault,
+			"tiers":                   tierMaps,
+			"has_tiers":               hasTiers,
+			"cupom":                   cupomCode,
+			"is_logged_in":            user != nil,
+			"buyer_name_default":      buyerNameDefault,
+			"buyer_email_default":     buyerEmailDefault,
+			"buyer_tax_id_default":    buyerTaxIDDefault,
+			"buyer_cellphone_default": buyerCellDefault,
+			"needs_cellphone":         s.Cfg.PaymentProvider == "abacatepay",
 		})
 		return
 	}
@@ -1002,47 +997,152 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	quantity, names, msg := parseTicketNames(r, user.DisplayName())
+	buyerName := strings.TrimSpace(r.FormValue("buyer_name"))
+	if buyerName == "" && user != nil {
+		buyerName = user.DisplayName()
+	}
+	buyerEmail := strings.ToLower(strings.TrimSpace(r.FormValue("buyer_email")))
+	if buyerEmail == "" && user != nil {
+		buyerEmail = strings.ToLower(strings.TrimSpace(user.Email))
+	}
+	buyerTaxID := strings.TrimSpace(r.FormValue("buyer_tax_id"))
+	if buyerTaxID == "" && user != nil {
+		buyerTaxID = derefString(user.TaxID)
+	}
+	buyerCell := strings.TrimSpace(r.FormValue("buyer_cellphone"))
+	if buyerCell == "" && user != nil {
+		buyerCell = derefString(user.Cellphone)
+	}
+
+	if user == nil {
+		if buyerName == "" || len(buyerName) > 120 {
+			web.AddFlash(w, "danger", "Informe seu nome completo para receber os ingressos.", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+			return
+		}
+		if buyerEmail == "" || !strings.Contains(buyerEmail, "@") || len(buyerEmail) > 120 {
+			web.AddFlash(w, "danger", "Informe um e-mail válido para enviarmos seus ingressos.", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+			return
+		}
+	}
+
+	items, msg := parseMixedCartSubmission(r, tiers, buyerName)
 	if msg != "" {
 		web.AddFlash(w, "danger", msg, s.Cfg.SessionCookieSecure)
 		http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
 		return
 	}
-	_ = quantity
+	submittedCoupon := repository.NormalizeCouponCode(r.FormValue("coupon_code"))
 
-	if err := s.Repo.ExpireStaleTicketOrders(r.Context(), party.ID, user.ID); err != nil {
-		http.Error(w, "Erro ao verificar pedidos pendentes", http.StatusInternalServerError)
-		return
-	}
-	if existing, err := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); err == nil {
-		if existing.PaymentChargeID != nil && *existing.PaymentChargeID != "" && !isOrderPixExpired(*existing) {
-			web.AddFlash(w, "info", "Você já possui uma cobrança pendente para este evento.", s.Cfg.SessionCookieSecure)
-			http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+	if user != nil {
+		if err := s.Repo.ExpireStaleTicketOrders(r.Context(), party.ID, user.ID); err != nil {
+			http.Error(w, "Erro ao verificar pedidos pendentes", http.StatusInternalServerError)
 			return
 		}
-		// A previous attempt failed before creating a charge; release the slot.
-		_ = s.Repo.MarkTicketOrderFailed(r.Context(), existing.ID)
+		if existing, err := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); err == nil {
+			if existing.PaymentChargeID != nil && *existing.PaymentChargeID != "" && !isOrderPixExpired(*existing) {
+				web.AddFlash(w, "info", "Você já possui uma cobrança pendente para este evento.", s.Cfg.SessionCookieSecure)
+				http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+				return
+			}
+			_ = s.Repo.MarkTicketOrderFailed(r.Context(), existing.ID)
+		}
+	} else {
+		if err := s.Repo.ExpireStaleTicketOrdersByEmail(r.Context(), party.ID, buyerEmail); err != nil {
+			http.Error(w, "Erro ao verificar pedidos pendentes", http.StatusInternalServerError)
+			return
+		}
+		if existing, err := s.Repo.GetPendingTicketOrderByEmail(r.Context(), party.ID, buyerEmail); err == nil {
+			if existing.PaymentChargeID != nil && *existing.PaymentChargeID != "" && !isOrderPixExpired(*existing) {
+				web.AddFlash(w, "info", "Já existe uma cobrança Pix pendente para este e-mail.", s.Cfg.SessionCookieSecure)
+				http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+				return
+			}
+			_ = s.Repo.MarkTicketOrderFailed(r.Context(), existing.ID)
+		}
 	}
 
-	order, err := s.Repo.CreateTicketOrder(r.Context(), party.ID, user.ID, names, party.TicketPriceCents, s.Cfg.PaymentProvider, false)
-	if errors.Is(err, repository.ErrCapacityExceeded) {
-		web.AddFlash(w, "danger", "O limite de convidados deste evento foi atingido.", s.Cfg.SessionCookieSecure)
+	addedByID := party.UserID
+	var buyerUserID *int64
+	if user != nil {
+		addedByID = user.ID
+		idCopy := user.ID
+		buyerUserID = &idCopy
+	}
+
+	order, err := s.Repo.CreateCartTicketOrder(r.Context(), repository.CartOrderParams{
+		PartyID:              party.ID,
+		AddedByUserID:        addedByID,
+		BuyerUserID:          buyerUserID,
+		BuyerName:            buyerName,
+		BuyerEmail:           buyerEmail,
+		BuyerTaxID:           buyerTaxID,
+		BuyerCellphone:       buyerCell,
+		Provider:             s.Cfg.PaymentProvider,
+		CouponCode:           submittedCoupon,
+		Items:                items,
+		LegacyUnitPriceCents: party.TicketPriceCents,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrCapacityExceeded):
+			web.AddFlash(w, "danger", "O limite de convidados deste evento foi atingido.", s.Cfg.SessionCookieSecure)
+		case errors.Is(err, repository.ErrTierUnavailable):
+			web.AddFlash(w, "danger", "Um dos lotes selecionados não está mais disponível.", s.Cfg.SessionCookieSecure)
+		case errors.Is(err, repository.ErrTierCapacityExceeded):
+			web.AddFlash(w, "danger", "Não há estoque suficiente em um dos lotes selecionados.", s.Cfg.SessionCookieSecure)
+		case errors.Is(err, repository.ErrCouponInvalid):
+			web.AddFlash(w, "danger", "Cupom promocional inválido ou expirado.", s.Cfg.SessionCookieSecure)
+		case errors.Is(err, repository.ErrCouponUsageExceeded):
+			web.AddFlash(w, "danger", "Este cupom atingiu o limite máximo de usos.", s.Cfg.SessionCookieSecure)
+		case errors.Is(err, repository.ErrCouponNotApplicable):
+			web.AddFlash(w, "danger", "Este cupom não se aplica aos ingressos selecionados.", s.Cfg.SessionCookieSecure)
+		default:
+			if user != nil {
+				if existing, findErr := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); findErr == nil {
+					http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+					return
+				}
+			}
+			http.Error(w, "Erro ao salvar pedido", http.StatusInternalServerError)
+			return
+		}
 		http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
 		return
 	}
-	if err != nil {
-		// A concurrent double submit may have won the unique pending-order
-		// index; reuse that order instead of surfacing a 500.
-		if existing, findErr := s.Repo.GetPendingTicketOrder(r.Context(), party.ID, user.ID); findErr == nil {
-			http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
-			return
-		}
-		http.Error(w, "Erro ao salvar pedido", http.StatusInternalServerError)
+
+	s.setOrderManageCookie(w, order)
+
+	// Free events or 100% coupon orders are confirmed immediately without Pix.
+	if order.TotalPriceCents == 0 {
+		s.dispatchOrderEmailAsync(order.ID, s.publicBaseURL(r))
+		web.AddFlash(w, "success", "Seus ingressos estão prontos!", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/show_ticket_order/"+order.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 		return
 	}
 
-	// The provider layer only needs an amount and a reference. A synthetic
-	// party/guest pair lets the existing single-ticket code handle the order.
+	if strings.TrimSpace(buyerTaxID) == "" {
+		_ = s.Repo.MarkTicketOrderFailed(r.Context(), order.ID)
+		web.AddFlash(w, "danger", "Informe um CPF ou CNPJ válido para gerar o pagamento Pix.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+		return
+	}
+	if s.Cfg.PaymentProvider == "mercadopago" || user == nil || user.TaxID == nil || *user.TaxID != buyerTaxID {
+		if okDoc, _, _ := payment.ValidateCPForCNPJ(buyerTaxID); !okDoc {
+			_ = s.Repo.MarkTicketOrderFailed(r.Context(), order.ID)
+			web.AddFlash(w, "danger", "Informe um CPF ou CNPJ válido para gerar o pagamento Pix.", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+			return
+		}
+	}
+	if s.Cfg.PaymentProvider == "abacatepay" && strings.TrimSpace(buyerCell) == "" {
+		_ = s.Repo.MarkTicketOrderFailed(r.Context(), order.ID)
+		web.AddFlash(w, "danger", "Informe um telefone válido para gerar o pagamento Pix.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, buyURL, http.StatusFound) //nolint:gosec // fixed local path
+		return
+	}
+
 	orderParty := *party
 	orderParty.TicketPriceCents = order.TotalPriceCents
 	orderGuest := models.Guest{
@@ -1052,10 +1152,10 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 		PartyID:         party.ID,
 	}
 	params, b64QR, err := s.createPixForActiveProvider(r.Context(), orderParty, orderGuest, payment.PayerInput{
-		Name:  user.DisplayName(),
-		Email: user.Email,
-		TaxID: *user.TaxID,
-	}, *user.Cellphone, randomURLToken(16))
+		Name:  buyerName,
+		Email: buyerEmail,
+		TaxID: buyerTaxID,
+	}, buyerCell, randomURLToken(16))
 	if err != nil {
 		_ = s.Repo.MarkTicketOrderFailed(r.Context(), order.ID)
 		msg := "Erro ao gerar a cobrança Pix. Tente novamente mais tarde."
@@ -1134,6 +1234,7 @@ func (s *Server) applyOrderStatusTransition(ctx context.Context, order models.Ti
 			_ = s.Storage.Delete(ctx, s.Cfg.PaymentQRCodesFolder+"/"+filepath.Base(*order.PixQRCodeFilename))
 		}
 		if changed {
+			s.dispatchOrderEmailAsync(order.ID, s.publicBaseURL(nil))
 			return "PAID_NEW", nil
 		}
 		return "PAID_EXISTING", nil
@@ -1176,25 +1277,42 @@ func (s *Server) orderViewData(r *http.Request, order models.TicketOrder, party 
 		guestMaps = append(guestMaps, s.guestToMap(r, g, party))
 	}
 	canEditNames := false
-	if u := auth.UserFromContext(r.Context()); u != nil && order.BuyerUserID != nil && u.ID == *order.BuyerUserID &&
+	if s.hasOrderManageAccess(r, order) &&
 		(order.PaymentStatus == "paid" || order.PaymentStatus == "pending") {
 		canEditNames = true
+	}
+	items, _ := s.Repo.ListTicketOrderItems(r.Context(), order.ID)
+	itemMaps := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		itemMaps = append(itemMaps, map[string]any{
+			"tier_name":     it.TierNameSnapshot,
+			"quantity":      it.Quantity,
+			"total_display": formatCentsDecimal(it.UnitPriceCents * int64(it.Quantity)),
+		})
 	}
 	return map[string]any{
 		"party": partyToMap(party),
 		"order": map[string]any{
-			"id":                  order.ID,
-			"public_token":        order.PublicToken,
-			"quantity":            order.Quantity,
-			"unit_price":          float64(order.UnitPriceCents) / 100.0,
-			"total_price":         order.TotalPriceFloat(),
-			"total_price_display": strings.ReplaceAll(fmt.Sprintf("%.2f", order.TotalPriceFloat()), ".", ","),
-			"payment_status":      order.PaymentStatus,
-			"pix_qr_code_url":     pixURL,
-			"pix_emv_code":        emv,
-			"payment_ticket_url":  ticketURL,
-			"pix_expires_iso":     expiresISO,
+			"id":                   order.ID,
+			"public_token":         order.PublicToken,
+			"quantity":             order.Quantity,
+			"unit_price":           float64(order.UnitPriceCents) / 100.0,
+			"subtotal_display":     formatCentsDecimal(order.SubtotalCents),
+			"discount_display":     formatCentsDecimal(order.DiscountCents),
+			"has_discount":         order.DiscountCents > 0,
+			"coupon_code":          derefString(order.CouponCodeSnapshot),
+			"total_price":          order.TotalPriceFloat(),
+			"total_price_display":  strings.ReplaceAll(fmt.Sprintf("%.2f", order.TotalPriceFloat()), ".", ","),
+			"payment_status":       order.PaymentStatus,
+			"pix_qr_code_url":      pixURL,
+			"pix_emv_code":         emv,
+			"payment_ticket_url":   ticketURL,
+			"pix_expires_iso":      expiresISO,
+			"buyer_email":          derefString(order.BuyerEmail),
+			"email_sent":           order.EmailSentAt != nil,
 		},
+		"order_items":     itemMaps,
+		"email_enabled":   s.Mailer != nil && s.Mailer.Enabled(),
 		"guests":          guestMaps,
 		"payment_pending": order.PaymentStatus == "pending",
 		"is_expired":      order.PaymentStatus == "expired" || order.PaymentStatus == "failed",
@@ -1225,8 +1343,7 @@ func (s *Server) handleRenameOrderGuest(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	user := auth.UserFromContext(r.Context())
-	if user == nil || order.BuyerUserID == nil || *order.BuyerUserID != user.ID {
+	if !s.hasOrderManageAccess(r, *order) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}

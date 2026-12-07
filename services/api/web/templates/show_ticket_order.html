@@ -11,7 +11,19 @@
             <p class="text-sm muted mt-1">
                 {{ order.quantity }} ingresso(s) · Total:
                 <strong style="color: var(--color-ink);">R$ {{ order.total_price_display }}</strong>
+                {% if order.has_discount %}
+                <span class="text-xs ml-1" style="color: var(--color-success);">(Desconto R$ {{ order.discount_display }} · {{ order.coupon_code }})</span>
+                {% endif %}
             </p>
+            {% if order_items %}
+            <div class="flex flex-wrap gap-2 mt-2">
+                {% for it in order_items %}
+                <span class="text-xs px-2 py-0.5 rounded" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">
+                    {{ it.quantity }}× {{ it.tier_name }}
+                </span>
+                {% endfor %}
+            </div>
+            {% endif %}
         </div>
 
         {% if payment_pending %}
@@ -82,7 +94,12 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {% for guest in guests %}
                 <div class="well p-4 text-center space-y-3">
-                    <p class="font-medium">{{ guest.name }}</p>
+                    <div>
+                        <p class="font-medium">{{ guest.name }}</p>
+                        {% if guest.ticket_tier_name %}
+                        <span class="inline-block mt-1 px-2 py-0.5 text-xs rounded font-medium" style="background: var(--color-paper-2); color: var(--color-muted);">{{ guest.ticket_tier_name }}</span>
+                        {% endif %}
+                    </div>
                     <img src="{{ guest.qr_image_url }}" alt="QR Code de {{ guest.name }}" class="mx-auto rounded-md max-w-[220px]" style="border: 2px solid var(--color-success);">
                     <a href="{{ guest.qr_image_url }}" download="ingresso_{{ guest.SafeName }}.png" class="btn btn--ink btn--sm w-full">
                         <i class="fas fa-download" aria-hidden="true"></i>
@@ -102,6 +119,24 @@
                 </div>
                 {% endfor %}
             </div>
+
+            {% if email_enabled and order.buyer_email %}
+            <div class="well p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div>
+                    <p class="font-medium">Envio por e-mail</p>
+                    <p class="text-xs muted">
+                        {% if order.email_sent %}Cópia enviada para {{ order.buyer_email }}.{% else %}Enviaremos para {{ order.buyer_email }}.{% endif %}
+                    </p>
+                </div>
+                <form method="POST" action="/show_ticket_order/{{ order.public_token }}/resend_email">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn--card btn--sm">
+                        <i class="fas fa-envelope" aria-hidden="true"></i>
+                        <span>Reenviar ingressos</span>
+                    </button>
+                </form>
+            </div>
+            {% endif %}
         {% endif %}
 
         <div class="pt-4" style="border-top: 1px solid var(--color-rule);">

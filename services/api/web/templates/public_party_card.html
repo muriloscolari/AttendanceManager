@@ -269,10 +269,33 @@
                     <p class="party-meta-secondary">Volte mais tarde para comprar seu ingresso.</p>
                 </div>
                 {% elif party.allow_public_purchase %}
+                {% if has_tiers %}
+                <div class="mt-6 space-y-2">
+                    {% for t in tiers %}
+                    <div class="flex items-center justify-between px-3 py-2 rounded-lg text-sm" style="border: 1px solid var(--pc-rule);">
+                        <div>
+                            <span class="font-medium">{{ t.name }}</span>
+                            {% if t.availability_state == 'sold_out' %}
+                            <span class="text-xs opacity-70 ml-1">(Esgotado)</span>
+                            {% elif t.availability_state == 'waiting_previous' %}
+                            <span class="text-xs opacity-70 ml-1">(Em breve)</span>
+                            {% elif t.availability_state == 'ended' %}
+                            <span class="text-xs opacity-70 ml-1">(Encerrado)</span>
+                            {% endif %}
+                        </div>
+                        <span class="fig font-semibold">
+                            {% if t.price_cents > 0 %}R$ {{ t.price_display }}{% else %}Gratuito{% endif %}
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
                 <div class="party-card-action mt-7">
-                    <a href="/buy_ticket/party/{{ party.id }}" class="party-cta-primary btn-action">
+                    <a href="/buy_ticket/party/{{ party.id }}{{ buy_query }}" class="party-cta-primary btn-action">
                         <i class="fas fa-ticket-alt" aria-hidden="true"></i>
-                        {% if party.ticket_price > 0 %}
+                        {% if has_tiers %}
+                        <span>Escolher Ingressos</span>
+                        {% elif party.ticket_price > 0 %}
                         <span>Comprar Ingresso (R$ {{ party.ticket_price|floatformat:2 }})</span>
                         {% else %}
                         <span>Obter Ingresso Gratuito</span>

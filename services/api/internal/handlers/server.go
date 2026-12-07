@@ -153,8 +153,12 @@ func (s *Server) Router() http.Handler {
 	// Payment routes
 	r.With(paymentLimiter.Middleware).HandleFunc("/buy_ticket/owner_invite/{purchaseLinkID}", s.handleBuyTicketOwnerInvite)
 	r.With(paymentLimiter.Middleware).HandleFunc("/buy_ticket/party/{partyID}", s.handleBuyTicketPublic)
+	r.With(paymentLimiter.Middleware).Post("/buy_ticket/party/{partyID}/validate_coupon", s.handleValidateCoupon)
 	r.Get("/show_ticket_order/{orderToken}", s.handleShowTicketOrder)
-	r.With(auth.RequireAuthPage).Post("/show_ticket_order/{orderToken}/guests/{qrHash}/name", s.handleRenameOrderGuest)
+	r.Post("/show_ticket_order/{orderToken}/guests/{qrHash}/name", s.handleRenameOrderGuest)
+	r.With(paymentLimiter.Middleware).Post("/show_ticket_order/{orderToken}/resend_email", s.handleResendOrderEmail)
+	r.With(paymentLimiter.Middleware).HandleFunc("/tickets/recover", s.handleRecoverTickets)
+	r.With(auth.RequireAuthPage).Get("/tickets/claim/{orderToken}", s.handleClaimOrder)
 	r.Get("/payment/check_order_status/{orderToken}", s.handleCheckOrderStatus)
 	r.Get("/show_ticket_payment/{paymentToken}", s.handleShowTicketPayment)
 	r.Get("/payment/check_status/{paymentToken}", s.handleCheckPaymentStatus)

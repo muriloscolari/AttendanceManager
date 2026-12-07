@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+
+{% block title %}Reenviar Ingressos - Entriq{% endblock %}
+
+{% block head_extra %}
+{% if turnstile_enabled %}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto py-8">
+    <div class="stock p-8 space-y-6">
+        <div>
+            <p class="text-sm muted">Recuperação de pedidos</p>
+            <h1 style="font-size: var(--text-section);" class="mt-1">Reenviar meus ingressos</h1>
+            <p class="text-sm muted mt-2">
+                Comprou sem criar conta? Informe o mesmo e-mail usado na compra para receber os links dos seus ingressos confirmados.
+            </p>
+        </div>
+
+        <form method="POST" action="/tickets/recover" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <div>
+                <label for="email" class="field-label">E-mail da compra</label>
+                <input type="email" id="email" name="email" required autocomplete="email" placeholder="voce@exemplo.com" class="field">
+            </div>
+
+            {% if turnstile_enabled %}
+            <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto" data-size="flexible"></div>
+            {% endif %}
+
+            <button type="submit" class="btn btn--ink btn--lg w-full">
+                Enviar links por e-mail
+            </button>
+        </form>
+
+        <div class="pt-4 text-sm muted text-center" style="border-top: 1px solid var(--color-rule);">
+            <a href="/auth/login" class="underline font-medium" style="color: var(--color-ink);">Voltar para o login</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
