@@ -93,6 +93,7 @@ def render_invite_png(
     party_name: str,
     font_name: str = "Montserrat-Regular",
     logo_bytes: bytes | None = None,
+    ticket_label: str | None = None,
 ) -> bytes:
     """Renderiza o card de convite com QR code em PNG."""
     card_width = 600
@@ -155,11 +156,31 @@ def render_invite_png(
 
     party_h = block_height(party_lines, font_party, gap=8)
     guest_h = block_height(guest_lines, font_guest, gap=6)
+    clean_label = (ticket_label or "").strip()
+    font_badge = _load_font(FONTS_DIR / "Montserrat-Regular.ttf", 16)
+    badge_h = 0
+    badge_pad_x = 18
+    badge_pad_y = 8
+    badge_w = 0
+    if clean_label:
+        badge_bb = measure_draw.textbbox((0, 0), clean_label.upper(), font=font_badge)
+        badge_w = min(max_text_width, (badge_bb[2] - badge_bb[0]) + badge_pad_x * 2)
+        badge_h = (badge_bb[3] - badge_bb[1]) + badge_pad_y * 2
     footer_bb = measure_draw.textbbox((0, 0), f"Feito com {APP_NAME}", font=font_footer)
     footer_h = footer_bb[3] - footer_bb[1]
 
+    badge_block = (14 + badge_h) if clean_label else 0
     content_height = (
-        padding + party_h + spacing + img_qr.height + spacing + guest_h + spacing + footer_h + padding
+        padding
+        + party_h
+        + spacing
+        + img_qr.height
+        + spacing
+        + guest_h
+        + badge_block
+        + spacing
+        + footer_h
+        + padding
     )
     card_height = logo_height + content_height
     canvas_height = card_height + padding * 2
@@ -208,9 +229,27 @@ def render_invite_png(
     current_y = draw_centered_lines(party_lines, font_party, text_color, current_y, line_gap=8) + spacing
     card_img.paste(img_qr, ((card_width - img_qr.width) // 2, int(current_y)))
     current_y += img_qr.height + spacing
-    current_y = (
-        draw_centered_lines(guest_lines, font_guest, guest_name_color, current_y, line_gap=6) + spacing
-    )
+    current_y = draw_centered_lines(guest_lines, font_guest, guest_name_color, current_y, line_gap=6)
+    if clean_label:
+        current_y += 14
+        pill_x = (card_width - badge_w) / 2
+        content_draw.rounded_rectangle(
+            (pill_x, current_y, pill_x + badge_w, current_y + badge_h),
+            radius=badge_h / 2,
+            fill=guest_name_color,
+        )
+        label_txt = clean_label.upper()
+        lbb = content_draw.textbbox((0, 0), label_txt, font=font_badge)
+        lw = lbb[2] - lbb[0]
+        lh = lbb[3] - lbb[1]
+        content_draw.text(
+            ((card_width - lw) / 2 - lbb[0], current_y + (badge_h - lh) / 2 - lbb[1]),
+            label_txt,
+            font=font_badge,
+            fill=(255, 255, 255),
+        )
+        current_y += badge_h
+    current_y += spacing
     draw_centered_lines([f"Feito com {APP_NAME}"], font_footer, footer_color, current_y, line_gap=0)
 
     canvas.paste(card_img, ((canvas_width - card_width) // 2, (canvas_height - card_height) // 2), card_img)

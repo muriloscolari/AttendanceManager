@@ -184,15 +184,28 @@ class EventReportPDF(FPDF):
         self.cell(0, 8, "Lista de convidados", border=0, new_x=XPos.LMARGIN, new_y=YPos.NEXT, align="L")
         self.ln(2)
 
-        col_widths = {
-            "name": 48,
-            "payment_status": 22,
-            "purchase_price": 20,
-            "purchased_by": 27,
-            "status": 18,
-            "check_in": 30,
-            "added_by": 25,
-        }
+        has_tiers = any(bool((g.get("ticket_tier") or "").strip()) for g in guests)
+        if has_tiers:
+            col_widths = {
+                "name": 38,
+                "tier": 26,
+                "payment_status": 20,
+                "purchase_price": 18,
+                "purchased_by": 23,
+                "status": 15,
+                "check_in": 29,
+                "added_by": 21,
+            }
+        else:
+            col_widths = {
+                "name": 48,
+                "payment_status": 22,
+                "purchase_price": 20,
+                "purchased_by": 27,
+                "status": 18,
+                "check_in": 30,
+                "added_by": 25,
+            }
         total_width = sum(col_widths.values())
         start_x = self.l_margin + (self.w - 2 * self.l_margin - total_width) / 2
 
@@ -203,6 +216,8 @@ class EventReportPDF(FPDF):
             self.set_text_color(255, 255, 255)
             self.set_draw_color(*self.DEEP_BLUE)
             self.cell(col_widths["name"], 8, "Nome", 1, 0, "L", 1)
+            if has_tiers:
+                self.cell(col_widths["tier"], 8, "Lote", 1, 0, "C", 1)
             self.cell(col_widths["payment_status"], 8, "Pagamento", 1, 0, "C", 1)
             self.cell(col_widths["purchase_price"], 8, "Valor", 1, 0, "C", 1)
             self.cell(col_widths["purchased_by"], 8, "Comprado por", 1, 0, "C", 1)
@@ -239,7 +254,11 @@ class EventReportPDF(FPDF):
             added_by = guest.get("added_by") or "-"
 
             self.set_text_color(*self.INK)
-            self.cell(col_widths["name"], 7, str(guest["name"])[:30], 1, 0, "L", fill)
+            name_limit = 24 if has_tiers else 30
+            self.cell(col_widths["name"], 7, str(guest["name"])[:name_limit], 1, 0, "L", fill)
+            if has_tiers:
+                tier_display = (guest.get("ticket_tier") or "-")[:16]
+                self.cell(col_widths["tier"], 7, tier_display, 1, 0, "C", fill)
             self.cell(col_widths["payment_status"], 7, status_display, 1, 0, "C", fill)
             self.cell(col_widths["purchase_price"], 7, price_display, 1, 0, "C", fill)
             self.cell(col_widths["purchased_by"], 7, str(purchased_by)[:16], 1, 0, "C", fill)

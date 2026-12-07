@@ -30,6 +30,7 @@ class RenderInviteRequest(BaseModel):
     guest_name: str = Field(..., min_length=1, max_length=100)
     party_name: str = Field(..., min_length=1, max_length=120)
     font_name: str = "Montserrat-Regular"
+    ticket_label: str | None = Field(default=None, max_length=120)
     logo_base64: str | None = None
 
     @field_validator("font_name")
@@ -57,6 +58,7 @@ class GuestRowPayload(BaseModel):
     entered: bool
     check_in_time: str = "N/A"
     added_by: str | None = None
+    ticket_tier: str | None = None
 
 
 class RenderPDFRequest(BaseModel):
@@ -86,6 +88,7 @@ def render_invite(payload: RenderInviteRequest) -> Response:
             party_name=payload.party_name,
             font_name=payload.font_name,
             logo_bytes=logo_bytes,
+            ticket_label=payload.ticket_label,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Falha ao processar imagem de convite") from exc

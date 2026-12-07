@@ -30,11 +30,12 @@ func New(baseURL, internalToken string) *Client {
 }
 
 type renderInviteRequest struct {
-	QRData     string  `json:"qr_data"`
-	GuestName  string  `json:"guest_name"`
-	PartyName  string  `json:"party_name"`
-	FontName   string  `json:"font_name"`
-	LogoBase64 *string `json:"logo_base64,omitempty"`
+	QRData      string  `json:"qr_data"`
+	GuestName   string  `json:"guest_name"`
+	PartyName   string  `json:"party_name"`
+	FontName    string  `json:"font_name"`
+	TicketLabel *string `json:"ticket_label,omitempty"`
+	LogoBase64  *string `json:"logo_base64,omitempty"`
 }
 
 type guestRowPayload struct {
@@ -45,6 +46,7 @@ type guestRowPayload struct {
 	Entered       bool     `json:"entered"`
 	CheckInTime   string   `json:"check_in_time"`
 	AddedBy       string   `json:"added_by"`
+	TicketTier    *string  `json:"ticket_tier,omitempty"`
 }
 
 type renderPDFRequest struct {
@@ -71,11 +73,18 @@ func (c *Client) Health(ctx context.Context) error {
 }
 
 func (c *Client) RenderInvite(ctx context.Context, qrData, guestName, partyName, fontName string, logoBytes []byte) ([]byte, error) {
+	return c.RenderInviteWithTier(ctx, qrData, guestName, partyName, fontName, "", logoBytes)
+}
+
+func (c *Client) RenderInviteWithTier(ctx context.Context, qrData, guestName, partyName, fontName, ticketLabel string, logoBytes []byte) ([]byte, error) {
 	reqBody := renderInviteRequest{
 		QRData:    qrData,
 		GuestName: guestName,
 		PartyName: partyName,
 		FontName:  fontName,
+	}
+	if ticketLabel != "" {
+		reqBody.TicketLabel = &ticketLabel
 	}
 	if len(logoBytes) > 0 {
 		enc := base64.StdEncoding.EncodeToString(logoBytes)
@@ -95,6 +104,7 @@ func (c *Client) RenderPDF(ctx context.Context, partyName string, stats models.P
 			Entered:       g.Entered,
 			CheckInTime:   g.CheckInTimeStr(loc),
 			AddedBy:       g.AddedByUsername,
+			TicketTier:    g.TicketTierName,
 		})
 	}
 	return c.postBytes(ctx, "/render/pdf", renderPDFRequest{

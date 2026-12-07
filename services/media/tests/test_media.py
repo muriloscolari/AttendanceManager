@@ -160,3 +160,62 @@ def test_render_fails_closed_without_configured_token(monkeypatch):
             json={"qr_data": "H", "guest_name": "A", "party_name": "B"},
         )
         assert r.status_code == 503, path
+
+
+def test_render_invite_with_ticket_label():
+    r_plain = client.post(
+        "/render/invite",
+        json={
+            "qr_data": "TIER_HASH",
+            "guest_name": "Carlos Silva",
+            "party_name": "Festival",
+            "font_name": "Montserrat-Regular",
+        },
+    )
+    r_badge = client.post(
+        "/render/invite",
+        json={
+            "qr_data": "TIER_HASH",
+            "guest_name": "Carlos Silva",
+            "party_name": "Festival",
+            "font_name": "Montserrat-Regular",
+            "ticket_label": "VIP · 1º Lote",
+        },
+    )
+    assert r_plain.status_code == 200
+    assert r_badge.status_code == 200
+    img_plain = Image.open(io.BytesIO(r_plain.content))
+    img_badge = Image.open(io.BytesIO(r_badge.content))
+    assert img_badge.height > img_plain.height
+
+
+def test_render_pdf_with_ticket_tiers():
+    stats = {
+        "total_invited": 1,
+        "total_paid_tickets": 1,
+        "entered_count": 0,
+        "not_entered_count": 1,
+        "percentage_entered": 0.0,
+        "total_revenue": 120.0,
+    }
+    r = client.post(
+        "/render/pdf",
+        json={
+            "party_name": "Festa Lotes",
+            "stats": stats,
+            "guests": [
+                {
+                    "name": "Fernanda Lima",
+                    "payment_status": "paid",
+                    "purchase_price": 120.0,
+                    "purchased_by": "fernanda",
+                    "entered": False,
+                    "check_in_time": "N/A",
+                    "added_by": "admin",
+                    "ticket_tier": "VIP Backstage",
+                }
+            ],
+        },
+    )
+    assert r.status_code == 200
+    assert r.content.startswith(b"%PDF-")
