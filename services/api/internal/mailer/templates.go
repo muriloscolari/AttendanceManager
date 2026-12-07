@@ -8,9 +8,9 @@ import (
 )
 
 type OrderEmailItem struct {
-	Label      string
-	Quantity   int
-	PriceBRL   string
+	Label    string
+	Quantity int
+	PriceBRL string
 }
 
 type OrderEmailGuest struct {
@@ -19,17 +19,17 @@ type OrderEmailGuest struct {
 }
 
 type OrderEmailData struct {
-	BuyerName          string
-	PartyName          string
-	PartyDate          string
-	PartyLocation      string
-	TotalBRL           string
-	OrderURL           string
-	ClaimURL           string
-	AttachmentsCount   int
-	TotalTicketsCount  int
-	Items              []OrderEmailItem
-	Guests             []OrderEmailGuest
+	BuyerName         string
+	PartyName         string
+	PartyDate         string
+	PartyLocation     string
+	TotalBRL          string
+	OrderURL          string
+	ClaimURL          string
+	AttachmentsCount  int
+	TotalTicketsCount int
+	Items             []OrderEmailItem
+	Guests            []OrderEmailGuest
 }
 
 type RecoveryOrderLink struct {
@@ -55,7 +55,7 @@ var orderEmailHTMLTmpl = template.Must(template.New("order_email").Parse(`<!DOCT
     </div>
     <div style="padding:28px;">
       <p style="margin:0 0 16px;font-size:15px;">Olá{{if .BuyerName}}, <strong>{{.BuyerName}}</strong>{{end}}!</p>
-      <p style="margin:0 0 20px;font-size:14px;color:#475569;">Seu pedido está confirmado. Apresente o QR Code de cada participante na portaria do evento.</p>
+      <p style="margin:0 0 20px;font-size:14px;color:#475569;">Seu pedido está confirmado. Apresente o QR Code de cada convidado na portaria do evento.</p>
 
       {{if or .PartyDate .PartyLocation}}
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;margin-bottom:20px;font-size:13px;color:#334155;">
@@ -92,7 +92,7 @@ var orderEmailHTMLTmpl = template.Must(template.New("order_email").Parse(`<!DOCT
       {{end}}
 
       <div style="margin-bottom:20px;">
-        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#64748b;margin-bottom:8px;">Participantes ({{.TotalTicketsCount}})</div>
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#64748b;margin-bottom:8px;">Convidados ({{.TotalTicketsCount}})</div>
         <ul style="margin:0;padding-left:18px;font-size:14px;color:#1e293b;">
           {{range .Guests}}
           <li style="margin-bottom:4px;">{{.Name}}{{if .TierLabel}} <span style="color:#64748b;font-size:12px;">({{.TierLabel}})</span>{{end}}</li>

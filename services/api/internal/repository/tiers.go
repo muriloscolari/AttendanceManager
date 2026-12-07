@@ -10,12 +10,12 @@ import (
 )
 
 var (
-	ErrTierCycle             = errors.New("ticket tier activation chain cannot contain cycles")
-	ErrTierUnavailable       = errors.New("ticket tier is not available for purchase")
-	ErrTierCapacityExceeded  = errors.New("ticket tier stock exceeded")
-	ErrCouponInvalid         = errors.New("promo coupon is invalid or expired")
-	ErrCouponUsageExceeded   = errors.New("promo coupon usage limit exceeded")
-	ErrCouponNotApplicable   = errors.New("promo coupon does not apply to selected tickets")
+	ErrTierCycle            = errors.New("ticket tier activation chain cannot contain cycles")
+	ErrTierUnavailable      = errors.New("ticket tier is not available for purchase")
+	ErrTierCapacityExceeded = errors.New("ticket tier stock exceeded")
+	ErrCouponInvalid        = errors.New("promo coupon is invalid or expired")
+	ErrCouponUsageExceeded  = errors.New("promo coupon usage limit exceeded")
+	ErrCouponNotApplicable  = errors.New("promo coupon does not apply to selected tickets")
 )
 
 const ticketTierCols = `id, party_id, name, description, price_cents, max_quantity, starts_at, ends_at,

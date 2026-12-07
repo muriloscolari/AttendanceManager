@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ func TestTicketTiersAutoRolloverAndConcurrency(t *testing.T) {
 				PartyID:       party.ID,
 				AddedByUserID: owner.ID,
 				BuyerName:     "Buyer",
-				BuyerEmail:    "race" + string(rune('a'+idx)) + "@example.com",
+				BuyerEmail:    fmt.Sprintf("race%d@example.com", idx),
 				Provider:      "mercadopago",
 				Items:         []CartItemInput{{TierID: &lot1.ID, Names: []string{"Guest"}}},
 			})

@@ -42,7 +42,7 @@ func TestSignupEmailVerificationAndPasswordReset(t *testing.T) {
 	}
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
 	u, _ := url.Parse(ts.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: security.CSRFCookieName, Value: csrf, Path: "/"}})
+	jar.SetCookies(u, []*http.Cookie{{Name: security.CSRFCookieName, Value: csrf, Path: "/"}}) //nolint:gosec // test cookie fixture
 
 	// 1. Mismatched confirm_password must be rejected and not send email.
 	badResp := formPost(t, client, ts.URL+"/auth/signup", url.Values{

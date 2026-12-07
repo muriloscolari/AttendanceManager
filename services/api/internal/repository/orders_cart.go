@@ -31,13 +31,13 @@ type CartOrderParams struct {
 }
 
 type resolvedCartGuest struct {
-	Name       string
-	QRHash     string
-	TierID     *int64
-	TierName   *string
-	UnitCents  int64
-	NetCents   int64
-	Eligible   bool
+	Name      string
+	QRHash    string
+	TierID    *int64
+	TierName  *string
+	UnitCents int64
+	NetCents  int64
+	Eligible  bool
 }
 
 type resolvedCartItem struct {

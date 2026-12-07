@@ -141,7 +141,7 @@ func TestGuestCheckoutMixedCartCouponEmailAndAntiHijack(t *testing.T) {
 	}
 	guestCSRF := security.GenerateCSRFToken(srv.Cfg.SecretKey)
 	u, _ := url.Parse(ts.URL)
-	jar.SetCookies(u, []*http.Cookie{{Name: security.CSRFCookieName, Value: guestCSRF, Path: "/"}})
+	jar.SetCookies(u, []*http.Cookie{{Name: security.CSRFCookieName, Value: guestCSRF, Path: "/"}}) //nolint:gosec // test cookie fixture
 
 	// GET buy page without login must succeed (200, not redirect to /auth/login!).
 	getBuy, err := guestClient.Get(ts.URL + "/buy_ticket/party/" + strconv.FormatInt(party.ID, 10) + "?cupom=VIP50")
@@ -167,10 +167,10 @@ func TestGuestCheckoutMixedCartCouponEmailAndAntiHijack(t *testing.T) {
 
 	// 4. Guest submits mixed-cart checkout (2x Pista + 1x VIP + VIP50 = R$ 95,00).
 	formResp := formPost(t, guestClient, ts.URL+"/buy_ticket/party/"+strconv.FormatInt(party.ID, 10), url.Values{
-		"tier_qty_" + strconv.FormatInt(pistaRes.Tier.ID, 10):        {"2"},
+		"tier_qty_" + strconv.FormatInt(pistaRes.Tier.ID, 10):               {"2"},
 		"tier_" + strconv.FormatInt(pistaRes.Tier.ID, 10) + "_guest_name_1": {"Ana Visitante"},
 		"tier_" + strconv.FormatInt(pistaRes.Tier.ID, 10) + "_guest_name_2": {"Bia Visitante"},
-		"tier_qty_" + strconv.FormatInt(vipRes.Tier.ID, 10):          {"1"},
+		"tier_qty_" + strconv.FormatInt(vipRes.Tier.ID, 10):                 {"1"},
 		"tier_" + strconv.FormatInt(vipRes.Tier.ID, 10) + "_guest_name_1":   {"Leo VIP"},
 		"coupon_code":     {"VIP50"},
 		"buyer_name":      {"Ana Visitante"},

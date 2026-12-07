@@ -144,10 +144,10 @@ func parseMixedCartSubmission(
 				name = fallbackName
 			}
 			if name == "" {
-				return nil, fmt.Sprintf("Informe o nome do participante %d para %s.", i, t.Name)
+				return nil, fmt.Sprintf("Informe o nome do convidado %d para %s.", i, t.Name)
 			}
 			if len(name) > 100 {
-				return nil, fmt.Sprintf("O nome do participante %d em %s deve ter até 100 caracteres.", i, t.Name)
+				return nil, fmt.Sprintf("O nome do convidado %d em %s deve ter até 100 caracteres.", i, t.Name)
 			}
 			names = append(names, name)
 		}
@@ -476,19 +476,23 @@ func (s *Server) handleRecoverTickets(w http.ResponseWriter, r *http.Request) {
 			}
 			subj, htmlBody, textBody, renderErr := mailer.RenderRecoveryEmail(mailer.RecoveryEmailData{Orders: links})
 			if renderErr == nil {
-				go func(to, s1, h1, t1 string) {
-					ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-					defer cancel()
-					if sendErr := s.Mailer.Send(ctx, mailer.Message{To: to, Subject: s1, HTML: h1, Text: t1}); sendErr != nil {
-						slog.Warn("recovery email failed", "err", sendErr)
-					}
-				}(email, subj, htmlBody, textBody)
+				s.sendRecoveryEmailAsync(email, subj, htmlBody, textBody)
 			}
 		}
 	}
 
 	web.AddFlash(w, "success", "Se encontrarmos pedidos confirmados para este e-mail, enviaremos os links de acesso em instantes.", s.Cfg.SessionCookieSecure)
 	http.Redirect(w, r, "/tickets/recover", http.StatusFound)
+}
+
+func (s *Server) sendRecoveryEmailAsync(to, subj, htmlBody, textBody string) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if sendErr := s.Mailer.Send(ctx, mailer.Message{To: to, Subject: subj, HTML: htmlBody, Text: textBody}); sendErr != nil {
+			slog.Warn("recovery email failed", "err", sendErr)
+		}
+	}()
 }
 
 func (s *Server) handleClaimOrder(w http.ResponseWriter, r *http.Request) {

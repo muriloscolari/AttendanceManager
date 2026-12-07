@@ -1093,7 +1093,7 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, repository.ErrTierCapacityExceeded):
 			web.AddFlash(w, "danger", "Não há estoque suficiente em um dos lotes selecionados.", s.Cfg.SessionCookieSecure)
 		case errors.Is(err, repository.ErrCouponInvalid):
-			web.AddFlash(w, "danger", "Cupom promocional inválido ou expirado.", s.Cfg.SessionCookieSecure)
+			web.AddFlash(w, "danger", "Cupom de desconto inválido ou expirado.", s.Cfg.SessionCookieSecure)
 		case errors.Is(err, repository.ErrCouponUsageExceeded):
 			web.AddFlash(w, "danger", "Este cupom atingiu o limite máximo de usos.", s.Cfg.SessionCookieSecure)
 		case errors.Is(err, repository.ErrCouponNotApplicable):
@@ -1276,11 +1276,8 @@ func (s *Server) orderViewData(r *http.Request, order models.TicketOrder, party 
 	for _, g := range guests {
 		guestMaps = append(guestMaps, s.guestToMap(r, g, party))
 	}
-	canEditNames := false
-	if s.hasOrderManageAccess(r, order) &&
-		(order.PaymentStatus == "paid" || order.PaymentStatus == "pending") {
-		canEditNames = true
-	}
+	canEditNames := s.hasOrderManageAccess(r, order) &&
+		(order.PaymentStatus == "paid" || order.PaymentStatus == "pending")
 	items, _ := s.Repo.ListTicketOrderItems(r.Context(), order.ID)
 	itemMaps := make([]map[string]any, 0, len(items))
 	for _, it := range items {
@@ -1293,23 +1290,23 @@ func (s *Server) orderViewData(r *http.Request, order models.TicketOrder, party 
 	return map[string]any{
 		"party": partyToMap(party),
 		"order": map[string]any{
-			"id":                   order.ID,
-			"public_token":         order.PublicToken,
-			"quantity":             order.Quantity,
-			"unit_price":           float64(order.UnitPriceCents) / 100.0,
-			"subtotal_display":     formatCentsDecimal(order.SubtotalCents),
-			"discount_display":     formatCentsDecimal(order.DiscountCents),
-			"has_discount":         order.DiscountCents > 0,
-			"coupon_code":          derefString(order.CouponCodeSnapshot),
-			"total_price":          order.TotalPriceFloat(),
-			"total_price_display":  strings.ReplaceAll(fmt.Sprintf("%.2f", order.TotalPriceFloat()), ".", ","),
-			"payment_status":       order.PaymentStatus,
-			"pix_qr_code_url":      pixURL,
-			"pix_emv_code":         emv,
-			"payment_ticket_url":   ticketURL,
-			"pix_expires_iso":      expiresISO,
-			"buyer_email":          derefString(order.BuyerEmail),
-			"email_sent":           order.EmailSentAt != nil,
+			"id":                  order.ID,
+			"public_token":        order.PublicToken,
+			"quantity":            order.Quantity,
+			"unit_price":          float64(order.UnitPriceCents) / 100.0,
+			"subtotal_display":    formatCentsDecimal(order.SubtotalCents),
+			"discount_display":    formatCentsDecimal(order.DiscountCents),
+			"has_discount":        order.DiscountCents > 0,
+			"coupon_code":         derefString(order.CouponCodeSnapshot),
+			"total_price":         order.TotalPriceFloat(),
+			"total_price_display": strings.ReplaceAll(fmt.Sprintf("%.2f", order.TotalPriceFloat()), ".", ","),
+			"payment_status":      order.PaymentStatus,
+			"pix_qr_code_url":     pixURL,
+			"pix_emv_code":        emv,
+			"payment_ticket_url":  ticketURL,
+			"pix_expires_iso":     expiresISO,
+			"buyer_email":         derefString(order.BuyerEmail),
+			"email_sent":          order.EmailSentAt != nil,
 		},
 		"order_items":     itemMaps,
 		"email_enabled":   s.Mailer != nil && s.Mailer.Enabled(),

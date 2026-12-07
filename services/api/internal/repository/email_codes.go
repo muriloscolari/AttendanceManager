@@ -16,8 +16,8 @@ import (
 )
 
 var (
-	ErrCodeInvalid  = errors.New("verification code is invalid or expired")
-	ErrCodeTooMany  = errors.New("too many verification attempts")
+	ErrCodeInvalid = errors.New("verification code is invalid or expired")
+	ErrCodeTooMany = errors.New("too many verification attempts")
 )
 
 func HashVerificationCode(code string) string {
