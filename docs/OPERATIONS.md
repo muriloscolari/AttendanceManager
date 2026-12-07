@@ -108,3 +108,17 @@ alterar: `sudo nginx -t && sudo systemctl reload nginx`.
 - O media roda com 2 workers; o dimensionamento é por CPU/memória do container.
 - O access token (cookie) tem TTL de 24h; o refresh token (30d) é rotativo e
   revogável no banco (`refresh_session`). O logout revoga o refresh atual.
+
+## Entrega de ingressos por e-mail (Guest Checkout)
+
+A compra pública permite checkout sem conta. Quando configurada a entrega por
+e-mail, a API envia automaticamente a confirmação do pedido com o link direto
+(`/show_ticket_order/<token>`) e até 10 convites PNG anexados:
+
+- `EMAIL_PROVIDER`: `resend` (recomendado via HTTPS, sem bloqueio de porta na
+  Oracle), `smtp` ou vazio (desabilitado).
+- `EMAIL_FROM`: remetente exibido (ex.: `Entriq <ingressos@entriq.me>`).
+- `PUBLIC_BASE_URL`: URL pública base (ex.: `https://qrpass.muriloscolari.me`)
+  usada nos links de e-mails disparados em segundo plano por webhooks.
+- Para `resend`: `RESEND_API_KEY`.
+- Para `smtp`: `SMTP_HOST`, `SMTP_PORT` (padrão `587`), `SMTP_USER`, `SMTP_PASS`.

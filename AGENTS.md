@@ -18,7 +18,7 @@ O **Entriq** (anteriormente QRPass) é uma aplicação web SaaS para gerenciamen
 
 ## 2. Stack Atual
 
-- **API & Web Server (`services/api/`):** Go (`go-chi/chi/v5`), `pgx/v5` + migrations SQL embutidas (`services/api/migrations/001_initial.sql` a `005_cascade_deletes.sql`)
+- **API & Web Server (`services/api/`):** Go (`go-chi/chi/v5`), `pgx/v5` + migrations SQL embutidas (`services/api/migrations/001_initial.sql` a `007_sales_conversion.sql`)
 - **Banco de Dados:** PostgreSQL 15+ (`postgres:15-alpine`)
 - **Autenticação & Segurança:**
   - **JWT (`golang-jwt/jwt/v5`)**: Access + Refresh Tokens aceitos tanto via **cookie `HttpOnly`** (sessão web) quanto via header **`Authorization: Bearer`** (`/api/v1/auth/*` para app mobile/API)
