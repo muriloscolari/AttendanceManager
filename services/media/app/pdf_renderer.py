@@ -3,12 +3,9 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import matplotlib
-
-matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt
 from fpdf import FPDF, XPos, YPos
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 
 from .branding import APP_NAME_UPPER
 
@@ -146,7 +143,9 @@ class EventReportPDF(FPDF):
             self.ln(4)
             return
 
-        fig, ax = plt.subplots(figsize=(chart_size_mm / 25.4, chart_size_mm / 25.4), dpi=150)
+        fig = Figure(figsize=(chart_size_mm / 25.4, chart_size_mm / 25.4), dpi=150)
+        FigureCanvasAgg(fig)
+        ax = fig.add_subplot(111)
         wedges, _, autotexts = ax.pie(
             sizes,
             explode=(0.03, 0) if sizes[0] > 0 and sizes[1] > 0 else (0, 0),
@@ -172,8 +171,9 @@ class EventReportPDF(FPDF):
         )
 
         img_buffer = io.BytesIO()
-        plt.savefig(img_buffer, format="png", bbox_inches="tight", transparent=True, pad_inches=0.05)
-        plt.close(fig)
+        fig.savefig(img_buffer, format="png", bbox_inches="tight", transparent=True, pad_inches=0.05)
+        fig.clear()
+        img_buffer.seek(0)
 
         self.image(img_buffer, x=(self.w - chart_size_mm) / 2 - 12, y=self.get_y(), w=chart_size_mm + 24)
         self.set_y(self.get_y() + chart_size_mm * 0.78 + 6)

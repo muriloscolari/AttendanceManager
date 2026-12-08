@@ -219,3 +219,33 @@ def test_render_pdf_with_ticket_tiers():
     )
     assert r.status_code == 200
     assert r.content.startswith(b"%PDF-")
+
+
+def test_render_pdf_concurrent_thread_safe():
+    from concurrent.futures import ThreadPoolExecutor
+
+    def render_one(idx: int) -> bytes:
+        entered = 10 + idx
+        not_entered = 20 + idx
+        r = client.post(
+            "/render/pdf",
+            json={
+                "party_name": f"Evento Concorrente {idx}",
+                "stats": {
+                    "total_invited": entered + not_entered,
+                    "total_paid_tickets": entered + not_entered,
+                    "entered_count": entered,
+                    "not_entered_count": not_entered,
+                    "percentage_entered": round(100.0 * entered / (entered + not_entered), 1),
+                    "total_revenue": 100.0 * idx,
+                },
+                "guests": [],
+            },
+        )
+        assert r.status_code == 200
+        assert r.content.startswith(b"%PDF-")
+        return r.content
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(render_one, range(12)))
+    assert len(results) == 12
