@@ -7,7 +7,7 @@ services:
     build:
       context: ./services/api
     ports:
-      - "${APP_PORT:-5757}:8080"
+      - "127.0.0.1:${APP_PORT:-5757}:8080"
     environment:
       - PORT=8080
       - STORAGE_BASE_PATH=/app/persistent_storage
