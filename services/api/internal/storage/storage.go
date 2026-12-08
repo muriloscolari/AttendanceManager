@@ -253,6 +253,21 @@ func detectImageContentType(name string) string {
 	}
 }
 
+func (s *Service) CacheGet(key string) ([]byte, string, bool) {
+	if s == nil {
+		return nil, "", false
+	}
+	e, ok := s.cacheGet(key)
+	return e.data, e.contentType, ok
+}
+
+func (s *Service) CacheSet(key string, data []byte, contentType string) {
+	if s == nil {
+		return
+	}
+	s.cacheSet(key, data, contentType)
+}
+
 func (s *Service) cacheGet(key string) (cacheEntry, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

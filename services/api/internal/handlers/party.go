@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/csv"
 	"encoding/hex"
@@ -389,6 +390,18 @@ func (s *Server) loadPartyLogoBytes(ctx context.Context, party *models.Party) []
 	return data
 }
 
+func qrInviteCacheKey(guest models.Guest, party models.Party) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{
+		guest.QRHash,
+		guest.Name,
+		party.Name,
+		party.InviteFont,
+		derefString(party.LogoFilename),
+		derefString(guest.TicketTierName),
+	}, "\x00")))
+	return "invite_qr_cache/" + hex.EncodeToString(sum[:])
+}
+
 func (s *Server) handleServeQRCode(w http.ResponseWriter, r *http.Request) {
 	qrHash := chi.URLParam(r, "qrHash")
 	guest, err := s.Repo.GetGuestByQRHash(r.Context(), qrHash)
@@ -403,12 +416,19 @@ func (s *Server) handleServeQRCode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if guest.PaymentStatus == "paid" || guest.PaymentStatus == "not_applicable" {
+		cacheKey := qrInviteCacheKey(*guest, *party)
+		if cached, _, ok := s.Storage.CacheGet(cacheKey); ok {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(cached) //nolint:gosec // generated PNG
+			return
+		}
 		logoBytes := s.loadPartyLogoBytes(r.Context(), party)
 		pngBytes, err := s.Media.RenderInviteWithTier(r.Context(), guest.QRHash, guest.Name, party.Name, party.InviteFont, derefString(guest.TicketTierName), logoBytes)
 		if err != nil {
 			http.Error(w, "Falha ao gerar a imagem do QR Code.", http.StatusInternalServerError)
 			return
 		}
+		s.Storage.CacheSet(cacheKey, pngBytes, "image/png")
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(pngBytes) //nolint:gosec // generated PNG
 		return

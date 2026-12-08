@@ -73,6 +73,7 @@ func (s *Server) Router() http.Handler {
 	availabilityLimiter := security.NewRateLimiter(60, 30)
 	paymentLimiter := security.NewRateLimiter(20, 20)
 	scannerLimiter := security.NewRateLimiter(60, 30)
+	qrLimiter := security.NewRateLimiter(60, 30)
 	r.Use(security.RealIPMiddleware(s.Cfg.TrustProxyCount))
 	r.Use(middleware.Recoverer)
 	r.Use(security.SecurityHeadersMiddleware)
@@ -124,7 +125,7 @@ func (s *Server) Router() http.Handler {
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/sales_pause", s.handleSalesPause)
 		pr.With(auth.RequireAuthPage, paymentLimiter.Middleware).Post("/{partyID}/register_guest_for_payment", s.handleRegisterGuestForPayment)
 
-		pr.Get("/qr/{qrHash}.png", s.handleServeQRCode)
+		pr.With(qrLimiter.MiddlewareAll).Get("/qr/{qrHash}.png", s.handleServeQRCode)
 
 		pr.Get("/api/{partyID}/preview_invite", s.handlePreviewInvite)
 		pr.Get("/api/{partyID}/stats", s.handleGetStats)

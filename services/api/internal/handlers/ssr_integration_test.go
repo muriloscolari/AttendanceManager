@@ -354,3 +354,35 @@ func TestLogoUploadAndMapsLink(t *testing.T) {
 		t.Fatal("public page is missing the Google Maps link")
 	}
 }
+
+func TestServeQRCodeCachesRenderedInvite(t *testing.T) {
+	var mediaCalls int
+	media := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mediaCalls++
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nCACHED"))
+	}))
+	defer media.Close()
+
+	srv := newTestServer(t, media.URL)
+	owner, _ := srv.Repo.CreateUser(context.Background(), "QROwner", "Test", "qrowner@example.com", "hash")
+	party, _ := srv.Repo.CreateParty(context.Background(), "QRParty", owner.ID)
+	guest, _ := srv.Repo.CreateFreeGuest(context.Background(), party.ID, owner.ID, "Alice", nil, "not_applicable", 0)
+
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+
+	for i := 0; i < 3; i++ {
+		resp, err := http.Get(ts.URL + "/party/qr/" + guest.QRHash + ".png")
+		if err != nil {
+			t.Fatalf("get qr %d: %v", i, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("get qr %d status = %d", i, resp.StatusCode)
+		}
+	}
+	if mediaCalls != 1 {
+		t.Fatalf("expected 1 media render call due to cache, got %d", mediaCalls)
+	}
+}
