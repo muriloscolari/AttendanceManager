@@ -56,6 +56,8 @@ var sensitivePrefixes = []string{
 	"/party/",
 	"/payment/",
 	"/show_ticket_payment/",
+	"/show_ticket_order/",
+	"/tickets/",
 	"/buy_ticket/",
 	"/integrations/",
 	"/oauth/mercadopago/",
