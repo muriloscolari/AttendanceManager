@@ -244,8 +244,14 @@ func (s *Server) resolveGoogleUser(r *http.Request, info *auth.GoogleUserInfo) (
 	}
 
 	if existing, err := s.Repo.GetUserByEmail(ctx, email); err == nil {
-		if linkErr := s.Repo.LinkGoogleAccount(ctx, existing.ID, info.Sub); linkErr != nil {
+		unverified := existing.EmailVerifiedAt == nil
+		if linkErr := s.Repo.LinkGoogleAccount(ctx, existing.ID, info.Sub, unverified); linkErr != nil {
 			return nil, errors.New("não foi possível vincular sua conta Google")
+		}
+		if unverified {
+			// Clear any pre-hijacked password/sessions created before email ownership was proven.
+			existing.PasswordHash = ""
+			_ = s.Repo.RevokeAllUserSessions(ctx, existing.ID)
 		}
 		sub := info.Sub
 		existing.GoogleSub = &sub

@@ -6,15 +6,16 @@ import (
 )
 
 type User struct {
-	ID           int64   `json:"id"`
-	Username     string  `json:"username"`
-	FirstName    string  `json:"first_name"`
-	LastName     string  `json:"last_name"`
-	PasswordHash string  `json:"-"`
-	Email        string  `json:"email"`
-	GoogleSub    *string `json:"-"`
-	TaxID        *string `json:"tax_id,omitempty"`
-	Cellphone    *string `json:"cellphone,omitempty"`
+	ID              int64      `json:"id"`
+	Username        string     `json:"username"`
+	FirstName       string     `json:"first_name"`
+	LastName        string     `json:"last_name"`
+	PasswordHash    string     `json:"-"`
+	Email           string     `json:"email"`
+	GoogleSub       *string    `json:"-"`
+	TaxID           *string    `json:"tax_id,omitempty"`
+	Cellphone       *string    `json:"cellphone,omitempty"`
+	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
 }
 
 // DisplayName is the public name shown across the app. It falls back to the

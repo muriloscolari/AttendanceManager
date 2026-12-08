@@ -169,11 +169,14 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		t.Fatal("passwordless Google user should never verify password login")
 	}
 
-	// 2. Existing email/password user gets auto-linked when email_verified=true.
+	// 2. Existing verified email/password user gets auto-linked and keeps password.
 	hash, _ := auth.HashPassword("ExistingPass123!")
 	existing, err := srv.Repo.CreateUser(context.Background(), "João", "Souza", "joao@example.com", hash)
 	if err != nil {
 		t.Fatalf("create existing user: %v", err)
+	}
+	if err := srv.Repo.MarkUserEmailVerified(context.Background(), existing.ID); err != nil {
+		t.Fatalf("mark verified: %v", err)
 	}
 	resp2, _ := runGoogleFlow("", auth.GoogleUserInfo{
 		Sub:           "google-sub-200",
@@ -189,6 +192,31 @@ func TestGoogleOAuthFlow(t *testing.T) {
 	linked, err := srv.Repo.GetUserByID(context.Background(), existing.ID)
 	if err != nil || linked.GoogleSub == nil || *linked.GoogleSub != "google-sub-200" {
 		t.Fatalf("expected google_sub linked to existing user, got %+v err=%v", linked, err)
+	}
+	if !auth.VerifyPassword("ExistingPass123!", linked.PasswordHash) {
+		t.Fatal("verified user should keep password after Google link")
+	}
+
+	// 2b. Unverified pre-registered user (e.g. /api/v1/auth/register) has password cleared on Google link.
+	preHash, _ := auth.HashPassword("AttackerPass123!")
+	preUser, err := srv.Repo.CreateUser(context.Background(), "Pre", "Hijack", "prehijack@example.com", preHash)
+	if err != nil {
+		t.Fatalf("create unverified user: %v", err)
+	}
+	respPre, _ := runGoogleFlow("", auth.GoogleUserInfo{
+		Sub:           "google-sub-pre",
+		Email:         "prehijack@example.com",
+		EmailVerified: true,
+		GivenName:     "Real",
+		FamilyName:    "Owner",
+	})
+	_ = respPre.Body.Close()
+	if respPre.StatusCode != http.StatusFound || respPre.Header.Get("Location") != "/dashboard" {
+		t.Fatalf("expected redirect to /dashboard, got %d", respPre.StatusCode)
+	}
+	afterPre, err := srv.Repo.GetUserByID(context.Background(), preUser.ID)
+	if err != nil || afterPre.PasswordHash != "" {
+		t.Fatalf("unverified pre-registered account must clear password_hash on Google link, got %q err=%v", afterPre.PasswordHash, err)
 	}
 
 	// 3. Unverified Google email is rejected.

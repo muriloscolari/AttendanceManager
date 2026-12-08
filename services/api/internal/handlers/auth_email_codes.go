@@ -166,6 +166,7 @@ func (s *Server) handleVerifySignupEmail(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Erro ao criar usuário", http.StatusInternalServerError)
 		return
 	}
+	_ = s.Repo.MarkUserEmailVerified(r.Context(), user.ID)
 
 	// Email is verified via the 6-digit code, so guest-checkout tickets for
 	// this email can safely be linked to the new account.

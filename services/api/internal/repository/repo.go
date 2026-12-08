@@ -36,11 +36,11 @@ func (r *Repo) Ping(ctx context.Context) error {
 // --- Users ---
 
 const userSelectCols = `id, COALESCE(username, ''), COALESCE(first_name, ''), COALESCE(last_name, ''),
-	COALESCE(password_hash, ''), email, google_sub, tax_id, cellphone`
+	COALESCE(password_hash, ''), email, google_sub, tax_id, cellphone, email_verified_at`
 
 func scanUser(row pgx.Row) (*models.User, error) {
 	var u models.User
-	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.GoogleSub, &u.TaxID, &u.Cellphone)
+	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.GoogleSub, &u.TaxID, &u.Cellphone, &u.EmailVerifiedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -81,24 +81,37 @@ func (r *Repo) GetUserByGoogleSub(ctx context.Context, googleSub string) (*model
 }
 
 func (r *Repo) CreateGoogleUser(ctx context.Context, firstName, lastName, email, googleSub string) (*models.User, error) {
-	const q = `INSERT INTO "user" (first_name, last_name, email, google_sub)
-		VALUES ($1, $2, $3, $4) RETURNING id`
+	const q = `INSERT INTO "user" (first_name, last_name, email, google_sub, email_verified_at)
+		VALUES ($1, $2, $3, $4, NOW()) RETURNING id, email_verified_at`
 	var id int64
-	if err := r.pool.QueryRow(ctx, q, firstName, lastName, email, googleSub).Scan(&id); err != nil {
+	var verifiedAt time.Time
+	if err := r.pool.QueryRow(ctx, q, firstName, lastName, email, googleSub).Scan(&id, &verifiedAt); err != nil {
 		return nil, err
 	}
 	sub := googleSub
 	return &models.User{
-		ID:        id,
-		FirstName: firstName,
-		LastName:  lastName,
-		Email:     email,
-		GoogleSub: &sub,
+		ID:              id,
+		FirstName:       firstName,
+		LastName:        lastName,
+		Email:           email,
+		GoogleSub:       &sub,
+		EmailVerifiedAt: &verifiedAt,
 	}, nil
 }
 
-func (r *Repo) LinkGoogleAccount(ctx context.Context, userID int64, googleSub string) error {
-	const q = `UPDATE "user" SET google_sub = $1 WHERE id = $2`
+func (r *Repo) MarkUserEmailVerified(ctx context.Context, userID int64) error {
+	const q = `UPDATE "user" SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1`
+	_, err := r.pool.Exec(ctx, q, userID)
+	return err
+}
+
+func (r *Repo) LinkGoogleAccount(ctx context.Context, userID int64, googleSub string, clearPassword bool) error {
+	var q string
+	if clearPassword {
+		q = `UPDATE "user" SET google_sub = $1, email_verified_at = NOW(), password_hash = '' WHERE id = $2`
+	} else {
+		q = `UPDATE "user" SET google_sub = $1, email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $2`
+	}
 	_, err := r.pool.Exec(ctx, q, googleSub, userID)
 	return err
 }
