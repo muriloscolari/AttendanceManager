@@ -322,6 +322,16 @@ func (s *Server) checkProviderStatus(ctx context.Context, party models.Party, gu
 	st := strings.ToUpper(data.Status)
 	switch st {
 	case "PAID", "APPROVED":
+		expectedCents := party.TicketPriceCents
+		if guest.PurchasePriceCents != nil && *guest.PurchasePriceCents > 0 {
+			expectedCents = *guest.PurchasePriceCents
+		}
+		if expectedCents > 0 && (data.Amount == nil || *data.Amount < expectedCents) {
+			return payment.PaymentStatusResult{}, &payment.GatewayError{
+				Kind: payment.ErrPaymentMismatch,
+				Msg:  "Valor pago no provedor diverge do valor esperado.",
+			}
+		}
 		return payment.PaymentStatusResult{Status: "PAID", RawStatus: st, AmountCents: data.Amount}, nil
 	case "EXPIRED", "CANCELLED":
 		return payment.PaymentStatusResult{Status: "EXPIRED", RawStatus: st, AmountCents: data.Amount}, nil
@@ -1620,6 +1630,12 @@ func (s *Server) handleCheckPaymentStatus(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if guest.PaymentStatus == "pending" && isPixExpired(*guest) {
+		_ = s.Repo.MarkGuestPaymentFailed(r.Context(), guest.ID)
+		writeJSON(w, http.StatusOK, map[string]any{"status": "EXPIRED"})
+		return
+	}
+
 	statusRes, err := s.checkProviderStatus(r.Context(), *party, *guest)
 	if err != nil {
 		slog.Error("payment status check failed",
@@ -1835,7 +1851,7 @@ func (s *Server) handleAbacatepayWebhook(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	guest, err := s.Repo.GetGuestByChargeID(r.Context(), txID)
+	guest, err := s.Repo.GetGuestByChargeIDAndProvider(r.Context(), txID, "abacatepay")
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "received", "message": "Unknown charge"})
 		return
