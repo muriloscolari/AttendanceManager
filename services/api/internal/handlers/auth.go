@@ -140,11 +140,17 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Erro ao gerar código de verificação", http.StatusInternalServerError)
 				return
 			}
+			nonce, nonceErr := generatePendingNonce()
+			if nonceErr != nil {
+				http.Error(w, "Erro ao iniciar verificação", http.StatusInternalServerError)
+				return
+			}
 			payloadBytes, _ := json.Marshal(pendingSignupPayload{
 				FirstName:    firstName,
 				LastName:     lastName,
 				PasswordHash: hash,
 				NextPage:     nextPage,
+				Nonce:        nonce,
 			})
 			if err := s.Repo.CreateEmailCode(r.Context(), email, "signup", code, string(payloadBytes), emailCodeTTL); err != nil {
 				http.Error(w, "Erro ao iniciar verificação", http.StatusInternalServerError)
@@ -155,7 +161,7 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 				renderError("Não foi possível enviar o código para este e-mail. Tente novamente.")
 				return
 			}
-			s.setPendingAuthCookie(w, email, "signup")
+			s.setPendingAuthCookie(w, email, "signup", nonce)
 			web.AddFlash(w, "info", "Enviamos um código de 6 dígitos para "+email+".", s.Cfg.SessionCookieSecure)
 			http.Redirect(w, r, "/auth/verify_email", http.StatusFound)
 			return

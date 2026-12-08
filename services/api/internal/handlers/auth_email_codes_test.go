@@ -145,3 +145,68 @@ func TestSignupEmailVerificationAndPasswordReset(t *testing.T) {
 	}
 	_ = strings.TrimSpace("")
 }
+
+func TestSignupPendingCookieBindsToAttemptNonce(t *testing.T) {
+	srv := newTestServer(t, "http://127.0.0.1:1")
+	spy := &spyMailer{}
+	srv.Mailer = spy
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+
+	u, _ := url.Parse(ts.URL)
+	newClient := func() (*http.Client, string) {
+		jar, _ := cookiejar.New(nil)
+		c := &http.Client{
+			Jar:           jar,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
+		tok := security.GenerateCSRFToken(srv.Cfg.SecretKey)
+		jar.SetCookies(u, []*http.Cookie{{Name: security.CSRFCookieName, Value: tok, Path: "/"}}) //nolint:gosec // test cookie fixture
+		return c, tok
+	}
+
+	victimClient, victimCSRF := newClient()
+	attackerClient, attackerCSRF := newClient()
+
+	// Victim initiates signup.
+	r1 := formPost(t, victimClient, ts.URL+"/auth/signup", url.Values{
+		"first_name":       {"Vitima"},
+		"last_name":        {"Real"},
+		"email":            {"vitima.nonce@example.com"},
+		"password":         {"VitimaSenha123"},
+		"confirm_password": {"VitimaSenha123"},
+		"csrf_token":       {victimCSRF},
+	})
+	_ = r1.Body.Close()
+	if r1.StatusCode != http.StatusFound {
+		t.Fatalf("victim signup status = %d", r1.StatusCode)
+	}
+
+	// Attacker overwrites pending signup for the same email with attacker's password.
+	r2 := formPost(t, attackerClient, ts.URL+"/auth/signup", url.Values{
+		"first_name":       {"Atacante"},
+		"last_name":        {"Fake"},
+		"email":            {"vitima.nonce@example.com"},
+		"password":         {"AtacanteSenha123"},
+		"confirm_password": {"AtacanteSenha123"},
+		"csrf_token":       {attackerCSRF},
+	})
+	_ = r2.Body.Close()
+	if r2.StatusCode != http.StatusFound {
+		t.Fatalf("attacker signup status = %d", r2.StatusCode)
+	}
+
+	// Victim submits the newer code using victim's original cookie: must NOT create account with attacker's password.
+	newestCode := extractSixDigitCode(t, spy.list()[1].Text)
+	verifyResp := formPost(t, victimClient, ts.URL+"/auth/verify_email", url.Values{
+		"code":       {newestCode},
+		"csrf_token": {victimCSRF},
+	})
+	_ = verifyResp.Body.Close()
+	if verifyResp.StatusCode != http.StatusFound || verifyResp.Header.Get("Location") != "/auth/signup" {
+		t.Fatalf("expected nonce mismatch redirect to /auth/signup, got %d %s", verifyResp.StatusCode, verifyResp.Header.Get("Location"))
+	}
+	if _, err := srv.Repo.GetUserByEmail(context.Background(), "vitima.nonce@example.com"); err != repository.ErrNotFound {
+		t.Fatalf("expected no user created on nonce mismatch, got err=%v", err)
+	}
+}

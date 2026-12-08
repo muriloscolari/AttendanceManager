@@ -3,7 +3,9 @@ package handlers
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -29,18 +31,29 @@ type pendingSignupPayload struct {
 	LastName     string `json:"last_name"`
 	PasswordHash string `json:"password_hash"`
 	NextPage     string `json:"next_page,omitempty"`
+	Nonce        string `json:"nonce"`
 }
 
 type pendingAuthCookie struct {
 	Email     string `json:"email"`
 	Purpose   string `json:"purpose"`
+	Nonce     string `json:"nonce"`
 	CreatedAt int64  `json:"created_at"`
 }
 
-func (s *Server) setPendingAuthCookie(w http.ResponseWriter, email, purpose string) {
+func generatePendingNonce() (string, error) {
+	var buf [16]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(buf[:]), nil
+}
+
+func (s *Server) setPendingAuthCookie(w http.ResponseWriter, email, purpose, nonce string) {
 	raw, err := json.Marshal(pendingAuthCookie{
 		Email:     strings.ToLower(strings.TrimSpace(email)),
 		Purpose:   purpose,
+		Nonce:     nonce,
 		CreatedAt: time.Now().Unix(),
 	})
 	if err != nil {
@@ -61,33 +74,33 @@ func (s *Server) setPendingAuthCookie(w http.ResponseWriter, email, purpose stri
 	})
 }
 
-func (s *Server) readPendingAuthCookie(r *http.Request, expectedPurpose string) (string, bool) {
+func (s *Server) readPendingAuthCookie(r *http.Request, expectedPurpose string) (string, string, bool) {
 	c, err := r.Cookie(pendingAuthCookieName)
 	if err != nil || c.Value == "" {
-		return "", false
+		return "", "", false
 	}
 	parts := strings.SplitN(c.Value, ".", 2)
 	if len(parts) != 2 {
-		return "", false
+		return "", "", false
 	}
 	mac := hmac.New(sha256.New, []byte(s.Cfg.SecretKey))
 	mac.Write([]byte("pending_auth:" + parts[0]))
 	expectedSig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	if !hmac.Equal([]byte(parts[1]), []byte(expectedSig)) {
-		return "", false
+		return "", "", false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	var data pendingAuthCookie
 	if err := json.Unmarshal(raw, &data); err != nil {
-		return "", false
+		return "", "", false
 	}
-	if data.Purpose != expectedPurpose || time.Now().Unix()-data.CreatedAt > int64(emailCodeTTL.Seconds()) {
-		return "", false
+	if data.Purpose != expectedPurpose || (expectedPurpose == "signup" && data.Nonce == "") || time.Now().Unix()-data.CreatedAt > int64(emailCodeTTL.Seconds()) {
+		return "", "", false
 	}
-	return data.Email, true
+	return data.Email, data.Nonce, true
 }
 
 func (s *Server) clearPendingAuthCookie(w http.ResponseWriter) {
@@ -119,7 +132,7 @@ func (s *Server) sendAuthCodeEmail(ctx context.Context, toEmail, purpose, code s
 }
 
 func (s *Server) handleVerifySignupEmail(w http.ResponseWriter, r *http.Request) {
-	email, ok := s.readPendingAuthCookie(r, "signup")
+	email, cookieNonce, ok := s.readPendingAuthCookie(r, "signup")
 	if !ok {
 		web.AddFlash(w, "warning", "Sua sessão de verificação expirou. Preencha o cadastro novamente.", s.Cfg.SessionCookieSecure)
 		http.Redirect(w, r, "/auth/signup", http.StatusFound)
@@ -150,6 +163,12 @@ func (s *Server) handleVerifySignupEmail(w http.ResponseWriter, r *http.Request)
 	var pending pendingSignupPayload
 	if err := json.Unmarshal([]byte(payloadJSON), &pending); err != nil {
 		http.Error(w, "Erro ao processar cadastro", http.StatusInternalServerError)
+		return
+	}
+	if pending.Nonce == "" || subtle.ConstantTimeCompare([]byte(pending.Nonce), []byte(cookieNonce)) != 1 {
+		s.clearPendingAuthCookie(w)
+		web.AddFlash(w, "warning", "Sessão de cadastro substituída ou inválida. Preencha o cadastro novamente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/auth/signup", http.StatusFound)
 		return
 	}
 
@@ -186,7 +205,7 @@ func (s *Server) handleVerifySignupEmail(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleResendSignupCode(w http.ResponseWriter, r *http.Request) {
-	email, ok := s.readPendingAuthCookie(r, "signup")
+	email, cookieNonce, ok := s.readPendingAuthCookie(r, "signup")
 	if !ok {
 		web.AddFlash(w, "warning", "Sua sessão de verificação expirou. Preencha o cadastro novamente.", s.Cfg.SessionCookieSecure)
 		http.Redirect(w, r, "/auth/signup", http.StatusFound)
@@ -195,6 +214,14 @@ func (s *Server) handleResendSignupCode(w http.ResponseWriter, r *http.Request) 
 	payloadJSON, err := s.Repo.GetPendingEmailCodePayload(r.Context(), email, "signup")
 	if err != nil {
 		web.AddFlash(w, "warning", "Não há cadastro pendente ativo para reenviar. Preencha novamente.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/auth/signup", http.StatusFound)
+		return
+	}
+	var pending pendingSignupPayload
+	if err := json.Unmarshal([]byte(payloadJSON), &pending); err != nil || pending.Nonce == "" ||
+		subtle.ConstantTimeCompare([]byte(pending.Nonce), []byte(cookieNonce)) != 1 {
+		s.clearPendingAuthCookie(w)
+		web.AddFlash(w, "warning", "Sessão de cadastro substituída ou inválida. Preencha o cadastro novamente.", s.Cfg.SessionCookieSecure)
 		http.Redirect(w, r, "/auth/signup", http.StatusFound)
 		return
 	}
@@ -211,7 +238,7 @@ func (s *Server) handleResendSignupCode(w http.ResponseWriter, r *http.Request) 
 		slog.Warn("resend signup code failed", "err", err)
 		web.AddFlash(w, "danger", "Não foi possível reenviar o código agora.", s.Cfg.SessionCookieSecure)
 	} else {
-		s.setPendingAuthCookie(w, email, "signup")
+		s.setPendingAuthCookie(w, email, "signup", cookieNonce)
 		web.AddFlash(w, "success", "Novo código enviado para "+email+".", s.Cfg.SessionCookieSecure)
 	}
 	http.Redirect(w, r, "/auth/verify_email", http.StatusFound)
@@ -255,13 +282,13 @@ func (s *Server) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	s.setPendingAuthCookie(w, email, "password_reset")
+	s.setPendingAuthCookie(w, email, "password_reset", "")
 	web.AddFlash(w, "info", "Se este e-mail estiver cadastrado, enviaremos um código de 6 dígitos em instantes.", s.Cfg.SessionCookieSecure)
 	http.Redirect(w, r, "/auth/reset_password", http.StatusFound)
 }
 
 func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
-	cookieEmail, _ := s.readPendingAuthCookie(r, "password_reset")
+	cookieEmail, _, _ := s.readPendingAuthCookie(r, "password_reset")
 
 	if r.Method == http.MethodGet {
 		s.Renderer.Render(w, r, "reset_password.html", map[string]any{
