@@ -1103,8 +1103,13 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 		}
 		if existing, err := s.Repo.GetPendingTicketOrderByEmail(r.Context(), party.ID, buyerEmail); err == nil {
 			if existing.PaymentChargeID != nil && *existing.PaymentChargeID != "" && !isOrderPixExpired(*existing) {
-				web.AddFlash(w, "info", "Já existe uma cobrança Pix pendente para este e-mail.", s.Cfg.SessionCookieSecure)
-				http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+				if s.hasOrderManageAccess(r, *existing) {
+					web.AddFlash(w, "info", "Já existe uma cobrança Pix pendente para este e-mail.", s.Cfg.SessionCookieSecure)
+					http.Redirect(w, r, "/show_ticket_order/"+existing.PublicToken, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+					return
+				}
+				web.AddFlash(w, "warning", "Já existe uma cobrança Pix pendente para este e-mail neste evento. Utilize o link original do pedido ou aguarde a expiração do Pix.", s.Cfg.SessionCookieSecure)
+				http.Redirect(w, r, fmt.Sprintf("/buy_ticket/party/%d", party.ID), http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
 				return
 			}
 			_ = s.Repo.MarkTicketOrderFailed(r.Context(), existing.ID)

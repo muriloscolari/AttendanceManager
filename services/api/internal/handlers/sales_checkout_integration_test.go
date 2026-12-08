@@ -189,6 +189,36 @@ func TestGuestCheckoutMixedCartCouponEmailAndAntiHijack(t *testing.T) {
 	}
 	orderToken := strings.TrimPrefix(orderLoc, "/show_ticket_order/")
 
+	// Another guest browser knowing only visitante@example.com must NOT receive the pending orderToken.
+	otherJar, _ := cookiejar.New(nil)
+	otherClient := &http.Client{
+		Jar: otherJar,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	otherGet, _ := otherClient.Get(ts.URL + "/buy_ticket/party/" + strconv.FormatInt(party.ID, 10))
+	_ = otherGet.Body.Close()
+	var otherCSRF string
+	for _, ck := range otherJar.Cookies(u) {
+		if ck.Name == security.CSRFCookieName && ck.Value != "" {
+			otherCSRF = ck.Value
+		}
+	}
+	hijackOrderResp := formPost(t, otherClient, ts.URL+"/buy_ticket/party/"+strconv.FormatInt(party.ID, 10), url.Values{
+		"tier_qty_" + strconv.FormatInt(pistaRes.Tier.ID, 10):               {"1"},
+		"tier_" + strconv.FormatInt(pistaRes.Tier.ID, 10) + "_guest_name_1": {"Attacker"},
+		"buyer_name":      {"Attacker"},
+		"buyer_email":     {"visitante@example.com"},
+		"buyer_tax_id":    {"52998224725"},
+		"buyer_cellphone": {"11999999999"},
+		"csrf_token":      {otherCSRF},
+	})
+	_ = hijackOrderResp.Body.Close()
+	if loc := hijackOrderResp.Header.Get("Location"); strings.Contains(loc, orderToken) {
+		t.Fatalf("pending orderToken leaked to another unauthenticated client via email lookup: %s", loc)
+	}
+
 	// 5. Confirm payment via webhook; email should be sent exactly once with 3 PNG attachments.
 	whResp, err := http.Post(ts.URL+"/webhooks/abacatepay?webhookSecret="+srv.Cfg.AbacateWebhookSecret, "application/json",
 		strings.NewReader(`{"event":"transparent.completed","data":{"transparent":{"id":"charge_cart_1","amount":9500}}}`))
