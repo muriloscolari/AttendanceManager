@@ -267,6 +267,42 @@ func (s *Server) handleAPIRegister(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
 	}
+
+	// Without an e-mail round-trip, anyone could register somebody else's address
+	// and squat the account (pre-hijacking). When a mailer is configured, defer
+	// user creation until the 6-digit code proves ownership of the address.
+	if s.Mailer != nil && s.Mailer.Enabled() {
+		code, genErr := repository.GenerateSixDigitCode()
+		if genErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro ao gerar código de verificação"})
+			return
+		}
+		payloadBytes, marshalErr := json.Marshal(pendingSignupPayload{
+			FirstName:    firstName,
+			LastName:     lastName,
+			PasswordHash: hash,
+		})
+		if marshalErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
+			return
+		}
+		if err := s.Repo.CreateEmailCode(r.Context(), email, "signup", code, string(payloadBytes), emailCodeTTL); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro ao iniciar verificação"})
+			return
+		}
+		if err := s.sendAuthCodeEmail(r.Context(), email, "signup", code); err != nil {
+			slog.Warn("api signup verification email failed", "err", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Não foi possível enviar o código para este e-mail. Tente novamente."})
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"verification_required": true,
+			"email":                 email,
+			"message":               "Enviamos um código de 6 dígitos para confirmar seu e-mail.",
+		})
+		return
+	}
+
 	user, err := s.Repo.CreateUser(r.Context(), firstName, lastName, email, hash)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro ao criar usuário"})
@@ -279,6 +315,62 @@ func (s *Server) handleAPIRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	s.persistRefreshSession(r.Context(), user.ID, pair)
 	writeJSON(w, http.StatusCreated, pair)
+}
+
+// handleAPIVerifyEmail completes an API registration by consuming the 6-digit
+// code sent to the address. The account is only created after the code proves
+// ownership, which prevents e-mail squatting / pre-hijacking.
+func (s *Server) handleAPIVerifyEmail(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email string `json:"email"`
+		Code  string `json:"code"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Payload inválido"})
+		return
+	}
+	email := normalizeEmail(body.Email)
+	code := strings.TrimSpace(body.Code)
+	if !isValidEmail(email) || len(code) != 6 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "E-mail ou código inválido"})
+		return
+	}
+
+	payloadJSON, err := s.Repo.VerifyAndConsumeEmailCode(r.Context(), email, "signup", code)
+	if err != nil {
+		if errors.Is(err, repository.ErrCodeTooMany) {
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Muitas tentativas incorretas. Solicite um novo código."})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Código inválido ou expirado"})
+		return
+	}
+
+	var pending pendingSignupPayload
+	if err := json.Unmarshal([]byte(payloadJSON), &pending); err != nil || pending.FirstName == "" || pending.PasswordHash == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Cadastro pendente inválido"})
+		return
+	}
+	if _, err := s.Repo.GetUserByEmail(r.Context(), email); !errors.Is(err, repository.ErrNotFound) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Email já está em uso"})
+		return
+	}
+
+	user, err := s.Repo.CreateUser(r.Context(), pending.FirstName, pending.LastName, email, pending.PasswordHash)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro ao criar usuário"})
+		return
+	}
+	_ = s.Repo.MarkUserEmailVerified(r.Context(), user.ID)
+	_, _ = s.Repo.ClaimGuestOrdersForUser(r.Context(), user.ID, user.Email)
+
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
+		return
+	}
+	s.persistRefreshSession(r.Context(), user.ID, pair)
+	writeJSON(w, http.StatusOK, pair)
 }
 
 func (s *Server) handleAPIRefresh(w http.ResponseWriter, r *http.Request) {

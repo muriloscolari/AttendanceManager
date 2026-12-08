@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -183,6 +184,76 @@ func TestAPILoginRateLimit(t *testing.T) {
 	}
 	if !sawLimit {
 		t.Fatal("expected login attempts to be rate limited")
+	}
+}
+
+func TestAPIRegisterRequiresEmailVerification(t *testing.T) {
+	srv := newTestServer(t, "http://127.0.0.1:1")
+	spy := &spyMailer{}
+	srv.Mailer = spy
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+	ctx := context.Background()
+	client := ts.Client()
+
+	const email = "api-verify@example.com"
+	registerBody := `{"first_name":"Api","last_name":"Verify","email":"` + email + `","password":"StrongPassword123!"}`
+	resp, data := doJSON(t, client, ts.URL+"/api/v1/auth/register", http.MethodPost, registerBody, nil)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("register status = %d body=%s", resp.StatusCode, data)
+	}
+	if _, err := srv.Repo.GetUserByEmail(ctx, email); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("account must not exist before e-mail verification, err=%v", err)
+	}
+
+	msgs := spy.list()
+	if len(msgs) != 1 {
+		t.Fatalf("expected 1 verification email, got %d", len(msgs))
+	}
+	code := extractSixDigitCode(t, msgs[0].Text)
+
+	wrong := "000000"
+	if wrong == code {
+		wrong = "111111"
+	}
+	resp, data = doJSON(t, client, ts.URL+"/api/v1/auth/verify_email", http.MethodPost,
+		`{"email":"`+email+`","code":"`+wrong+`"}`, nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("wrong code status = %d body=%s", resp.StatusCode, data)
+	}
+
+	resp, data = doJSON(t, client, ts.URL+"/api/v1/auth/verify_email", http.MethodPost,
+		`{"email":"`+email+`","code":"`+code+`"}`, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("verify status = %d body=%s", resp.StatusCode, data)
+	}
+	var pair struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.Unmarshal(data, &pair); err != nil || pair.AccessToken == "" {
+		t.Fatalf("expected token pair after verification, got %s (err=%v)", data, err)
+	}
+	user, err := srv.Repo.GetUserByEmail(ctx, email)
+	if err != nil {
+		t.Fatalf("get user: %v", err)
+	}
+	if user.EmailVerifiedAt == nil {
+		t.Fatal("verified account must have email_verified_at set")
+	}
+
+	// The code is single-use.
+	resp, _ = doJSON(t, client, ts.URL+"/api/v1/auth/verify_email", http.MethodPost,
+		`{"email":"`+email+`","code":"`+code+`"}`, nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("reused code status = %d, want 400", resp.StatusCode)
+	}
+
+	// Password login now works for the verified account.
+	resp, data = doJSON(t, client, ts.URL+"/api/v1/auth/login", http.MethodPost,
+		`{"email":"`+email+`","password":"StrongPassword123!"}`, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("login status = %d body=%s", resp.StatusCode, data)
 	}
 }
 

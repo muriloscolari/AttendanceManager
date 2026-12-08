@@ -174,6 +174,7 @@ func (s *Server) Router() http.Handler {
 	r.Route("/api/v1", func(ar chi.Router) {
 		ar.With(authLimiter.Middleware).Post("/auth/login", s.handleAPILogin)
 		ar.With(authLimiter.Middleware).Post("/auth/register", s.handleAPIRegister)
+		ar.With(authLimiter.Middleware).Post("/auth/verify_email", s.handleAPIVerifyEmail)
 		ar.With(authLimiter.Middleware).Post("/auth/refresh", s.handleAPIRefresh)
 		ar.With(auth.RequireAuthAPI).Get("/me", s.handleAPIMe)
 	})
