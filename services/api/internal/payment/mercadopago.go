@@ -265,7 +265,8 @@ func (c *MercadoPagoClient) CreatePixCharge(
 		desc = desc[:250]
 	}
 
-	amountFloat := float64(party.TicketPriceCents) / 100.0
+	bd := CalculateMercadoPagoBreakdown(party.TicketPriceCents, c.cfg.MercadoPagoPlatformFeePercent, c.cfg.MercadoPagoPixFeePercent)
+	amountFloat := float64(bd.TotalChargeCents) / 100.0
 	payload := map[string]any{
 		"transaction_amount": amountFloat,
 		"description":        desc,
@@ -282,8 +283,8 @@ func (c *MercadoPagoClient) CreatePixCharge(
 			},
 		},
 	}
-	if feeCents := computeFeeCents(party.TicketPriceCents, c.cfg.MercadoPagoPlatformFeePercent); feeCents > 0 {
-		payload["application_fee"] = float64(feeCents) / 100.0
+	if bd.PlatformFeeCents > 0 {
+		payload["application_fee"] = float64(bd.PlatformFeeCents) / 100.0
 	}
 
 	raw, err := json.Marshal(payload)
@@ -566,6 +567,51 @@ func SplitFullName(fullName string) (string, string) {
 		}
 	}
 	return first, last
+}
+
+// FeeBreakdown represents the fee split passed to the buyer on Mercado Pago Pix
+// checkouts so the organizer receives 100% of NetCents.
+type FeeBreakdown struct {
+	NetCents         int64
+	PlatformFeeCents int64
+	PixFeeCents      int64
+	ServiceFeeCents  int64
+	TotalChargeCents int64
+}
+
+// CalculateMercadoPagoBreakdown computes the total Pix charge and service fee
+// passed to the buyer given the net ticket amount (netCents), platform fee
+// percentage (application_fee), and Mercado Pago Pix fee percentage (e.g. 0.99).
+func CalculateMercadoPagoBreakdown(netCents int64, platformFeePercent, pixFeePercent float64) FeeBreakdown {
+	if netCents <= 0 {
+		return FeeBreakdown{}
+	}
+	if platformFeePercent < 0 {
+		platformFeePercent = 0
+	}
+	if pixFeePercent < 0 || pixFeePercent >= 50 {
+		pixFeePercent = 0
+	}
+	platformCents := computeFeeCents(netCents, platformFeePercent)
+	denom := 1.0 - (pixFeePercent / 100.0)
+	var totalCents int64
+	if denom > 0 {
+		totalCents = int64(math.Ceil(float64(netCents+platformCents)/denom - 1e-9))
+	} else {
+		totalCents = netCents + platformCents
+	}
+	if totalCents < netCents+platformCents {
+		totalCents = netCents + platformCents
+	}
+	serviceFeeCents := totalCents - netCents
+	pixFeeCents := serviceFeeCents - platformCents
+	return FeeBreakdown{
+		NetCents:         netCents,
+		PlatformFeeCents: platformCents,
+		PixFeeCents:      pixFeeCents,
+		ServiceFeeCents:  serviceFeeCents,
+		TotalChargeCents: totalCents,
+	}
 }
 
 func computeFeeCents(amountCents int64, feePercent float64) int64 {

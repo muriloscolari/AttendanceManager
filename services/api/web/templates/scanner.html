@@ -3,9 +3,10 @@
 {% block body_attrs %}data-party-id="{{ party.id }}"{% endblock %}
 
 {% block header_actions %}
-<a href="/scanner/forget" class="btn btn--card btn--sm">
-    <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
-    <span>Trocar Evento</span>
+<a href="/scanner/forget" class="btn btn--card btn--sm" aria-label="Trocar evento">
+    <i class="fas fa-exchange-alt" aria-hidden="true"></i>
+    <span class="hidden sm:inline">Trocar Evento</span>
+    <span class="sm:hidden">Trocar</span>
 </a>
 {% endblock %}
 

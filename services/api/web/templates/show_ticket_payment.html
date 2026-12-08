@@ -14,7 +14,14 @@
     {% if payment_pending %}
         <h1 style="font-size: var(--text-section);" class="mx-auto">Aguardando pagamento</h1>
         <p class="text-sm muted">Finalize o ingresso de <strong style="color: var(--color-ink);">{{ guest.name }}</strong> para <strong style="color: var(--color-ink);">{{ guest.party.name }}</strong>.</p>
+        {% if guest.has_service_fee %}
+        <div class="space-y-1">
+            <p class="fig text-2xl font-medium whitespace-nowrap" style="color: var(--color-success);">R$ {{ guest.total_charge_display }}</p>
+            <p class="text-xs muted">Ingresso R$ {{ guest.net_price_display }} + Taxa de serviço R$ {{ guest.service_fee_display }}</p>
+        </div>
+        {% else %}
         <p class="fig text-2xl font-medium whitespace-nowrap" style="color: var(--color-success);">R$ {{ guest.party.ticket_price|brl }}</p>
+        {% endif %}
 
         <div id="pix-timer" class="fig text-xl font-medium" style="color: var(--color-error);"></div>
 

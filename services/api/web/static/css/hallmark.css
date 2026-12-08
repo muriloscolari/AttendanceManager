@@ -608,6 +608,18 @@ a, button, summary, select, input, label {
   body.has-bottom-nav {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
+  body.has-bottom-nav .site-footer {
+    display: none;
+  }
+  .site-nav__inner {
+    gap: var(--space-xs);
+  }
+  .site-nav__links {
+    gap: 6px;
+  }
+  .site-nav .btn--sm {
+    padding: 0 10px;
+  }
 }
 
 /* Sticky checkout / CTA bar on mobile */

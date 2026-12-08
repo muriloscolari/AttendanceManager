@@ -161,13 +161,21 @@
 
             <!-- Resumo de valores -->
             <div class="well p-4 space-y-2" id="summaryBox">
+                <div class="flex items-center justify-between text-sm" id="ticketsSubtotalRow">
+                    <span class="muted">Ingressos</span>
+                    <span class="fig" id="ticketsSubtotalDisplay">R$ {{ ticket_price_display }}</span>
+                </div>
                 <div class="flex items-center justify-between text-sm hidden" id="discountRow">
                     <span class="muted">Desconto (<span id="discountCouponLabel"></span>)</span>
                     <span class="fig" style="color: var(--color-success);" id="discountDisplay">- R$ 0,00</span>
                 </div>
-                <div class="flex items-center justify-between">
-                    <span class="text-sm muted">Total</span>
-                    <span class="fig text-xl font-medium" id="totalPrice" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
+                <div class="flex items-center justify-between text-sm {% if not has_service_fee or party.ticket_price <= 0 %}hidden{% endif %}" id="serviceFeeRow">
+                    <span class="muted">Taxa de serviço</span>
+                    <span class="fig" id="serviceFeeDisplay">R$ {{ service_fee_display|default:"0,00" }}</span>
+                </div>
+                <div class="flex items-center justify-between pt-2" style="border-top: 1px solid var(--color-rule);">
+                    <span class="text-sm font-medium">Total</span>
+                    <span class="fig text-xl font-medium" id="totalPrice" style="color: var(--color-success);">R$ {{ total_with_fee_display|default:ticket_price_display }}</span>
                 </div>
             </div>
 
@@ -219,9 +227,16 @@
         const legacyUnitCents = Math.round((parseFloat(container.dataset.unitPrice) || 0) * 100);
 
         const totalPrice = document.getElementById('totalPrice');
+        const ticketsSubtotalRow = document.getElementById('ticketsSubtotalRow');
+        const ticketsSubtotalDisplay = document.getElementById('ticketsSubtotalDisplay');
+        const serviceFeeRow = document.getElementById('serviceFeeRow');
+        const serviceFeeDisplay = document.getElementById('serviceFeeDisplay');
         const discountRow = document.getElementById('discountRow');
         const discountCouponLabel = document.getElementById('discountCouponLabel');
         const discountDisplay = document.getElementById('discountDisplay');
+        const hasServiceFee = {{ has_service_fee|default:false|tojson }};
+        const platformFeePercent = {{ platform_fee_percent|default:0 }};
+        const pixFeePercent = {{ pix_fee_percent|default:0 }};
         const couponInput = document.getElementById('coupon_code');
         const couponFeedback = document.getElementById('couponFeedback');
         const applyCouponBtn = document.getElementById('applyCouponBtn');
@@ -304,9 +319,27 @@
             return sum;
         }
 
+        function computeServiceFeeCents(netCents) {
+            if (!hasServiceFee || netCents <= 0) return 0;
+            const platformCents = platformFeePercent > 0 ? Math.round(netCents * platformFeePercent / 100) : 0;
+            const denom = 1 - (pixFeePercent / 100);
+            let totalCents = denom > 0 ? Math.ceil((netCents + platformCents) / denom - 1e-9) : (netCents + platformCents);
+            if (totalCents < netCents + platformCents) totalCents = netCents + platformCents;
+            return Math.max(0, totalCents - netCents);
+        }
+
         function updateTotalsUI(discountCents, couponCode) {
             const sub = computeSubtotalCents();
             const net = Math.max(0, sub - discountCents);
+            const fee = computeServiceFeeCents(net);
+            const grandTotal = net + fee;
+
+            if (ticketsSubtotalDisplay) {
+                ticketsSubtotalDisplay.textContent = formatBRL(sub);
+            }
+            if (ticketsSubtotalRow) {
+                ticketsSubtotalRow.classList.toggle('hidden', sub === 0 && discountCents === 0);
+            }
             if (discountCents > 0 && couponCode) {
                 discountRow.classList.remove('hidden');
                 discountCouponLabel.textContent = couponCode;
@@ -314,21 +347,29 @@
             } else {
                 discountRow.classList.add('hidden');
             }
-            totalPrice.textContent = net === 0 ? 'Gratuito (R$ 0,00)' : formatBRL(net);
+            if (serviceFeeRow && serviceFeeDisplay) {
+                if (fee > 0) {
+                    serviceFeeRow.classList.remove('hidden');
+                    serviceFeeDisplay.textContent = formatBRL(fee);
+                } else {
+                    serviceFeeRow.classList.add('hidden');
+                }
+            }
+            totalPrice.textContent = grandTotal === 0 ? 'Gratuito (R$ 0,00)' : formatBRL(grandTotal);
 
             const qty = totalSelectedQuantity();
             if (stickyQtyLabel) {
                 stickyQtyLabel.textContent = qty === 1 ? '1 ingresso' : `${qty} ingressos`;
             }
             if (stickyTotalPrice) {
-                stickyTotalPrice.textContent = net === 0 ? 'Gratuito' : formatBRL(net);
+                stickyTotalPrice.textContent = grandTotal === 0 ? 'Gratuito' : formatBRL(grandTotal);
             }
             if (stickySubmitBtn) {
-                stickySubmitBtn.textContent = net > 0 ? 'Gerar Pix' : 'Confirmar';
+                stickySubmitBtn.textContent = grandTotal > 0 ? 'Gerar Pix' : 'Confirmar';
             }
 
             if (taxIdWrapper && taxIdInput) {
-                const needsPix = net > 0;
+                const needsPix = grandTotal > 0;
                 taxIdWrapper.style.display = needsPix ? 'block' : 'none';
                 taxIdInput.required = needsPix;
             }

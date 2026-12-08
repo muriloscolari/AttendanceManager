@@ -99,6 +99,16 @@ func (s *Server) savePixQRBase64(r *http.Request, b64, chargeID string) (string,
 	return filename, nil
 }
 
+func (s *Server) feeBreakdown(netCents int64, provider string) payment.FeeBreakdown {
+	if provider == "" {
+		provider = s.Cfg.PaymentProvider
+	}
+	if provider != "mercadopago" {
+		return payment.FeeBreakdown{NetCents: netCents, TotalChargeCents: netCents}
+	}
+	return payment.CalculateMercadoPagoBreakdown(netCents, s.Cfg.MercadoPagoPlatformFeePercent, s.Cfg.MercadoPagoPixFeePercent)
+}
+
 func (s *Server) guestToMap(r *http.Request, g models.Guest, p models.Party) map[string]any {
 	var pixURL string
 	if g.PixQRCodeFilename != nil && *g.PixQRCodeFilename != "" {
@@ -134,6 +144,12 @@ func (s *Server) guestToMap(r *http.Request, g models.Guest, p models.Party) map
 		purchasedBy = *g.PurchasedByUserID
 	}
 
+	netCents := p.TicketPriceCents
+	if g.PurchasePriceCents != nil {
+		netCents = *g.PurchasePriceCents
+	}
+	bd := s.feeBreakdown(netCents, g.PaymentProvider)
+
 	return map[string]any{
 		"id":                   g.ID,
 		"name":                 g.Name,
@@ -151,6 +167,10 @@ func (s *Server) guestToMap(r *http.Request, g models.Guest, p models.Party) map
 		"purchased_by_user_id": purchasedBy,
 		"party_id":             g.PartyID,
 		"ticket_tier_name":     derefString(g.TicketTierName),
+		"net_price_display":    formatCentsDecimal(bd.NetCents),
+		"service_fee_display":  formatCentsDecimal(bd.ServiceFeeCents),
+		"total_charge_display": formatCentsDecimal(bd.TotalChargeCents),
+		"has_service_fee":      bd.ServiceFeeCents > 0,
 		"party":                partyToMap(p),
 	}
 }
@@ -742,16 +762,23 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 		providerName = s.Cfg.PaymentProvider
 	}
 	priceDisplay := strings.ReplaceAll(fmt.Sprintf("%.2f", party.TicketPriceFloat()), ".", ",")
+	inviteBD := s.feeBreakdown(party.TicketPriceCents, providerName)
+	inviteFeeDisplay := formatCentsDecimal(inviteBD.ServiceFeeCents)
+	inviteTotalDisplay := formatCentsDecimal(inviteBD.TotalChargeCents)
+	inviteHasFee := inviteBD.ServiceFeeCents > 0
 
 	if providerName == "mercadopago" {
 		ownerAcc, accErr := s.Repo.GetMercadoPagoAccountByUserID(r.Context(), party.UserID)
 		if accErr != nil || !ownerAcc.IsActive {
 			s.Renderer.Render(w, r, "buy_ticket_owner_invite.html", map[string]any{
-				"guest":                s.guestToMap(r, *guest, *party),
-				"party":                partyToMap(*party),
-				"ticket_price_display": priceDisplay,
-				"mp_unavailable":       true,
-				"flash_messages":       []web.FlashMessage{{Category: "warning", Message: "O organizador ainda não conectou sua conta de recebimento. Tente mais tarde."}},
+				"guest":                  s.guestToMap(r, *guest, *party),
+				"party":                  partyToMap(*party),
+				"ticket_price_display":   priceDisplay,
+				"service_fee_display":    inviteFeeDisplay,
+				"total_with_fee_display": inviteTotalDisplay,
+				"has_service_fee":        inviteHasFee,
+				"mp_unavailable":         true,
+				"flash_messages":         []web.FlashMessage{{Category: "warning", Message: "O organizador ainda não conectou sua conta de recebimento. Tente mais tarde."}},
 			})
 			return
 		}
@@ -761,12 +788,15 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 			payerTaxID := strings.TrimSpace(r.FormValue("payer_tax_id"))
 			if !s.verifyTurnstile(r) {
 				s.Renderer.Render(w, r, "buy_ticket_owner_invite.html", map[string]any{
-					"guest":                s.guestToMap(r, *guest, *party),
-					"party":                partyToMap(*party),
-					"ticket_price_display": priceDisplay,
-					"payer_email":          payerEmail,
-					"payer_tax_id":         payerTaxID,
-					"flash_messages":       []web.FlashMessage{{Category: "danger", Message: "Falha na verificação anti-bot. Tente novamente."}},
+					"guest":                  s.guestToMap(r, *guest, *party),
+					"party":                  partyToMap(*party),
+					"ticket_price_display":   priceDisplay,
+					"service_fee_display":    inviteFeeDisplay,
+					"total_with_fee_display": inviteTotalDisplay,
+					"has_service_fee":        inviteHasFee,
+					"payer_email":            payerEmail,
+					"payer_tax_id":           payerTaxID,
+					"flash_messages":         []web.FlashMessage{{Category: "danger", Message: "Falha na verificação anti-bot. Tente novamente."}},
 				})
 				return
 			}
@@ -774,23 +804,29 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 
 			if payerEmail == "" || !strings.Contains(payerEmail, "@") {
 				s.Renderer.Render(w, r, "buy_ticket_owner_invite.html", map[string]any{
-					"guest":                s.guestToMap(r, *guest, *party),
-					"party":                partyToMap(*party),
-					"ticket_price_display": priceDisplay,
-					"payer_email":          payerEmail,
-					"payer_tax_id":         payerTaxID,
-					"flash_messages":       []web.FlashMessage{{Category: "danger", Message: "Informe um e-mail válido para gerar o Pix."}},
+					"guest":                  s.guestToMap(r, *guest, *party),
+					"party":                  partyToMap(*party),
+					"ticket_price_display":   priceDisplay,
+					"service_fee_display":    inviteFeeDisplay,
+					"total_with_fee_display": inviteTotalDisplay,
+					"has_service_fee":        inviteHasFee,
+					"payer_email":            payerEmail,
+					"payer_tax_id":           payerTaxID,
+					"flash_messages":         []web.FlashMessage{{Category: "danger", Message: "Informe um e-mail válido para gerar o Pix."}},
 				})
 				return
 			}
 			if !validDoc {
 				s.Renderer.Render(w, r, "buy_ticket_owner_invite.html", map[string]any{
-					"guest":                s.guestToMap(r, *guest, *party),
-					"party":                partyToMap(*party),
-					"ticket_price_display": priceDisplay,
-					"payer_email":          payerEmail,
-					"payer_tax_id":         payerTaxID,
-					"flash_messages":       []web.FlashMessage{{Category: "danger", Message: "Informe um CPF ou CNPJ válido (apenas números)."}},
+					"guest":                  s.guestToMap(r, *guest, *party),
+					"party":                  partyToMap(*party),
+					"ticket_price_display":   priceDisplay,
+					"service_fee_display":    inviteFeeDisplay,
+					"total_with_fee_display": inviteTotalDisplay,
+					"has_service_fee":        inviteHasFee,
+					"payer_email":            payerEmail,
+					"payer_tax_id":           payerTaxID,
+					"flash_messages":         []web.FlashMessage{{Category: "danger", Message: "Informe um CPF ou CNPJ válido (apenas números)."}},
 				})
 				return
 			}
@@ -973,9 +1009,21 @@ func (s *Server) handleBuyTicketPublic(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		initBD := s.feeBreakdown(party.TicketPriceCents, "")
+		pixFeePct := 0.0
+		platFeePct := 0.0
+		if s.Cfg.PaymentProvider == "mercadopago" {
+			pixFeePct = s.Cfg.MercadoPagoPixFeePercent
+			platFeePct = s.Cfg.MercadoPagoPlatformFeePercent
+		}
 		s.Renderer.Render(w, r, "buy_ticket_public.html", map[string]any{
 			"party":                   partyToMap(*party),
 			"ticket_price_display":    priceDisplay,
+			"service_fee_display":     formatCentsDecimal(initBD.ServiceFeeCents),
+			"total_with_fee_display":  formatCentsDecimal(initBD.TotalChargeCents),
+			"has_service_fee":         s.Cfg.PaymentProvider == "mercadopago",
+			"platform_fee_percent":    platFeePct,
+			"pix_fee_percent":         pixFeePct,
 			"max_quantity":            maxTicketsPerOrder,
 			"guest_name_default":      buyerNameDefault,
 			"tiers":                   tierMaps,
@@ -1287,26 +1335,31 @@ func (s *Server) orderViewData(r *http.Request, order models.TicketOrder, party 
 			"total_display": formatCentsDecimal(it.UnitPriceCents * int64(it.Quantity)),
 		})
 	}
+	bd := s.feeBreakdown(order.TotalPriceCents, order.PaymentProvider)
 	return map[string]any{
 		"party": partyToMap(party),
 		"order": map[string]any{
-			"id":                  order.ID,
-			"public_token":        order.PublicToken,
-			"quantity":            order.Quantity,
-			"unit_price":          float64(order.UnitPriceCents) / 100.0,
-			"subtotal_display":    formatCentsDecimal(order.SubtotalCents),
-			"discount_display":    formatCentsDecimal(order.DiscountCents),
-			"has_discount":        order.DiscountCents > 0,
-			"coupon_code":         derefString(order.CouponCodeSnapshot),
-			"total_price":         order.TotalPriceFloat(),
-			"total_price_display": strings.ReplaceAll(fmt.Sprintf("%.2f", order.TotalPriceFloat()), ".", ","),
-			"payment_status":      order.PaymentStatus,
-			"pix_qr_code_url":     pixURL,
-			"pix_emv_code":        emv,
-			"payment_ticket_url":  ticketURL,
-			"pix_expires_iso":     expiresISO,
-			"buyer_email":         derefString(order.BuyerEmail),
-			"email_sent":          order.EmailSentAt != nil,
+			"id":                   order.ID,
+			"public_token":         order.PublicToken,
+			"quantity":             order.Quantity,
+			"unit_price":           float64(order.UnitPriceCents) / 100.0,
+			"subtotal_display":     formatCentsDecimal(order.SubtotalCents),
+			"discount_display":     formatCentsDecimal(order.DiscountCents),
+			"has_discount":         order.DiscountCents > 0,
+			"coupon_code":          derefString(order.CouponCodeSnapshot),
+			"total_price":          order.TotalPriceFloat(),
+			"total_price_display":  strings.ReplaceAll(fmt.Sprintf("%.2f", order.TotalPriceFloat()), ".", ","),
+			"net_price_display":    formatCentsDecimal(bd.NetCents),
+			"service_fee_display":  formatCentsDecimal(bd.ServiceFeeCents),
+			"total_charge_display": formatCentsDecimal(bd.TotalChargeCents),
+			"has_service_fee":      bd.ServiceFeeCents > 0,
+			"payment_status":       order.PaymentStatus,
+			"pix_qr_code_url":      pixURL,
+			"pix_emv_code":         emv,
+			"payment_ticket_url":   ticketURL,
+			"pix_expires_iso":      expiresISO,
+			"buyer_email":          derefString(order.BuyerEmail),
+			"email_sent":           order.EmailSentAt != nil,
 		},
 		"order_items":     itemMaps,
 		"email_enabled":   s.Mailer != nil && s.Mailer.Enabled(),

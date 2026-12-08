@@ -28,6 +28,7 @@ type Config struct {
 	MercadoPagoPKCEEnabled             bool
 	MercadoPagoTestMode                bool
 	MercadoPagoPlatformFeePercent      float64
+	MercadoPagoPixFeePercent           float64
 	MercadoPagoPixExpirationMinutes    int
 	MercadoPagoWebhookToleranceSeconds int
 	TokenEncryptionKey                 string
@@ -119,6 +120,7 @@ func Load() Config {
 		MercadoPagoPKCEEnabled:             parseBool(os.Getenv("MERCADOPAGO_PKCE_ENABLED"), true),
 		MercadoPagoTestMode:                parseBool(os.Getenv("MERCADOPAGO_TEST_MODE"), false),
 		MercadoPagoPlatformFeePercent:      parseFloat(os.Getenv("MERCADOPAGO_PLATFORM_FEE_PERCENT"), 0.0),
+		MercadoPagoPixFeePercent:           parseFloat(os.Getenv("MERCADOPAGO_PIX_FEE_PERCENT"), 0.99),
 		MercadoPagoPixExpirationMinutes:    expMinutes,
 		MercadoPagoWebhookToleranceSeconds: parseInt(os.Getenv("MERCADOPAGO_WEBHOOK_TOLERANCE_SECONDS"), 300),
 		TokenEncryptionKey:                 os.Getenv("TOKEN_ENCRYPTION_KEY"),

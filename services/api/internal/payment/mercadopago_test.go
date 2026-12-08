@@ -151,3 +151,29 @@ func TestMercadoPagoCreatePixAndInvariants(t *testing.T) {
 		t.Fatalf("expected ErrPaymentMismatch GatewayError, got %v", err)
 	}
 }
+
+func TestCalculateMercadoPagoBreakdown(t *testing.T) {
+	// R$ 50,00 with 0% platform fee + 0.99% MP Pix fee => R$ 50,50 (50 cents fee)
+	bd := CalculateMercadoPagoBreakdown(5000, 0.0, 0.99)
+	if bd.NetCents != 5000 || bd.PlatformFeeCents != 0 || bd.ServiceFeeCents != 50 || bd.TotalChargeCents != 5050 {
+		t.Fatalf("unexpected breakdown for R$50/0%%: %+v", bd)
+	}
+
+	// R$ 1,00 with 0% platform fee + 0.99% MP Pix fee => R$ 1,01 (1 cent fee)
+	bd1 := CalculateMercadoPagoBreakdown(100, 0.0, 0.99)
+	if bd1.NetCents != 100 || bd1.ServiceFeeCents != 1 || bd1.TotalChargeCents != 101 {
+		t.Fatalf("unexpected breakdown for R$1/0%%: %+v", bd1)
+	}
+
+	// R$ 50,00 with 5% platform fee (R$ 2,50) + 0.99% MP Pix fee => R$ 53,03
+	bd5 := CalculateMercadoPagoBreakdown(5000, 5.0, 0.99)
+	if bd5.NetCents != 5000 || bd5.PlatformFeeCents != 250 || bd5.TotalChargeCents != 5303 || bd5.ServiceFeeCents != 303 {
+		t.Fatalf("unexpected breakdown for R$50/5%%: %+v", bd5)
+	}
+
+	// Free ticket => all zeros
+	bdFree := CalculateMercadoPagoBreakdown(0, 5.0, 0.99)
+	if bdFree.TotalChargeCents != 0 || bdFree.ServiceFeeCents != 0 {
+		t.Fatalf("expected zero breakdown for free ticket, got %+v", bdFree)
+	}
+}

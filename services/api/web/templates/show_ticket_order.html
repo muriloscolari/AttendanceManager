@@ -9,8 +9,14 @@
             <p class="text-sm muted">Pedido de ingressos</p>
             <h1 style="font-size: var(--text-section);" class="mt-1">{{ party.name }}</h1>
             <p class="text-sm muted mt-1">
-                {{ order.quantity }} ingresso(s) · Total:
+                {{ order.quantity }} ingresso(s) ·
+                {% if order.has_service_fee %}
+                Ingressos: <span class="fig whitespace-nowrap">R$ {{ order.net_price_display }}</span> + Taxa de serviço: <span class="fig whitespace-nowrap">R$ {{ order.service_fee_display }}</span> · Total no Pix:
+                <strong class="whitespace-nowrap" style="color: var(--color-ink);">R$ {{ order.total_charge_display }}</strong>
+                {% else %}
+                Total:
                 <strong class="whitespace-nowrap" style="color: var(--color-ink);">R$ {{ order.total_price_display }}</strong>
+                {% endif %}
                 {% if order.has_discount %}
                 <span class="text-xs ml-1 whitespace-nowrap" style="color: var(--color-success);">(Desconto R$ {{ order.discount_display }} · {{ order.coupon_code }})</span>
                 {% endif %}

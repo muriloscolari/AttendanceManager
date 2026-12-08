@@ -14,3 +14,12 @@ services/api/coverage.out
 
 # Playwright MCP artifacts
 .playwright-mcp/
+
+# Demo video production (Remotion)
+video/node_modules/
+video/out/
+video/.env.local
+video/public/captured/
+video/public/audio/
+video/scripts/.demo_state.json
+

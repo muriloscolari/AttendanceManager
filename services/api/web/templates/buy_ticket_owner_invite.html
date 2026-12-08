@@ -17,9 +17,21 @@
             <p class="text-sm muted mt-1">Convidado: <strong style="color: var(--color-ink);">{{ guest.name }}</strong></p>
         </div>
 
-        <div class="well p-4 flex items-center justify-between">
-            <span class="text-sm muted">Valor do ingresso</span>
-            <span class="fig text-2xl font-medium" style="color: var(--color-success);">R$ {{ ticket_price_display }}</span>
+        <div class="well p-4 space-y-2">
+            <div class="flex items-center justify-between text-sm">
+                <span class="muted">Valor do ingresso</span>
+                <span class="fig">R$ {{ ticket_price_display }}</span>
+            </div>
+            {% if has_service_fee %}
+            <div class="flex items-center justify-between text-sm">
+                <span class="muted">Taxa de serviço</span>
+                <span class="fig">R$ {{ service_fee_display }}</span>
+            </div>
+            {% endif %}
+            <div class="flex items-center justify-between pt-2" style="border-top: 1px solid var(--color-rule);">
+                <span class="text-sm font-medium">Total no Pix</span>
+                <span class="fig text-2xl font-medium" style="color: var(--color-success);">R$ {{ total_with_fee_display|default:ticket_price_display }}</span>
+            </div>
         </div>
 
         {% if mp_unavailable %}
