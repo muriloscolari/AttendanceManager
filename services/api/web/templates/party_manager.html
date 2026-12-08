@@ -459,11 +459,13 @@
                                     <textarea name="public_description" id="public_description" rows="4" class="field">{{ party.public_description|default:"" }}</textarea>
                                 </div>
                                 <hr style="border-color: var(--color-rule);">
+                                {% if is_owner %}
                                 <div>
                                     <label for="ticket_price" class="field-label">Preço do ingresso (R$)</label>
                                     <input type="number" step="0.01" min="0" name="ticket_price" id="ticket_price" value="{{ party.ticket_price|floatformat:2 }}" class="field fig">
                                     <p class="text-xs muted mt-1">Defina 0.00 para ingresso gratuito.</p>
                                 </div>
+                                {% endif %}
                                 <div>
                                     <label for="max_guests" class="field-label">Limite de convidados</label>
                                     <input type="number" min="0" step="1" name="max_guests" id="max_guests" value="{{ party.max_guests|default:'' }}" class="field fig" placeholder="Sem limite">
@@ -471,10 +473,12 @@
                                         Deixe vazio para não limitar. Ocupados agora: <strong>{{ party.guest_count|default:0 }}</strong>{% if party.guest_limit %} de {{ party.guest_limit }}{% endif %}.
                                     </p>
                                 </div>
+                                {% if is_owner %}
                                 <div class="flex items-center gap-2">
                                     <input type="checkbox" name="allow_public_purchase" id="allow_public_purchase" class="h-4 w-4" {% if party.allow_public_purchase %}checked{% endif %}>
                                     <label for="allow_public_purchase" class="text-sm font-medium">Permitir compra direta pela página pública</label>
                                 </div>
+                                {% endif %}
                                 {% if active_payment_provider == 'mercadopago' %}
                                 <div class="p-3 rounded-md text-xs" style="border: 1px solid var(--color-rule); background-color: var(--color-paper-2);">
                                     {% if party.owner.has_active_mercadopago %}
@@ -972,16 +976,14 @@
                 // Convert FormData to a JSON object
                 let object = {};
                 formData.forEach((value, key) => {
-                    // Handle checkbox value
-                    if (key === 'allow_public_purchase') {
-                        object[key] = true;
-                    } else {
-                        object[key] = value;
-                    }
+                    object[key] = value;
                 });
-                // If checkbox was not checked, it won't be in formData, so set it to false
-                if (!object.hasOwnProperty('allow_public_purchase')) {
-                    object['allow_public_purchase'] = false;
+                // The allow-public checkbox only exists for the party owner. When it
+                // is present, FormData omits it while unchecked, so read it explicitly
+                // instead of forcing a value that non-owners are not allowed to send.
+                const allowPublicField = this.querySelector('input[name="allow_public_purchase"]');
+                if (allowPublicField) {
+                    object['allow_public_purchase'] = allowPublicField.checked;
                 }
 
 

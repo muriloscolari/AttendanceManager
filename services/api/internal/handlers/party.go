@@ -246,10 +246,11 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdatePartyDetails(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, user, ok := s.loadAuthorizedParty(w, r, true)
 	if !ok {
 		return
 	}
+	isOwner := user != nil && party.UserID == user.ID
 
 	var data map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
@@ -281,18 +282,32 @@ func (s *Server) handleUpdatePartyDetails(w http.ResponseWriter, r *http.Request
 		location = &str
 	}
 
-	priceStr := "0.0"
+	// Pricing and public sales are financial controls reserved to the party owner.
+	// Collaborators can edit operational details but must not be able to zero the
+	// price or enable sales behind the owner's back.
+	priceCents := party.TicketPriceCents
 	if v, exists := data["ticket_price"]; exists && v != nil {
-		priceStr = strings.ReplaceAll(fmt.Sprintf("%v", v), ",", ".")
+		if !isOwner {
+			writeJSON(w, http.StatusForbidden, map[string]any{"success": false, "message": "Apenas o dono do evento pode alterar o preço do ingresso."})
+			return
+		}
+		priceStr := strings.ReplaceAll(fmt.Sprintf("%v", v), ",", ".")
+		priceFloat, err := strconv.ParseFloat(priceStr, 64)
+		if err != nil || priceFloat < 0 || priceFloat > 10_000_000 || math.IsNaN(priceFloat) || math.IsInf(priceFloat, 0) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Preço do ingresso inválido. Use um número (ex: 50.00)."})
+			return
+		}
+		priceCents = int64(math.Round(priceFloat * 100))
 	}
-	priceFloat, err := strconv.ParseFloat(priceStr, 64)
-	if err != nil || priceFloat < 0 || priceFloat > 10_000_000 || math.IsNaN(priceFloat) || math.IsInf(priceFloat, 0) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Preço do ingresso inválido. Use um número (ex: 50.00)."})
-		return
-	}
-	priceCents := int64(math.Round(priceFloat * 100))
 
-	allowPublic, _ := data["allow_public_purchase"].(bool)
+	allowPublic := party.AllowPublicPurchase
+	if v, exists := data["allow_public_purchase"]; exists {
+		if !isOwner {
+			writeJSON(w, http.StatusForbidden, map[string]any{"success": false, "message": "Apenas o dono do evento pode habilitar a venda pública."})
+			return
+		}
+		allowPublic, _ = v.(bool)
+	}
 	if s.Cfg.PaymentProvider == "mercadopago" && priceCents > 0 && allowPublic {
 		ownerAcc, err := s.Repo.GetMercadoPagoAccountByUserID(r.Context(), party.UserID)
 		if err != nil || ownerAcc == nil || !ownerAcc.IsActive {

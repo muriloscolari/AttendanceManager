@@ -149,6 +149,82 @@ func TestSalesPauseOnlyOwnerAndBlocksPublicPurchase(t *testing.T) {
 	}
 }
 
+func TestCollaboratorCannotChangePriceOrPublicSales(t *testing.T) {
+	srv := newTestServer(t, "http://127.0.0.1:1")
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+	ctx := context.Background()
+
+	owner, err := srv.Repo.CreateUser(ctx, "Dono", "Preco", "preco-owner@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	collab, err := srv.Repo.CreateUser(ctx, "Colab", "Preco", "preco-collab@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create collaborator: %v", err)
+	}
+	party, err := srv.Repo.CreateParty(ctx, "Preco", owner.ID)
+	if err != nil {
+		t.Fatalf("create party: %v", err)
+	}
+	if err := srv.Repo.UpdatePartyDetails(ctx, party.ID, party.Name, nil, nil, 5000, false, nil, nil, nil); err != nil {
+		t.Fatalf("set price: %v", err)
+	}
+	if _, err := srv.Repo.AddCollaborator(ctx, party.ID, collab.ID); err != nil {
+		t.Fatalf("add collaborator: %v", err)
+	}
+
+	target := ts.URL + "/party/" + strconv.FormatInt(party.ID, 10) + "/update_details"
+	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
+	collabClient := noRedirectClient(t, ts.URL, collab.ID, csrf)
+
+	// A collaborator cannot zero the ticket price or enable public sales.
+	resp, body := doJSON(t, collabClient, target, http.MethodPost,
+		`{"party_name":"Preco","ticket_price":"0.00","allow_public_purchase":true}`,
+		map[string]string{"X-CSRFToken": csrf})
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("collaborator price update status = %d body=%s", resp.StatusCode, body)
+	}
+	resp, body = doJSON(t, collabClient, target, http.MethodPost,
+		`{"party_name":"Preco","allow_public_purchase":true}`,
+		map[string]string{"X-CSRFToken": csrf})
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("collaborator public sales update status = %d body=%s", resp.StatusCode, body)
+	}
+	unchanged, err := srv.Repo.GetPartyByID(ctx, party.ID)
+	if err != nil {
+		t.Fatalf("reload party: %v", err)
+	}
+	if unchanged.TicketPriceCents != 5000 || unchanged.AllowPublicPurchase {
+		t.Fatalf("collaborator changed financial settings: price=%d public=%v", unchanged.TicketPriceCents, unchanged.AllowPublicPurchase)
+	}
+
+	// Non-financial edits still succeed and preserve the existing price.
+	resp, body = doJSON(t, collabClient, target, http.MethodPost,
+		`{"party_name":"Preco Renomeado"}`,
+		map[string]string{"X-CSRFToken": csrf})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("collaborator details update status = %d body=%s", resp.StatusCode, body)
+	}
+	renamed, _ := srv.Repo.GetPartyByID(ctx, party.ID)
+	if renamed.Name != "Preco Renomeado" || renamed.TicketPriceCents != 5000 {
+		t.Fatalf("unexpected party after collaborator edit: name=%q price=%d", renamed.Name, renamed.TicketPriceCents)
+	}
+
+	// The owner can change the price, including to zero.
+	ownerClient := noRedirectClient(t, ts.URL, owner.ID, csrf)
+	resp, body = doJSON(t, ownerClient, target, http.MethodPost,
+		`{"party_name":"Preco Renomeado","ticket_price":"0.00"}`,
+		map[string]string{"X-CSRFToken": csrf})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("owner price update status = %d body=%s", resp.StatusCode, body)
+	}
+	updated, _ := srv.Repo.GetPartyByID(ctx, party.ID)
+	if updated.TicketPriceCents != 0 {
+		t.Fatalf("owner should be able to zero the price, got %d", updated.TicketPriceCents)
+	}
+}
+
 func TestGuestLimitReturnsConflict(t *testing.T) {
 	srv := newTestServer(t, "http://127.0.0.1:1")
 	ts := httptest.NewServer(srv.Router())
