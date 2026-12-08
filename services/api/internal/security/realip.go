@@ -18,7 +18,8 @@ func RealIPMiddleware(trustedHops int) func(http.Handler) http.Handler {
 			return next
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			if vals := r.Header.Values("X-Forwarded-For"); len(vals) > 0 {
+				xff := strings.Join(vals, ",")
 				parts := strings.Split(xff, ",")
 				idx := len(parts) - trustedHops
 				if idx >= 0 && idx < len(parts) {

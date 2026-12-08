@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 func TestRateLimiterBlocksAfterBurst(t *testing.T) {
@@ -83,5 +85,29 @@ func TestRateLimiterSeparatesKeys(t *testing.T) {
 	}
 	if ok, _ := l.allow("b|/x"); !ok {
 		t.Fatal("b should pass independently")
+	}
+}
+
+func TestRateLimiterUsesChiRoutePattern(t *testing.T) {
+	l := NewRateLimiter(60, 1)
+	r := chi.NewRouter()
+	r.With(l.Middleware).Post("/buy_ticket/party/{partyID}", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	req1 := httptest.NewRequest(http.MethodPost, "/buy_ticket/party/1", nil)
+	req1.RemoteAddr = "10.0.0.2:1234"
+	rec1 := httptest.NewRecorder()
+	r.ServeHTTP(rec1, req1)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first request should pass, got %d", rec1.Code)
+	}
+
+	req2 := httptest.NewRequest(http.MethodPost, "/buy_ticket/party/001", nil)
+	req2.RemoteAddr = "10.0.0.2:1234"
+	rec2 := httptest.NewRecorder()
+	r.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusTooManyRequests {
+		t.Fatalf("variant path for same route pattern should be rate limited, got %d", rec2.Code)
 	}
 }

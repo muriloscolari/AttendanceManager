@@ -6,7 +6,11 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
+
+const maxRateLimitBuckets = 50000
 
 // RateLimiter is a small in-memory token bucket keyed by client IP and route.
 // It protects auth and payment endpoints from brute force / abuse. State is per
@@ -49,8 +53,26 @@ func (l *RateLimiter) allow(key string) (bool, time.Duration) {
 
 	b, ok := l.buckets[key]
 	if !ok {
-		b = &bucket{tokens: l.burst, last: now}
-		l.buckets[key] = b
+		if len(l.buckets) >= maxRateLimitBuckets {
+			// Prevent unbounded memory growth under path/IP spray.
+			ipKey := key
+			if idx := indexByte(key, '|'); idx > 0 {
+				ipKey = key[:idx]
+			}
+			if existing, hasIP := l.buckets[ipKey]; hasIP {
+				b = existing
+			} else {
+				for k := range l.buckets {
+					delete(l.buckets, k)
+					break
+				}
+				b = &bucket{tokens: l.burst, last: now}
+				l.buckets[ipKey] = b
+			}
+		} else {
+			b = &bucket{tokens: l.burst, last: now}
+			l.buckets[key] = b
+		}
 	}
 
 	elapsed := now.Sub(b.last).Seconds()
@@ -93,6 +115,24 @@ func clientIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
+func indexByte(s string, c byte) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == c {
+			return i
+		}
+	}
+	return -1
+}
+
+func routeKey(r *http.Request) string {
+	if rctx := chi.RouteContext(r.Context()); rctx != nil {
+		if pat := rctx.RoutePattern(); pat != "" {
+			return pat
+		}
+	}
+	return r.URL.Path
+}
+
 // Middleware limits state-changing requests. Safe methods pass through.
 func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +142,7 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		key := clientIP(r) + "|" + r.URL.Path
+		key := clientIP(r) + "|" + routeKey(r)
 		ok, wait := l.allow(key)
 		if !ok {
 			seconds := int(wait.Seconds())

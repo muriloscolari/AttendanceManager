@@ -44,3 +44,17 @@ func TestRealIPMiddlewareRejectsInvalidHeader(t *testing.T) {
 		}
 	})).ServeHTTP(httptest.NewRecorder(), req)
 }
+
+func TestRealIPMiddlewareUsesLastHeaderWhenMultiplePresent(t *testing.T) {
+	mw := RealIPMiddleware(1)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "10.0.0.5:1234"
+	req.Header.Add("X-Forwarded-For", "1.2.3.4")
+	req.Header.Add("X-Forwarded-For", "198.51.100.7")
+
+	mw(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if r.RemoteAddr != "198.51.100.7:0" {
+			t.Fatalf("expected proxy-appended IP 198.51.100.7:0, got %s", r.RemoteAddr)
+		}
+	})).ServeHTTP(httptest.NewRecorder(), req)
+}
