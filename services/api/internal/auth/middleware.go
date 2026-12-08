@@ -33,7 +33,7 @@ func OptionalAuthMiddleware(secret string, finder UserFinder) func(http.Handler)
 			tokenStr := extractAccessToken(r)
 			if tokenStr != "" {
 				if claims, err := ParseToken(secret, tokenStr, "access"); err == nil {
-					if user, err := finder.GetUserByID(r.Context(), claims.UserID); err == nil {
+					if user, err := finder.GetUserByID(r.Context(), claims.UserID); err == nil && claims.TokenVersion == user.TokenVersion {
 						r = r.WithContext(ContextWithUser(r.Context(), user))
 					}
 				}

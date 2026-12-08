@@ -18,9 +18,10 @@ const (
 )
 
 type Claims struct {
-	UserID    int64  `json:"uid"`
-	Username  string `json:"username"`
-	TokenType string `json:"typ"`
+	UserID       int64  `json:"uid"`
+	Username     string `json:"username"`
+	TokenType    string `json:"typ"`
+	TokenVersion int64  `json:"tv,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -42,12 +43,17 @@ func newTokenID() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-func GenerateTokenPair(secret string, userID int64, username string) (TokenPair, error) {
+func GenerateTokenPair(secret string, userID int64, username string, tokenVersion ...int64) (TokenPair, error) {
+	var tv int64
+	if len(tokenVersion) > 0 {
+		tv = tokenVersion[0]
+	}
 	now := time.Now()
 	accessClaims := Claims{
-		UserID:    userID,
-		Username:  username,
-		TokenType: "access",
+		UserID:       userID,
+		Username:     username,
+		TokenType:    "access",
+		TokenVersion: tv,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(AccessTokenTTL)),

@@ -191,7 +191,7 @@ func (s *Server) handleVerifySignupEmail(w http.ResponseWriter, r *http.Request)
 	// this email can safely be linked to the new account.
 	_, _ = s.Repo.ClaimGuestOrdersForUser(r.Context(), user.ID, user.Email)
 
-	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
 	if err != nil {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return

@@ -212,7 +212,7 @@ func (s *Server) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
 	if err != nil {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return

@@ -16,6 +16,7 @@ type User struct {
 	TaxID           *string    `json:"tax_id,omitempty"`
 	Cellphone       *string    `json:"cellphone,omitempty"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
+	TokenVersion    int64      `json:"-"`
 }
 
 // DisplayName is the public name shown across the app. It falls back to the

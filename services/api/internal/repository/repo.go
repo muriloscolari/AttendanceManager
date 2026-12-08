@@ -36,11 +36,11 @@ func (r *Repo) Ping(ctx context.Context) error {
 // --- Users ---
 
 const userSelectCols = `id, COALESCE(username, ''), COALESCE(first_name, ''), COALESCE(last_name, ''),
-	COALESCE(password_hash, ''), email, google_sub, tax_id, cellphone, email_verified_at`
+	COALESCE(password_hash, ''), email, google_sub, tax_id, cellphone, email_verified_at, token_version`
 
 func scanUser(row pgx.Row) (*models.User, error) {
 	var u models.User
-	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.GoogleSub, &u.TaxID, &u.Cellphone, &u.EmailVerifiedAt)
+	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.GoogleSub, &u.TaxID, &u.Cellphone, &u.EmailVerifiedAt, &u.TokenVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1416,9 +1416,13 @@ func (r *Repo) RevokeRefreshSession(ctx context.Context, userID int64, tokenID s
 }
 
 func (r *Repo) RevokeAllUserSessions(ctx context.Context, userID int64) error {
-	const q = `UPDATE refresh_session SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`
-	_, err := r.pool.Exec(ctx, q, userID)
-	return err
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE refresh_session SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE "user" SET token_version = token_version + 1 WHERE id = $1`, userID)
+		return err
+	})
 }
 
 func randomFromAlphabet(length int, alphabet string) string {

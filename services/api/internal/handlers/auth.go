@@ -44,7 +44,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 		user, err := s.Repo.GetUserByEmail(r.Context(), email)
 		if err == nil && password != "" && auth.VerifyPassword(password, user.PasswordHash) {
-			pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
+			pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
 			if err != nil {
 				http.Error(w, "Internal server error", http.StatusInternalServerError)
 				return
@@ -173,7 +173,7 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
+		pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
 		if err != nil {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
@@ -218,7 +218,7 @@ func (s *Server) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Email ou senha inválidos"})
 		return
 	}
-	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
@@ -272,7 +272,7 @@ func (s *Server) handleAPIRegister(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro ao criar usuário"})
 		return
 	}
-	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
@@ -312,7 +312,7 @@ func (s *Server) handleAPIRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName())
+	pair, err := auth.GenerateTokenPair(s.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return

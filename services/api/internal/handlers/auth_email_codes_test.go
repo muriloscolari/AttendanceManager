@@ -136,6 +136,16 @@ func TestSignupEmailVerificationAndPasswordReset(t *testing.T) {
 		t.Fatalf("expected redirect to /auth/login, got %d %s", resetResp.StatusCode, resetResp.Header.Get("Location"))
 	}
 
+	// Pre-reset access JWT must be invalidated by token_version bump.
+	dashResp, err := client.Get(ts.URL + "/dashboard")
+	if err != nil {
+		t.Fatalf("GET /dashboard after reset: %v", err)
+	}
+	_ = dashResp.Body.Close()
+	if dashResp.StatusCode != http.StatusFound || !strings.HasPrefix(dashResp.Header.Get("Location"), "/auth/login") {
+		t.Fatalf("expected pre-reset access token to be rejected, got %d %s", dashResp.StatusCode, dashResp.Header.Get("Location"))
+	}
+
 	updatedUser, _ := srv.Repo.GetUserByID(ctx, createdUser.ID)
 	if auth.VerifyPassword("SenhaForte123", updatedUser.PasswordHash) {
 		t.Fatal("old password should no longer verify")
