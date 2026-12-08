@@ -64,6 +64,18 @@ func TestTicketTiersAutoRolloverAndConcurrency(t *testing.T) {
 		t.Fatalf("unexpected initial states: lot1=%s lot2=%s", statuses[0].AvailabilityState, statuses[1].AvailabilityState)
 	}
 
+	// Buying with TierID=nil (legacy fallback) when party has configured tiers must fail.
+	if _, err := repo.CreateCartTicketOrder(ctx, CartOrderParams{
+		PartyID:       party.ID,
+		AddedByUserID: owner.ID,
+		BuyerName:     "Visitante",
+		BuyerEmail:    "bypass@example.com",
+		Provider:      "mercadopago",
+		Items:         []CartItemInput{{TierID: nil, Names: []string{"FreeBypass"}}},
+	}); !errors.Is(err, ErrTierUnavailable) {
+		t.Fatalf("expected ErrTierUnavailable for TierID=nil when tiers exist, got %v", err)
+	}
+
 	// Buying lot2 while lot1 is still open must fail.
 	if _, err := repo.CreateCartTicketOrder(ctx, CartOrderParams{
 		PartyID:       party.ID,

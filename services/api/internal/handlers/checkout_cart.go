@@ -111,12 +111,15 @@ func parseMixedCartSubmission(
 		}
 	}
 
-	if !hasTierFields || len(tiers) == 0 {
+	if len(tiers) == 0 {
 		_, names, msg := parseTicketNames(r, fallbackName)
 		if msg != "" {
 			return nil, msg
 		}
 		return []repository.CartItemInput{{TierID: nil, Names: names}}, ""
+	}
+	if !hasTierFields {
+		return nil, "Selecione pelo menos 1 ingresso para continuar."
 	}
 
 	var items []repository.CartItemInput

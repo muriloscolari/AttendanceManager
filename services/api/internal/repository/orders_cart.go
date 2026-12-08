@@ -99,6 +99,9 @@ func (r *Repo) CreateCartTicketOrder(ctx context.Context, p CartOrderParams) (*m
 				continue
 			}
 			if it.TierID == nil {
+				if len(statuses) > 0 {
+					return ErrTierUnavailable
+				}
 				unit := p.LegacyUnitPriceCents
 				if unit < 0 {
 					unit = 0
