@@ -49,8 +49,20 @@ func testRepo(t *testing.T) *Repo {
 
 func TestMigrationsAreIdempotent(t *testing.T) {
 	repo := testRepo(t)
-	if err := database.Migrate(context.Background(), repo.pool); err != nil {
+	ctx := context.Background()
+	u, err := repo.CreateUser(ctx, "Unverified", "User", "unverified.mig@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	if err := database.Migrate(ctx, repo.pool); err != nil {
 		t.Fatalf("second migration run failed: %v", err)
+	}
+	reloaded, err := repo.GetUserByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+	if reloaded.EmailVerifiedAt != nil {
+		t.Fatalf("expected unverified user to remain unverified across migration rerun, got %v", reloaded.EmailVerifiedAt)
 	}
 }
 
