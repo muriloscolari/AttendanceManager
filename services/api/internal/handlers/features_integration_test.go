@@ -112,7 +112,7 @@ func TestSalesPauseOnlyOwnerAndBlocksPublicPurchase(t *testing.T) {
 	}
 
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	client := noRedirectClient(t, ts.URL, owner.ID, csrf)
+	client := noRedirectClient(t, srv, ts.URL, owner.ID, csrf)
 
 	resp, body := doJSON(t, client, ts.URL+"/party/"+strconv.FormatInt(party.ID, 10)+"/sales_pause", http.MethodPost,
 		`{"action":"pause","duration_hours":24}`, map[string]string{"X-CSRFToken": csrf})
@@ -176,7 +176,7 @@ func TestCollaboratorCannotChangePriceOrPublicSales(t *testing.T) {
 
 	target := ts.URL + "/party/" + strconv.FormatInt(party.ID, 10) + "/update_details"
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	collabClient := noRedirectClient(t, ts.URL, collab.ID, csrf)
+	collabClient := noRedirectClient(t, srv, ts.URL, collab.ID, csrf)
 
 	// A collaborator cannot zero the ticket price or enable public sales.
 	resp, body := doJSON(t, collabClient, target, http.MethodPost,
@@ -212,7 +212,7 @@ func TestCollaboratorCannotChangePriceOrPublicSales(t *testing.T) {
 	}
 
 	// The owner can change the price, including to zero.
-	ownerClient := noRedirectClient(t, ts.URL, owner.ID, csrf)
+	ownerClient := noRedirectClient(t, srv, ts.URL, owner.ID, csrf)
 	resp, body = doJSON(t, ownerClient, target, http.MethodPost,
 		`{"party_name":"Preco Renomeado","ticket_price":"0.00"}`,
 		map[string]string{"X-CSRFToken": csrf})
@@ -245,7 +245,7 @@ func TestGuestLimitReturnsConflict(t *testing.T) {
 	}
 
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	client := noRedirectClient(t, ts.URL, owner.ID, csrf)
+	client := noRedirectClient(t, srv, ts.URL, owner.ID, csrf)
 	target := ts.URL + "/party/api/" + strconv.FormatInt(party.ID, 10) + "/guests"
 
 	resp, body := doJSON(t, client, target, http.MethodPost, `{"name":"Primeiro"}`, map[string]string{"X-CSRFToken": csrf})
@@ -293,7 +293,7 @@ func TestFreeMultiTicketPurchaseCreatesOrder(t *testing.T) {
 	}
 
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	client := noRedirectClient(t, ts.URL, buyer.ID, csrf)
+	client := noRedirectClient(t, srv, ts.URL, buyer.ID, csrf)
 	resp := formPost(t, client, ts.URL+"/buy_ticket/party/"+strconv.FormatInt(party.ID, 10), url.Values{
 		"quantity":     {"2"},
 		"guest_name_1": {"Ana"},
@@ -409,7 +409,7 @@ func TestPaidMultiTicketOrderAndWebhook(t *testing.T) {
 	}
 
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	client := noRedirectClient(t, ts.URL, buyer.ID, csrf)
+	client := noRedirectClient(t, srv, ts.URL, buyer.ID, csrf)
 	resp := formPost(t, client, ts.URL+"/buy_ticket/party/"+strconv.FormatInt(party.ID, 10), url.Values{
 		"quantity":     {"2"},
 		"guest_name_1": {"Ana"},
@@ -528,7 +528,7 @@ func TestDashboardShowsGuestCountAndOwnerName(t *testing.T) {
 	}
 
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	ownerClient := noRedirectClient(t, ts.URL, owner.ID, csrf)
+	ownerClient := noRedirectClient(t, srv, ts.URL, owner.ID, csrf)
 	resp, err := ownerClient.Get(ts.URL + "/dashboard")
 	if err != nil {
 		t.Fatalf("owner dashboard: %v", err)
@@ -540,7 +540,7 @@ func TestDashboardShowsGuestCountAndOwnerName(t *testing.T) {
 		t.Fatalf("owner dashboard should show 2 guests")
 	}
 
-	collabClient := noRedirectClient(t, ts.URL, collab.ID, csrf)
+	collabClient := noRedirectClient(t, srv, ts.URL, collab.ID, csrf)
 	resp, err = collabClient.Get(ts.URL + "/dashboard")
 	if err != nil {
 		t.Fatalf("collaborator dashboard: %v", err)

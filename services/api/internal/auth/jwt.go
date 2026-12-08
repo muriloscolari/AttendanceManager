@@ -22,6 +22,10 @@ type Claims struct {
 	Username     string `json:"username"`
 	TokenType    string `json:"typ"`
 	TokenVersion int64  `json:"tv,omitempty"`
+	// SessionID binds an access token to the refresh session it was issued
+	// with, so revoking that session (logout, rotation) also invalidates the
+	// access token instead of leaving it valid until it expires.
+	SessionID string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -49,11 +53,16 @@ func GenerateTokenPair(secret string, userID int64, username string, tokenVersio
 		tv = tokenVersion[0]
 	}
 	now := time.Now()
+	jti, err := newTokenID()
+	if err != nil {
+		return TokenPair{}, fmt.Errorf("generate refresh token id: %w", err)
+	}
 	accessClaims := Claims{
 		UserID:       userID,
 		Username:     username,
 		TokenType:    "access",
 		TokenVersion: tv,
+		SessionID:    jti,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(AccessTokenTTL)),
@@ -62,11 +71,6 @@ func GenerateTokenPair(secret string, userID int64, username string, tokenVersio
 	accessTok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims).SignedString([]byte(secret))
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("sign access token: %w", err)
-	}
-
-	jti, err := newTokenID()
-	if err != nil {
-		return TokenPair{}, fmt.Errorf("generate refresh token id: %w", err)
 	}
 
 	refreshClaims := Claims{

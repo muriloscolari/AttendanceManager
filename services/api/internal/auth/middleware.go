@@ -17,6 +17,13 @@ type UserFinder interface {
 	GetUserByID(ctx context.Context, id int64) (*models.User, error)
 }
 
+// SessionValidator is an optional capability of a UserFinder. When present, an
+// access token carrying a session id is only accepted while its refresh session
+// is still active, so logout and rotation revoke access tokens immediately.
+type SessionValidator interface {
+	IsRefreshSessionActive(ctx context.Context, userID int64, tokenID string) (bool, error)
+}
+
 func UserFromContext(ctx context.Context) *models.User {
 	u, _ := ctx.Value(userContextKey).(*models.User)
 	return u
@@ -34,7 +41,18 @@ func OptionalAuthMiddleware(secret string, finder UserFinder) func(http.Handler)
 			if tokenStr != "" {
 				if claims, err := ParseToken(secret, tokenStr, "access"); err == nil {
 					if user, err := finder.GetUserByID(r.Context(), claims.UserID); err == nil && claims.TokenVersion == user.TokenVersion {
-						r = r.WithContext(ContextWithUser(r.Context(), user))
+						authorized := true
+						if claims.SessionID != "" {
+							if validator, ok := finder.(SessionValidator); ok {
+								active, vErr := validator.IsRefreshSessionActive(r.Context(), user.ID, claims.SessionID)
+								if vErr != nil || !active {
+									authorized = false
+								}
+							}
+						}
+						if authorized {
+							r = r.WithContext(ContextWithUser(r.Context(), user))
+						}
 					}
 				}
 			}

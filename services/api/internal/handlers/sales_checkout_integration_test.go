@@ -104,7 +104,7 @@ func TestGuestCheckoutMixedCartCouponEmailAndAntiHijack(t *testing.T) {
 	_ = srv.Repo.UpdatePartyDetails(ctx, party.ID, party.Name, nil, nil, 0, true, nil, nil, nil)
 
 	csrfOwner := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	ownerClient := noRedirectClient(t, ts.URL, owner.ID, csrfOwner)
+	ownerClient := noRedirectClient(t, srv, ts.URL, owner.ID, csrfOwner)
 
 	// 1. Create two tiers via API: Pista (R$ 30) and VIP (R$ 70).
 	resp, body := doJSON(t, ownerClient, ts.URL+"/party/api/"+strconv.FormatInt(party.ID, 10)+"/tiers", http.MethodPost,
@@ -137,7 +137,7 @@ func TestGuestCheckoutMixedCartCouponEmailAndAntiHijack(t *testing.T) {
 		t.Fatalf("add collaborator: %v", err)
 	}
 	collabCSRF := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	collabClient := noRedirectClient(t, ts.URL, collab.ID, collabCSRF)
+	collabClient := noRedirectClient(t, srv, ts.URL, collab.ID, collabCSRF)
 	cResp, _ := doJSON(t, collabClient, ts.URL+"/party/api/"+strconv.FormatInt(party.ID, 10)+"/coupons", http.MethodPost,
 		`{"code":"FREE100","discount_type":"percent","discount_value":100}`, map[string]string{"X-CSRFToken": collabCSRF})
 	if cResp.StatusCode != http.StatusForbidden {
@@ -277,7 +277,7 @@ func TestGuestCheckoutMixedCartCouponEmailAndAntiHijack(t *testing.T) {
 	if renameResp.StatusCode != http.StatusFound {
 		t.Fatalf("guest rename status = %d", renameResp.StatusCode)
 	}
-	attackerClient := noRedirectClient(t, ts.URL, owner.ID, csrfOwner)
+	attackerClient := noRedirectClient(t, srv, ts.URL, owner.ID, csrfOwner)
 	atkResp := formPost(t, attackerClient, renameURL, url.Values{"name": {"Hack"}, "csrf_token": {csrfOwner}})
 	_ = atkResp.Body.Close()
 	if atkResp.StatusCode != http.StatusForbidden {
@@ -290,7 +290,7 @@ func TestGuestCheckoutMixedCartCouponEmailAndAntiHijack(t *testing.T) {
 	if tickets, _ := srv.Repo.ListUserPurchasedTickets(ctx, hijackUser.ID); len(tickets) != 0 {
 		t.Fatalf("expected 0 tickets before claim, got %d", len(tickets))
 	}
-	hijackClient := noRedirectClient(t, ts.URL, hijackUser.ID, csrfOwner)
+	hijackClient := noRedirectClient(t, srv, ts.URL, hijackUser.ID, csrfOwner)
 	badClaim, _ := hijackClient.Get(ts.URL + "/tickets/claim/" + orderToken + "?sig=tampered")
 	_ = badClaim.Body.Close()
 	if tickets, _ := srv.Repo.ListUserPurchasedTickets(ctx, hijackUser.ID); len(tickets) != 0 {

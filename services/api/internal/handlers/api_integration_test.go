@@ -15,10 +15,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	apiembed "github.com/muriloscolari/attendancemanager/api"
+	"github.com/muriloscolari/attendancemanager/api/internal/auth"
 	"github.com/muriloscolari/attendancemanager/api/internal/config"
 	"github.com/muriloscolari/attendancemanager/api/internal/database"
 	"github.com/muriloscolari/attendancemanager/api/internal/mediaclient"
 	"github.com/muriloscolari/attendancemanager/api/internal/repository"
+	"github.com/muriloscolari/attendancemanager/api/internal/security"
 	"github.com/muriloscolari/attendancemanager/api/internal/storage"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
 )
@@ -181,5 +183,58 @@ func TestAPILoginRateLimit(t *testing.T) {
 	}
 	if !sawLimit {
 		t.Fatal("expected login attempts to be rate limited")
+	}
+}
+
+func TestLogoutInvalidatesAccessToken(t *testing.T) {
+	srv := newTestServer(t, "http://127.0.0.1:1")
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+	ctx := context.Background()
+
+	user, err := srv.Repo.CreateUser(ctx, "Logout", "Token", "logout-token@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	pair, err := auth.GenerateTokenPair(srv.Cfg.SecretKey, user.ID, user.DisplayName(), user.TokenVersion)
+	if err != nil {
+		t.Fatalf("token pair: %v", err)
+	}
+	if err := srv.Repo.CreateRefreshSession(ctx, user.ID, pair.RefreshJTI, time.Now().Add(auth.RefreshTokenTTL)); err != nil {
+		t.Fatalf("persist session: %v", err)
+	}
+
+	meWithToken := func() int {
+		resp, _ := doJSON(t, ts.Client(), ts.URL+"/api/v1/me", http.MethodGet, "", map[string]string{
+			"Authorization": "Bearer " + pair.AccessToken,
+		})
+		return resp.StatusCode
+	}
+	if got := meWithToken(); got != http.StatusOK {
+		t.Fatalf("/api/v1/me before logout = %d, want 200", got)
+	}
+
+	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/auth/logout", nil)
+	if err != nil {
+		t.Fatalf("logout request: %v", err)
+	}
+	req.AddCookie(&http.Cookie{Name: auth.AccessCookieName, Value: pair.AccessToken, Path: "/"})   //nolint:gosec // test fixture
+	req.AddCookie(&http.Cookie{Name: auth.RefreshCookieName, Value: pair.RefreshToken, Path: "/"}) //nolint:gosec // test fixture
+	req.AddCookie(&http.Cookie{Name: security.CSRFCookieName, Value: csrf, Path: "/"})             //nolint:gosec // test fixture
+	req.Header.Set("X-CSRFToken", csrf)
+	logoutClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := logoutClient.Do(req)
+	if err != nil {
+		t.Fatalf("logout: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("logout status = %d, want 302", resp.StatusCode)
+	}
+
+	// The cookie is cleared, but a previously stolen access token must also fail.
+	if got := meWithToken(); got != http.StatusUnauthorized {
+		t.Fatalf("/api/v1/me after logout = %d, want 401", got)
 	}
 }

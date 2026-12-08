@@ -16,21 +16,27 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
 	"github.com/muriloscolari/attendancemanager/api/internal/security"
 )
 
-func noRedirectClient(t *testing.T, tsURL string, userID int64, csrf string) *http.Client {
+func noRedirectClient(t *testing.T, srv *Server, tsURL string, userID int64, csrf string) *http.Client {
 	t.Helper()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatalf("cookie jar: %v", err)
 	}
 	base, _ := url.Parse(tsURL)
-	pair, err := auth.GenerateTokenPair(strings.Repeat("k", 32), userID, "owner")
+	pair, err := auth.GenerateTokenPair(srv.Cfg.SecretKey, userID, "owner")
 	if err != nil {
 		t.Fatalf("token pair: %v", err)
+	}
+	// Access tokens are bound to their refresh session, so the fixture must
+	// persist the session just like a real login would.
+	if err := srv.Repo.CreateRefreshSession(context.Background(), userID, pair.RefreshJTI, time.Now().Add(auth.RefreshTokenTTL)); err != nil {
+		t.Fatalf("persist refresh session: %v", err)
 	}
 	jar.SetCookies(base, []*http.Cookie{ //nolint:gosec // test fixture
 		{Name: auth.AccessCookieName, Value: pair.AccessToken, Path: "/"},   //nolint:gosec // test fixture
@@ -80,7 +86,7 @@ func TestSSRPartyFlow(t *testing.T) {
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	client := noRedirectClient(t, ts.URL, owner.ID, csrf)
+	client := noRedirectClient(t, srv, ts.URL, owner.ID, csrf)
 
 	// Land on the dashboard and create a party.
 	for _, path := range []string{"/about", "/dashboard", "/my_invitations", "/complete_profile"} {
@@ -278,7 +284,7 @@ func TestLogoUploadAndMapsLink(t *testing.T) {
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
-	client := noRedirectClient(t, ts.URL, owner.ID, csrf)
+	client := noRedirectClient(t, srv, ts.URL, owner.ID, csrf)
 
 	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
 	for x := 0; x < 32; x++ {

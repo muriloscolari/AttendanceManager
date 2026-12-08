@@ -1419,6 +1419,21 @@ func (r *Repo) RevokeRefreshSession(ctx context.Context, userID int64, tokenID s
 	return err
 }
 
+// IsRefreshSessionActive reports whether the session bound to an access token
+// is still valid. It lets the auth middleware reject access tokens immediately
+// after logout or refresh rotation instead of waiting for their TTL to expire.
+func (r *Repo) IsRefreshSessionActive(ctx context.Context, userID int64, tokenID string) (bool, error) {
+	const q = `SELECT EXISTS(
+		SELECT 1 FROM refresh_session
+		WHERE user_id = $1 AND token_id = $2 AND revoked_at IS NULL AND expires_at > NOW()
+	)`
+	var active bool
+	if err := r.pool.QueryRow(ctx, q, userID, tokenID).Scan(&active); err != nil {
+		return false, err
+	}
+	return active, nil
+}
+
 func (r *Repo) RevokeAllUserSessions(ctx context.Context, userID int64) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE refresh_session SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
