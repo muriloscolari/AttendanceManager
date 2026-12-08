@@ -706,6 +706,7 @@ func (r *Repo) ListGuestsPaginated(ctx context.Context, partyID int64, page, per
 		"entered":        "g.entered",
 		"check_in_time":  "g.check_in_time",
 		"added_by":       "COALESCE(NULLIF(TRIM(COALESCE(au.first_name, '') || ' ' || COALESCE(au.last_name, '')), ''), au.username)",
+		"purchased_by":   "COALESCE(NULLIF(TRIM(COALESCE(pu.first_name, '') || ' ' || COALESCE(pu.last_name, '')), ''), pu.username, '')",
 		"payment_status": "g.payment_status",
 	}
 	col, ok := sortMap[sortBy]

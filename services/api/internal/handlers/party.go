@@ -114,9 +114,24 @@ func (s *Server) handlePartyManager(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pm := partyToMap(*party)
+	ownerName := ""
+	if ownerUser, uErr := s.Repo.GetUserByID(r.Context(), party.UserID); uErr == nil && ownerUser != nil {
+		ownerName = ownerUser.DisplayName()
+	}
 	ownerAcc, err := s.Repo.GetMercadoPagoAccountByUserID(r.Context(), party.UserID)
 	ownerHasMP := err == nil && ownerAcc != nil && ownerAcc.IsActive
+	mpOwnerLabel := ""
+	if ownerHasMP {
+		if ownerAcc.MPNickname != nil && *ownerAcc.MPNickname != "" {
+			mpOwnerLabel = *ownerAcc.MPNickname
+		} else if ownerAcc.MPEmail != nil && *ownerAcc.MPEmail != "" {
+			mpOwnerLabel = *ownerAcc.MPEmail
+		} else {
+			mpOwnerLabel = ownerAcc.MPUserID
+		}
+	}
 	pm["owner"] = map[string]any{
+		"username":               ownerName,
 		"has_active_mercadopago": ownerHasMP,
 	}
 	if maxGuests, used, capErr := s.Repo.GuestCapacity(r.Context(), party.ID); capErr == nil {
@@ -135,6 +150,7 @@ func (s *Server) handlePartyManager(w http.ResponseWriter, r *http.Request) {
 		"hide_mobile_scanner":     true,
 		"active_payment_provider": s.Cfg.PaymentProvider,
 		"mp_configured":           s.MercadoPago != nil && s.MercadoPago.IsOAuthConfigured(),
+		"mp_owner_label":          mpOwnerLabel,
 	})
 }
 
@@ -770,7 +786,8 @@ func (s *Server) handleToggleEntryManually(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Erro interno"})
 		return
 	}
-	if !existing.Entered && existing.PaymentStatus != "paid" && existing.PaymentStatus != "not_applicable" && party.TicketPriceCents > 0 {
+	isPaidTicket := party.TicketPriceCents > 0 || (existing.PurchasePriceCents != nil && *existing.PurchasePriceCents > 0)
+	if !existing.Entered && existing.PaymentStatus != "paid" && existing.PaymentStatus != "not_applicable" && isPaidTicket {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Ingresso ainda não foi pago."})
 		return
 	}
