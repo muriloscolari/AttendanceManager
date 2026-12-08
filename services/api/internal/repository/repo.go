@@ -901,6 +901,49 @@ func (r *Repo) UpdateGuestPaymentCharge(ctx context.Context, guestID int64, name
 	return err
 }
 
+// UpdateGuestPaymentChargeWithCapacity atomically verifies party capacity if the
+// guest row does not currently occupy a capacity slot (e.g. failed or expired Pix).
+func (r *Repo) UpdateGuestPaymentChargeWithCapacity(ctx context.Context, partyID, guestID int64, name, status string, p PaymentChargeParams) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var curStatus string
+		var curExpires *time.Time
+		err := tx.QueryRow(ctx, `
+			SELECT payment_status, pix_expires_at
+			FROM guest
+			WHERE id = $1 AND party_id = $2
+			FOR UPDATE`, guestID, partyID).Scan(&curStatus, &curExpires)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		occupiesSlot := curStatus != "failed" && curStatus != "refunded" &&
+			!((curStatus == "pending" || curStatus == "pending_owner_invite") && curExpires != nil && !time.Now().UTC().Before(*curExpires))
+		if !occupiesSlot {
+			if err := r.checkCapacityTx(ctx, tx, partyID, 1); err != nil {
+				return err
+			}
+		}
+
+		const q = `
+			UPDATE guest
+			SET name = $1, payment_status = $2, payment_provider = $3, payment_charge_id = $4,
+				payment_token = COALESCE(payment_token, $5),
+				pix_qr_code_filename = $6, pix_emv_code = $7, pix_created_at = NOW(),
+				pix_expires_at = $8, payment_ticket_url = $9, payment_idempotency_key = $10,
+				purchase_price = $11, purchase_price_cents = $12
+			WHERE id = $13 AND party_id = $14`
+		_, err = tx.Exec(ctx, q,
+			name, status, p.Provider, p.ChargeID, nullIfEmpty(p.PaymentToken),
+			p.QRFilename, p.EMVCode, p.ExpiresAt, p.TicketURL, p.IdempotencyKey,
+			float64(p.PriceCents)/100.0, p.PriceCents, guestID, partyID,
+		)
+		return err
+	})
+}
+
 func (r *Repo) MarkGuestPaid(ctx context.Context, guestID int64, fallbackPriceCents int64) (bool, error) {
 	const q = `
 		UPDATE guest

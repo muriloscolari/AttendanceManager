@@ -775,6 +775,14 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if guest.PaymentStatus == "failed" || isPixExpired(*guest) {
+		if maxGuests, used, capErr := s.Repo.GuestCapacity(r.Context(), party.ID); capErr == nil && maxGuests != nil && used >= *maxGuests {
+			web.AddFlash(w, "warning", "Este evento atingiu a capacidade máxima de convidados.", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+			return
+		}
+	}
+
 	providerName := guest.PaymentProvider
 	if providerName == "" {
 		providerName = s.Cfg.PaymentProvider
@@ -880,7 +888,12 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 				_ = s.Storage.Delete(r.Context(), s.Cfg.PaymentQRCodesFolder+"/"+filepath.Base(*guest.PixQRCodeFilename))
 			}
 			params.QRFilename = qrFile
-			if err := s.Repo.UpdateGuestPaymentCharge(r.Context(), guest.ID, guest.Name, "pending_owner_invite", params); err != nil {
+			if err := s.Repo.UpdateGuestPaymentChargeWithCapacity(r.Context(), party.ID, guest.ID, guest.Name, "pending_owner_invite", params); err != nil {
+				if errors.Is(err, repository.ErrCapacityExceeded) {
+					web.AddFlash(w, "warning", "Este evento atingiu a capacidade máxima de convidados.", s.Cfg.SessionCookieSecure)
+					http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+					return
+				}
 				http.Error(w, "Erro ao atualizar cobrança", http.StatusInternalServerError)
 				return
 			}
@@ -947,7 +960,12 @@ func (s *Server) handleBuyTicketOwnerInvite(w http.ResponseWriter, r *http.Reque
 		_ = s.Storage.Delete(r.Context(), s.Cfg.PaymentQRCodesFolder+"/"+filepath.Base(*guest.PixQRCodeFilename))
 	}
 	params.QRFilename = qrFile
-	if err := s.Repo.UpdateGuestPaymentCharge(r.Context(), guest.ID, guest.Name, "pending_owner_invite", params); err != nil {
+	if err := s.Repo.UpdateGuestPaymentChargeWithCapacity(r.Context(), party.ID, guest.ID, guest.Name, "pending_owner_invite", params); err != nil {
+		if errors.Is(err, repository.ErrCapacityExceeded) {
+			web.AddFlash(w, "warning", "Este evento atingiu a capacidade máxima de convidados.", s.Cfg.SessionCookieSecure)
+			http.Redirect(w, r, "/p/"+party.ShareableLinkID, http.StatusFound) //nolint:gosec // fixed or sanitized redirect target
+			return
+		}
 		http.Error(w, "Erro ao atualizar cobrança", http.StatusInternalServerError)
 		return
 	}

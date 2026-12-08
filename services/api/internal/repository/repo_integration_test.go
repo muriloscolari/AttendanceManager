@@ -542,3 +542,50 @@ func TestVerifyAndConsumeEmailCodeLocksOutAfterFiveAttempts(t *testing.T) {
 		t.Fatalf("locked out: expected ErrCodeTooMany even with valid code, got %v", err)
 	}
 }
+
+func TestUpdateGuestPaymentChargeWithCapacityBlocksExpiredReactivationWhenFull(t *testing.T) {
+	repo := testRepo(t)
+	ctx := context.Background()
+
+	owner, err := repo.CreateUser(ctx, "Cap", "Owner", "capowner@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	party, err := repo.CreateParty(ctx, "SoldOutParty", owner.ID)
+	if err != nil {
+		t.Fatalf("create party: %v", err)
+	}
+	max1 := 1
+	if err := repo.UpdatePartyDetails(ctx, party.ID, party.Name, nil, nil, 1000, true, nil, nil, &max1); err != nil {
+		t.Fatalf("update party: %v", err)
+	}
+
+	inviteGuest, err := repo.CreatePendingOwnerInviteGuestWithCapacity(ctx, party.ID, owner.ID, "Invitee", "mercadopago", "tok-init", 1000)
+	if err != nil {
+		t.Fatalf("create owner invite guest: %v", err)
+	}
+	// Mark the owner-invite guest failed (releasing the single capacity slot).
+	if err := repo.MarkGuestPaymentFailed(ctx, inviteGuest.ID); err != nil {
+		t.Fatalf("mark failed: %v", err)
+	}
+	// Another guest takes the single slot.
+	if _, err := repo.CreateFreeGuestWithCapacity(ctx, party.ID, owner.ID, "Occupant", nil, "paid", 1000); err != nil {
+		t.Fatalf("create occupant: %v", err)
+	}
+
+	exp := time.Now().UTC().Add(30 * time.Minute)
+	idem := "idem-reactivate"
+	err = repo.UpdateGuestPaymentChargeWithCapacity(ctx, party.ID, inviteGuest.ID, "Invitee", "pending_owner_invite", PaymentChargeParams{
+		Provider:       "mercadopago",
+		ChargeID:       "ch-reactivate",
+		PaymentToken:   "tok-reactivate",
+		QRFilename:     "qr.png",
+		EMVCode:        "000201",
+		ExpiresAt:      &exp,
+		IdempotencyKey: &idem,
+		PriceCents:     1000,
+	})
+	if !errors.Is(err, ErrCapacityExceeded) {
+		t.Fatalf("expected ErrCapacityExceeded when reactivating failed guest on full party, got %v", err)
+	}
+}
