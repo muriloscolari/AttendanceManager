@@ -131,6 +131,24 @@ func TestGuestCheckoutMixedCartCouponEmailAndAntiHijack(t *testing.T) {
 		t.Fatalf("create coupon: %d %s", resp.StatusCode, body)
 	}
 
+	// 2b. Collaborator must receive 403 Forbidden on tier/coupon APIs (owner-only).
+	collab, _ := srv.Repo.CreateUser(ctx, "Collab", "User", "collab@example.com", "hash")
+	if _, err := srv.Repo.AddCollaborator(ctx, party.ID, collab.ID); err != nil {
+		t.Fatalf("add collaborator: %v", err)
+	}
+	collabCSRF := security.GenerateCSRFToken(srv.Cfg.SecretKey)
+	collabClient := noRedirectClient(t, ts.URL, collab.ID, collabCSRF)
+	cResp, _ := doJSON(t, collabClient, ts.URL+"/party/api/"+strconv.FormatInt(party.ID, 10)+"/coupons", http.MethodPost,
+		`{"code":"FREE100","discount_type":"percent","discount_value":100}`, map[string]string{"X-CSRFToken": collabCSRF})
+	if cResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for collaborator creating coupon, got %d", cResp.StatusCode)
+	}
+	tResp, _ := doJSON(t, collabClient, ts.URL+"/party/api/"+strconv.FormatInt(party.ID, 10)+"/tiers", http.MethodPost,
+		`{"name":"FreeTier","price_brl":"0,00"}`, map[string]string{"X-CSRFToken": collabCSRF})
+	if tResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for collaborator creating tier, got %d", tResp.StatusCode)
+	}
+
 	// 3. Anonymous guest client validates coupon via AJAX.
 	jar, _ := cookiejar.New(nil)
 	guestClient := &http.Client{

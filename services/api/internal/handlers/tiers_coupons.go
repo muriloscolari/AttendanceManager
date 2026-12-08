@@ -121,8 +121,20 @@ func (s *Server) buildTierFromInput(partyID int64, in tierInput) (models.TicketT
 	}, ""
 }
 
+func (s *Server) loadOwnedParty(w http.ResponseWriter, r *http.Request) (*models.Party, *models.User, bool) {
+	party, user, ok := s.loadAuthorizedParty(w, r, true)
+	if !ok {
+		return nil, nil, false
+	}
+	if user == nil || party.UserID != user.ID {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Apenas o dono do evento pode gerenciar lotes e cupons."})
+		return nil, nil, false
+	}
+	return party, user, true
+}
+
 func (s *Server) handleListTiers(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
@@ -138,7 +150,7 @@ func (s *Server) handleListTiers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateTier(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
@@ -165,7 +177,7 @@ func (s *Server) handleCreateTier(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateTier(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
@@ -202,7 +214,7 @@ func (s *Server) handleUpdateTier(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteTier(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
@@ -302,7 +314,7 @@ func (s *Server) buildCouponFromInput(partyID int64, in couponInput) (models.Pro
 }
 
 func (s *Server) handleListCoupons(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
@@ -318,7 +330,7 @@ func (s *Server) handleListCoupons(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateCoupon(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
@@ -349,7 +361,7 @@ func (s *Server) handleCreateCoupon(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateCoupon(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
@@ -386,7 +398,7 @@ func (s *Server) handleUpdateCoupon(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteCoupon(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
@@ -408,7 +420,7 @@ func (s *Server) handleDeleteCoupon(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCouponStats(w http.ResponseWriter, r *http.Request) {
-	party, _, ok := s.loadAuthorizedParty(w, r, true)
+	party, _, ok := s.loadOwnedParty(w, r)
 	if !ok {
 		return
 	}
