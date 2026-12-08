@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -60,10 +61,10 @@ func parsePriceCentsInput(cents *int64, brl string) (int64, error) {
 		clean = strings.ReplaceAll(clean, ",", ".")
 	}
 	val, err := strconv.ParseFloat(clean, 64)
-	if err != nil || val < 0 {
+	if err != nil || math.IsNaN(val) || math.IsInf(val, 0) || val < 0 || val > 10_000_000 {
 		return 0, errors.New("preço inválido")
 	}
-	return int64(val*100 + 0.5), nil
+	return int64(math.Round(val * 100)), nil
 }
 
 func (s *Server) buildTierFromInput(partyID int64, in tierInput) (models.TicketTier, string) {

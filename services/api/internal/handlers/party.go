@@ -270,7 +270,7 @@ func (s *Server) handleUpdatePartyDetails(w http.ResponseWriter, r *http.Request
 		priceStr = strings.ReplaceAll(fmt.Sprintf("%v", v), ",", ".")
 	}
 	priceFloat, err := strconv.ParseFloat(priceStr, 64)
-	if err != nil || priceFloat < 0 || math.IsNaN(priceFloat) || math.IsInf(priceFloat, 0) {
+	if err != nil || priceFloat < 0 || priceFloat > 10_000_000 || math.IsNaN(priceFloat) || math.IsInf(priceFloat, 0) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Preço do ingresso inválido. Use um número (ex: 50.00)."})
 		return
 	}

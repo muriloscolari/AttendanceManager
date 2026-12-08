@@ -136,10 +136,10 @@ func parseMixedCartSubmission(
 		if qty == 0 {
 			continue
 		}
-		totalQty += qty
-		if totalQty > maxTicketsPerOrder {
+		if qty > maxTicketsPerOrder || totalQty > maxTicketsPerOrder-qty {
 			return nil, fmt.Sprintf("Máximo de %d ingressos por compra.", maxTicketsPerOrder)
 		}
+		totalQty += qty
 		names := make([]string, 0, qty)
 		for i := 1; i <= qty; i++ {
 			name := strings.TrimSpace(r.FormValue(fmt.Sprintf("tier_%d_guest_name_%d", t.ID, i)))
@@ -207,6 +207,9 @@ func (s *Server) handleValidateCoupon(w http.ResponseWriter, r *http.Request) {
 		if q < 0 {
 			q = 0
 		}
+		if q > maxTicketsPerOrder {
+			q = maxTicketsPerOrder
+		}
 		legacySubtotal = party.TicketPriceCents * int64(q)
 		subtotalCents = legacySubtotal
 	} else {
@@ -214,8 +217,12 @@ func (s *Server) handleValidateCoupon(w http.ResponseWriter, r *http.Request) {
 			if it.Quantity <= 0 {
 				continue
 			}
+			q := it.Quantity
+			if q > maxTicketsPerOrder {
+				q = maxTicketsPerOrder
+			}
 			if t, ok := tierMap[it.TierID]; ok {
-				sub := t.PriceCents * int64(it.Quantity)
+				sub := t.PriceCents * int64(q)
 				subtotalByTier[it.TierID] += sub
 				subtotalCents += sub
 			}
