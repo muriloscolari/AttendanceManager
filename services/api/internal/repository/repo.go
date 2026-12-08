@@ -919,8 +919,9 @@ func (r *Repo) UpdateGuestPaymentChargeWithCapacity(ctx context.Context, partyID
 			return err
 		}
 
-		occupiesSlot := curStatus != "failed" && curStatus != "refunded" &&
-			!((curStatus == "pending" || curStatus == "pending_owner_invite") && curExpires != nil && !time.Now().UTC().Before(*curExpires))
+		isExpiredPending := (curStatus == "pending" || curStatus == "pending_owner_invite") &&
+			curExpires != nil && !time.Now().UTC().Before(*curExpires)
+		occupiesSlot := curStatus != "failed" && curStatus != "refunded" && !isExpiredPending
 		if !occupiesSlot {
 			if err := r.checkCapacityTx(ctx, tx, partyID, 1); err != nil {
 				return err

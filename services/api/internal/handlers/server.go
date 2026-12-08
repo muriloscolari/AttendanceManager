@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"golang.org/x/sync/singleflight"
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
 	"github.com/muriloscolari/attendancemanager/api/internal/config"
 	"github.com/muriloscolari/attendancemanager/api/internal/mailer"
@@ -20,19 +19,20 @@ import (
 	"github.com/muriloscolari/attendancemanager/api/internal/security"
 	"github.com/muriloscolari/attendancemanager/api/internal/storage"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
+	"golang.org/x/sync/singleflight"
 )
 
 type Server struct {
-	Cfg         config.Config
-	Repo        *repository.Repo
-	Storage     *storage.Service
-	Media       *mediaclient.Client
-	Abacate     *payment.AbacateClient
-	MercadoPago *payment.MercadoPagoClient
-	Turnstile   *security.TurnstileVerifier
-	GoogleOAuth *auth.GoogleOAuthClient
-	Mailer      mailer.Sender
-	Renderer    *web.Renderer
+	Cfg            config.Config
+	Repo           *repository.Repo
+	Storage        *storage.Service
+	Media          *mediaclient.Client
+	Abacate        *payment.AbacateClient
+	MercadoPago    *payment.MercadoPagoClient
+	Turnstile      *security.TurnstileVerifier
+	GoogleOAuth    *auth.GoogleOAuthClient
+	Mailer         mailer.Sender
+	Renderer       *web.Renderer
 	StaticFS       fs.FS
 	BRLoc          *time.Location
 	mpRefreshGroup singleflight.Group
