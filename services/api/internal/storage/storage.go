@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"container/list"
 	"context"
 	"errors"
 	"fmt"
@@ -37,6 +38,7 @@ const (
 type cacheEntry struct {
 	data        []byte
 	contentType string
+	elem        *list.Element
 }
 
 type Service struct {
@@ -47,15 +49,16 @@ type Service struct {
 
 	mu         sync.RWMutex
 	cache      map[string]cacheEntry
-	cacheOrder []string
+	cacheOrder *list.List
 	cacheBytes int64
 }
 
 func New(ctx context.Context, cfg config.Config) (*Service, error) {
 	s := &Service{
-		bucket:   cfg.B2BucketName,
-		basePath: cfg.StorageBasePath,
-		cache:    make(map[string]cacheEntry),
+		bucket:     cfg.B2BucketName,
+		basePath:   cfg.StorageBasePath,
+		cache:      make(map[string]cacheEntry),
+		cacheOrder: list.New(),
 	}
 
 	_ = os.MkdirAll(filepath.Join(cfg.StorageBasePath, cfg.PartyLogosFolder), 0o750)
@@ -264,17 +267,31 @@ func (s *Service) cacheSet(key string, data []byte, contentType string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.cache == nil {
+		s.cache = make(map[string]cacheEntry)
+	}
+	if s.cacheOrder == nil {
+		s.cacheOrder = list.New()
+	}
+	var elem *list.Element
 	if old, exists := s.cache[key]; exists {
 		s.cacheBytes -= int64(len(old.data))
+		elem = old.elem
+		if elem != nil {
+			s.cacheOrder.MoveToBack(elem)
+		} else {
+			elem = s.cacheOrder.PushBack(key)
+		}
 	} else {
-		s.cacheOrder = append(s.cacheOrder, key)
+		elem = s.cacheOrder.PushBack(key)
 	}
-	s.cache[key] = cacheEntry{data: data, contentType: contentType}
+	s.cache[key] = cacheEntry{data: data, contentType: contentType, elem: elem}
 	s.cacheBytes += size
 
-	for (s.cacheBytes > maxCacheBytes || len(s.cache) > maxCacheItems) && len(s.cacheOrder) > 0 {
-		oldest := s.cacheOrder[0]
-		s.cacheOrder = s.cacheOrder[1:]
+	for (s.cacheBytes > maxCacheBytes || len(s.cache) > maxCacheItems) && s.cacheOrder.Len() > 0 {
+		front := s.cacheOrder.Front()
+		s.cacheOrder.Remove(front)
+		oldest, _ := front.Value.(string)
 		if entry, ok := s.cache[oldest]; ok {
 			s.cacheBytes -= int64(len(entry.data))
 			delete(s.cache, oldest)
@@ -287,6 +304,9 @@ func (s *Service) cacheDelete(key string) {
 	defer s.mu.Unlock()
 	if old, ok := s.cache[key]; ok {
 		s.cacheBytes -= int64(len(old.data))
+		if old.elem != nil && s.cacheOrder != nil {
+			s.cacheOrder.Remove(old.elem)
+		}
 		delete(s.cache, key)
 	}
 }

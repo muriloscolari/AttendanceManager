@@ -148,3 +148,23 @@ func TestCompressAndValidateImageRejectsDecompressionBomb(t *testing.T) {
 		t.Fatal("expected oversized dimensions to be rejected before decoding")
 	}
 }
+
+func TestCacheDeleteDoesNotLeakOrder(t *testing.T) {
+	svc, err := New(context.Background(), config.Config{
+		StorageBasePath:      t.TempDir(),
+		PartyLogosFolder:     "party_logos",
+		PaymentQRCodesFolder: "payment_qrcodes",
+	})
+	if err != nil {
+		t.Fatalf("new storage: %v", err)
+	}
+	for i := 0; i < 100; i++ {
+		k := "payment_qrcodes/qr_" + string(rune('a'+i%26)) + ".png"
+		svc.cacheSet(k, []byte("abc"), "image/png")
+		svc.cacheDelete(k)
+	}
+	if svc.cacheOrder.Len() != 0 || len(svc.cache) != 0 || svc.cacheBytes != 0 {
+		t.Fatalf("expected empty cache and order list, got len(order)=%d len(cache)=%d bytes=%d",
+			svc.cacheOrder.Len(), len(svc.cache), svc.cacheBytes)
+	}
+}
