@@ -170,8 +170,8 @@ func VerifyWebhookAuth(r *http.Request, rawBody []byte, secret string) bool {
 		digest := mac.Sum(nil)
 
 		candidate := strings.TrimSpace(sig)
-		if idx := strings.IndexByte(candidate, '='); idx != -1 {
-			candidate = strings.TrimSpace(candidate[idx+1:])
+		if strings.HasPrefix(strings.ToLower(candidate), "sha256=") {
+			candidate = strings.TrimSpace(candidate[len("sha256="):])
 		}
 		hexExpected := hex.EncodeToString(digest)
 		b64Expected := base64.StdEncoding.EncodeToString(digest)

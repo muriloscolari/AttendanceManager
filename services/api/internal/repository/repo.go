@@ -906,7 +906,7 @@ func (r *Repo) MarkGuestPaid(ctx context.Context, guestID int64, fallbackPriceCe
 		SET payment_status = 'paid',
 			purchase_price = COALESCE(purchase_price, $1),
 			purchase_price_cents = COALESCE(purchase_price_cents, $2)
-		WHERE id = $3 AND payment_status <> 'paid'
+		WHERE id = $3 AND payment_status NOT IN ('paid', 'refunded')
 		RETURNING id`
 	var id int64
 	err := r.pool.QueryRow(ctx, q, float64(fallbackPriceCents)/100.0, fallbackPriceCents, guestID).Scan(&id)
@@ -1144,7 +1144,7 @@ func (r *Repo) MarkTicketOrderPaid(ctx context.Context, orderID int64) (bool, er
 		var unitPrice int64
 		err := tx.QueryRow(ctx, `
 			UPDATE ticket_order SET payment_status = 'paid', paid_at = NOW()
-			WHERE id = $1 AND payment_status <> 'paid'
+			WHERE id = $1 AND payment_status NOT IN ('paid', 'refunded')
 			RETURNING unit_price_cents`, orderID).Scan(&unitPrice)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -1332,6 +1332,9 @@ func (r *Repo) RefreshMercadoPagoAccountWithLock(
 	}
 	if fnErr != nil {
 		return fnErr
+	}
+	if newAccessEnc == "" {
+		return nil
 	}
 
 	const upd = `

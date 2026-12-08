@@ -442,7 +442,7 @@ func (r *Repo) ClaimGuestOrdersForUser(ctx context.Context, userID int64, verifi
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			UPDATE ticket_order SET buyer_user_id = $1
-			WHERE buyer_user_id IS NULL AND lower(buyer_email) = $2
+			WHERE buyer_user_id IS NULL AND lower(buyer_email) = $2 AND payment_status IN ('paid', 'not_applicable')
 			RETURNING id`, userID, norm)
 		if err != nil {
 			return err
@@ -480,7 +480,7 @@ func (r *Repo) ClaimSingleOrderForUser(ctx context.Context, orderID, userID int6
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			UPDATE ticket_order SET buyer_user_id = $1
-			WHERE id = $2 AND buyer_user_id IS NULL`, userID, orderID)
+			WHERE id = $2 AND buyer_user_id IS NULL AND payment_status IN ('paid', 'not_applicable')`, userID, orderID)
 		if err != nil {
 			return err
 		}

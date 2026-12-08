@@ -184,6 +184,14 @@ func (s *Server) getValidMPAccessToken(ctx context.Context, account *models.Merc
 	}
 	var refreshedAccess string
 	err := s.Repo.RefreshMercadoPagoAccountWithLock(ctx, account.ID, func(locked *models.MercadoPagoAccount) (string, string, time.Time, *string, *bool, bool, error) {
+		if (!forceRefresh && locked.TokenExpiresAt.UTC().After(time.Now().UTC().Add(7*24*time.Hour))) ||
+			(forceRefresh && locked.AccessTokenEncrypted != account.AccessTokenEncrypted) {
+			dec, decErr := security.DecryptSecret(s.Cfg.TokenEncryptionKey, locked.AccessTokenEncrypted)
+			if decErr == nil {
+				refreshedAccess = dec
+				return "", "", time.Time{}, nil, nil, false, nil
+			}
+		}
 		currentRefresh, decErr := security.DecryptSecret(s.Cfg.TokenEncryptionKey, locked.RefreshTokenEncrypted)
 		if decErr != nil {
 			return "", "", time.Time{}, nil, nil, false, decErr
