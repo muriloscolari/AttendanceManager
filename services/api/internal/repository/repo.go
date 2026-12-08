@@ -1300,6 +1300,31 @@ func (r *Repo) GetMercadoPagoAccountByUserID(ctx context.Context, userID int64) 
 	return scanMPAccount(r.pool.QueryRow(ctx, q, userID))
 }
 
+func (r *Repo) GetMercadoPagoAccountByID(ctx context.Context, accountID int64) (*models.MercadoPagoAccount, error) {
+	q := fmt.Sprintf(`SELECT %s FROM mercado_pago_account WHERE id = $1`, mpAccountCols)
+	return scanMPAccount(r.pool.QueryRow(ctx, q, accountID))
+}
+
+func (r *Repo) DeactivateMercadoPagoAccountByID(ctx context.Context, accountID int64) error {
+	_, err := r.pool.Exec(ctx, `UPDATE mercado_pago_account SET is_active = FALSE, updated_at = NOW() WHERE id = $1`, accountID)
+	return err
+}
+
+func (r *Repo) UpdateMercadoPagoTokens(ctx context.Context, accountID int64, accessEnc, refreshEnc string, expiresAt time.Time, scope *string, liveMode *bool) error {
+	const upd = `
+		UPDATE mercado_pago_account
+		SET access_token_encrypted = $1,
+			refresh_token_encrypted = $2,
+			token_expires_at = $3,
+			scope = COALESCE($4, scope),
+			live_mode = COALESCE($5, live_mode),
+			is_active = TRUE,
+			updated_at = NOW()
+		WHERE id = $6`
+	_, err := r.pool.Exec(ctx, upd, accessEnc, refreshEnc, expiresAt, scope, liveMode, accountID)
+	return err
+}
+
 func (r *Repo) GetMercadoPagoAccountByMPUserID(ctx context.Context, mpUserID string) (*models.MercadoPagoAccount, error) {
 	q := fmt.Sprintf(`SELECT %s FROM mercado_pago_account WHERE mp_user_id = $1`, mpAccountCols)
 	return scanMPAccount(r.pool.QueryRow(ctx, q, mpUserID))

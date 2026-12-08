@@ -182,24 +182,30 @@ func (s *Server) getValidMPAccessToken(ctx context.Context, account *models.Merc
 	if !forceRefresh && account.TokenExpiresAt.UTC().After(time.Now().UTC().Add(7*24*time.Hour)) {
 		return security.DecryptSecret(s.Cfg.TokenEncryptionKey, account.AccessTokenEncrypted)
 	}
-	var refreshedAccess string
-	err := s.Repo.RefreshMercadoPagoAccountWithLock(ctx, account.ID, func(locked *models.MercadoPagoAccount) (string, string, time.Time, *string, *bool, bool, error) {
-		if (!forceRefresh && locked.TokenExpiresAt.UTC().After(time.Now().UTC().Add(7*24*time.Hour))) ||
-			(forceRefresh && locked.AccessTokenEncrypted != account.AccessTokenEncrypted) {
-			dec, decErr := security.DecryptSecret(s.Cfg.TokenEncryptionKey, locked.AccessTokenEncrypted)
-			if decErr == nil {
-				refreshedAccess = dec
-				return "", "", time.Time{}, nil, nil, false, nil
-			}
+	res, err, _ := s.mpRefreshGroup.Do(strconv.FormatInt(account.ID, 10), func() (any, error) {
+		// Re-check latest persisted state without holding a DB transaction or row lock across HTTP I/O.
+		latest, getErr := s.Repo.GetMercadoPagoAccountByID(ctx, account.ID)
+		if getErr != nil {
+			return "", getErr
 		}
-		currentRefresh, decErr := security.DecryptSecret(s.Cfg.TokenEncryptionKey, locked.RefreshTokenEncrypted)
+		if !latest.IsActive {
+			return "", repository.ErrNotFound
+		}
+		if (!forceRefresh && latest.TokenExpiresAt.UTC().After(time.Now().UTC().Add(7*24*time.Hour))) ||
+			(forceRefresh && latest.AccessTokenEncrypted != account.AccessTokenEncrypted) {
+			return security.DecryptSecret(s.Cfg.TokenEncryptionKey, latest.AccessTokenEncrypted)
+		}
+
+		currentRefresh, decErr := security.DecryptSecret(s.Cfg.TokenEncryptionKey, latest.RefreshTokenEncrypted)
 		if decErr != nil {
-			return "", "", time.Time{}, nil, nil, false, decErr
+			return "", decErr
 		}
 		tok, statusCode, refErr := s.MercadoPago.RefreshToken(ctx, currentRefresh)
 		if refErr != nil {
-			revoke := statusCode == http.StatusBadRequest || statusCode == http.StatusUnauthorized
-			return "", "", time.Time{}, nil, nil, revoke, refErr
+			if statusCode == http.StatusBadRequest || statusCode == http.StatusUnauthorized {
+				_ = s.Repo.DeactivateMercadoPagoAccountByID(ctx, latest.ID)
+			}
+			return "", refErr
 		}
 		newRefresh := tok.RefreshToken
 		if newRefresh == "" {
@@ -207,11 +213,11 @@ func (s *Server) getValidMPAccessToken(ctx context.Context, account *models.Merc
 		}
 		encAccess, err1 := security.EncryptSecret(s.Cfg.TokenEncryptionKey, tok.AccessToken)
 		if err1 != nil {
-			return "", "", time.Time{}, nil, nil, false, err1
+			return "", err1
 		}
 		encRefresh, err2 := security.EncryptSecret(s.Cfg.TokenEncryptionKey, newRefresh)
 		if err2 != nil {
-			return "", "", time.Time{}, nil, nil, false, err2
+			return "", err2
 		}
 		expiresIn := tok.ExpiresIn
 		if expiresIn <= 0 {
@@ -222,8 +228,11 @@ func (s *Server) getValidMPAccessToken(ctx context.Context, account *models.Merc
 			sc := tok.Scope
 			scopePtr = &sc
 		}
-		refreshedAccess = tok.AccessToken
-		return encAccess, encRefresh, time.Now().UTC().Add(time.Duration(expiresIn) * time.Second), scopePtr, tok.LiveMode, false, nil
+		expiresAt := time.Now().UTC().Add(time.Duration(expiresIn) * time.Second)
+		if updErr := s.Repo.UpdateMercadoPagoTokens(ctx, latest.ID, encAccess, encRefresh, expiresAt, scopePtr, tok.LiveMode); updErr != nil {
+			return "", updErr
+		}
+		return tok.AccessToken, nil
 	})
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -231,6 +240,7 @@ func (s *Server) getValidMPAccessToken(ctx context.Context, account *models.Merc
 		}
 		return "", err
 	}
+	refreshedAccess, _ := res.(string)
 	return refreshedAccess, nil
 }
 

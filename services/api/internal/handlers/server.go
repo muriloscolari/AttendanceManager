@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"golang.org/x/sync/singleflight"
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
 	"github.com/muriloscolari/attendancemanager/api/internal/config"
 	"github.com/muriloscolari/attendancemanager/api/internal/mailer"
@@ -32,8 +33,9 @@ type Server struct {
 	GoogleOAuth *auth.GoogleOAuthClient
 	Mailer      mailer.Sender
 	Renderer    *web.Renderer
-	StaticFS    fs.FS
-	BRLoc       *time.Location
+	StaticFS       fs.FS
+	BRLoc          *time.Location
+	mpRefreshGroup singleflight.Group
 }
 
 func NewServer(
@@ -74,6 +76,7 @@ func (s *Server) Router() http.Handler {
 	paymentLimiter := security.NewRateLimiter(20, 20)
 	scannerLimiter := security.NewRateLimiter(60, 30)
 	qrLimiter := security.NewRateLimiter(60, 30)
+	pollingLimiter := security.NewRateLimiter(60, 30)
 	r.Use(security.RealIPMiddleware(s.Cfg.TrustProxyCount))
 	r.Use(middleware.Recoverer)
 	r.Use(security.SecurityHeadersMiddleware)
@@ -167,9 +170,9 @@ func (s *Server) Router() http.Handler {
 	r.With(paymentLimiter.Middleware).Post("/show_ticket_order/{orderToken}/resend_email", s.handleResendOrderEmail)
 	r.With(paymentLimiter.Middleware).HandleFunc("/tickets/recover", s.handleRecoverTickets)
 	r.With(auth.RequireAuthPage).Get("/tickets/claim/{orderToken}", s.handleClaimOrder)
-	r.Get("/payment/check_order_status/{orderToken}", s.handleCheckOrderStatus)
+	r.With(pollingLimiter.MiddlewareAll).Get("/payment/check_order_status/{orderToken}", s.handleCheckOrderStatus)
 	r.Get("/show_ticket_payment/{paymentToken}", s.handleShowTicketPayment)
-	r.Get("/payment/check_status/{paymentToken}", s.handleCheckPaymentStatus)
+	r.With(pollingLimiter.MiddlewareAll).Get("/payment/check_status/{paymentToken}", s.handleCheckPaymentStatus)
 	r.Post("/webhooks/abacatepay", s.handleAbacatepayWebhook)
 	r.Post("/webhooks/mercadopago", s.handleMercadoPagoWebhook)
 
