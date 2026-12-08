@@ -3,10 +3,13 @@
 
 {% block header_actions %}
     <span class="text-sm muted hidden sm:inline">Olá, {{ current_user.username }}</span>
-    <a href="/auth/logout" class="btn btn--ghost btn--sm">
-        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
-        <span class="hidden sm:inline">Sair</span>
-    </a>
+    <form method="POST" action="/auth/logout" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--ghost btn--sm">
+            <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+            <span class="hidden sm:inline">Sair</span>
+        </button>
+    </form>
 {% endblock %}
 
 {% block content %}

@@ -86,10 +86,13 @@
                 {% endif %}
                 {% block header_actions %}{% endblock %}
                 {% if is_authenticated and not is_dashboard %}
-                    <a href="/auth/logout" class="btn btn--ghost btn--sm">
-                        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
-                        <span class="hidden sm:inline">Sair</span>
-                    </a>
+                    <form method="POST" action="/auth/logout" class="inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn btn--ghost btn--sm">
+                            <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+                            <span class="hidden sm:inline">Sair</span>
+                        </button>
+                    </form>
                 {% endif %}
                 {% if not is_authenticated and not hide_mobile_scanner %}
                     <a href="/scanner" class="btn btn--card btn--sm sm:hidden">

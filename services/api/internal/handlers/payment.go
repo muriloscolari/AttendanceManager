@@ -651,7 +651,7 @@ func (s *Server) handleRegisterGuestForPayment(w http.ResponseWriter, r *http.Re
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "error", "message": "Erro ao salvar convidado."})
 			return
 		}
-		payLink := web.ExternalBaseURL(r) + "/buy_ticket/owner_invite/" + *g.PurchaseLinkID
+		payLink := s.Renderer.ExternalBaseURL(r) + "/buy_ticket/owner_invite/" + *g.PurchaseLinkID
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status":       "success",
 			"message":      fmt.Sprintf("Link de pagamento gerado para %s.", guestName),
@@ -719,7 +719,7 @@ func (s *Server) handleRegisterGuestForPayment(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	payLink := web.ExternalBaseURL(r) + "/buy_ticket/owner_invite/" + *g.PurchaseLinkID
+	payLink := s.Renderer.ExternalBaseURL(r) + "/buy_ticket/owner_invite/" + *g.PurchaseLinkID
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":       "success",
 		"message":      fmt.Sprintf("Link de pagamento gerado para %s.", guestName),

@@ -278,14 +278,14 @@ func (r *Renderer) Render(w http.ResponseWriter, req *http.Request, name string,
 	ctx["current_year"] = time.Now().In(r.brLoc).Year()
 	ctx["cache_bust"] = time.Now().Unix() % 1000
 	ctx["static_version"] = startupStaticVersion
-	ctx["external_base"] = ExternalBaseURL(req)
+	ctx["external_base"] = r.ExternalBaseURL(req)
 	ctx["current_path"] = req.URL.Path
 	if _, ok := ctx["flash_messages"]; !ok {
 		ctx["flash_messages"] = PopFlashes(w, req, r.cfg.SessionCookieSecure)
 	}
 	if _, ok := ctx["next_query"]; !ok {
-		if n := req.URL.Query().Get("next"); n != "" {
-			ctx["next_query"] = "?next=" + n
+		if safe := security.SafeRedirectTarget(req.URL.Query().Get("next"), req.Host, ""); safe != "" {
+			ctx["next_query"] = "?next=" + url.QueryEscape(safe)
 		} else {
 			ctx["next_query"] = ""
 		}
@@ -300,9 +300,21 @@ func (r *Renderer) Render(w http.ResponseWriter, req *http.Request, name string,
 	_, _ = w.Write([]byte(out))
 }
 
+func (r *Renderer) ExternalBaseURL(req *http.Request) string {
+	if r != nil && r.cfg.PublicBaseURL != "" {
+		return r.cfg.PublicBaseURL
+	}
+	trustProxy := r != nil && r.cfg.TrustProxyCount > 0
+	return externalBaseURL(req, trustProxy)
+}
+
 func ExternalBaseURL(r *http.Request) string {
+	return externalBaseURL(r, false)
+}
+
+func externalBaseURL(r *http.Request, trustProxy bool) string {
 	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+	if r.TLS != nil || (trustProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host

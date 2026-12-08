@@ -102,7 +102,7 @@ func (s *Server) Router() http.Handler {
 	r.With(authLimiter.Middleware).Get("/auth/google/login", s.handleGoogleLogin)
 	r.With(authLimiter.Middleware).Get("/auth/google/callback", s.handleGoogleCallback)
 	r.With(availabilityLimiter.Middleware).Post("/auth/email_availability", s.handleEmailAvailability)
-	r.With(auth.RequireAuthPage).Get("/auth/logout", s.handleLogout)
+	r.With(auth.RequireAuthPage).Post("/auth/logout", s.handleLogout)
 
 	// Public & Scanner routes
 	r.Get("/p/{shareableLinkID}", s.handlePublicPartyPage)
