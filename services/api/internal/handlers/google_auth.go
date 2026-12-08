@@ -252,6 +252,12 @@ func (s *Server) resolveGoogleUser(r *http.Request, info *auth.GoogleUserInfo) (
 			// Clear any pre-hijacked password/sessions created before email ownership was proven.
 			existing.PasswordHash = ""
 			_ = s.Repo.RevokeAllUserSessions(ctx, existing.ID)
+			// RevokeAllUserSessions bumps token_version, so the in-memory user is
+			// stale. Reload it before issuing tokens, otherwise the access token
+			// we hand out fails the token_version check on the very next request.
+			if reloaded, reloadErr := s.Repo.GetUserByID(ctx, existing.ID); reloadErr == nil {
+				existing = reloaded
+			}
 		}
 		sub := info.Sub
 		existing.GoogleSub = &sub

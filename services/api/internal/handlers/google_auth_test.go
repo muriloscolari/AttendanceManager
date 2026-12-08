@@ -203,7 +203,7 @@ func TestGoogleOAuthFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create unverified user: %v", err)
 	}
-	respPre, _ := runGoogleFlow("", auth.GoogleUserInfo{
+	respPre, preClient := runGoogleFlow("", auth.GoogleUserInfo{
 		Sub:           "google-sub-pre",
 		Email:         "prehijack@example.com",
 		EmailVerified: true,
@@ -213,6 +213,16 @@ func TestGoogleOAuthFlow(t *testing.T) {
 	_ = respPre.Body.Close()
 	if respPre.StatusCode != http.StatusFound || respPre.Header.Get("Location") != "/dashboard" {
 		t.Fatalf("expected redirect to /dashboard, got %d", respPre.StatusCode)
+	}
+	// Revoking the pre-hijack sessions bumps token_version; the tokens minted for
+	// this login must use the new version or the user is logged out immediately.
+	dashResp, err := preClient.Get(ts.URL + "/dashboard")
+	if err != nil {
+		t.Fatalf("GET /dashboard after Google link: %v", err)
+	}
+	_ = dashResp.Body.Close()
+	if dashResp.StatusCode != http.StatusOK {
+		t.Fatalf("Google login after revoking pre-hijack sessions must remain authenticated, got %d (Location=%s)", dashResp.StatusCode, dashResp.Header.Get("Location"))
 	}
 	afterPre, err := srv.Repo.GetUserByID(context.Background(), preUser.ID)
 	if err != nil || afterPre.PasswordHash != "" {
