@@ -78,6 +78,27 @@ func TestRateLimiterMiddlewareOnlyLimitsWrites(t *testing.T) {
 	}
 }
 
+func TestRateLimiterMiddlewareAllLimitsReads(t *testing.T) {
+	l := NewRateLimiter(60, 1)
+	handler := l.MiddlewareAll(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/scanner", nil)
+	req.RemoteAddr = "10.0.0.9:1234"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("first GET should pass, got %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("second GET should be limited, got %d", rec.Code)
+	}
+}
+
 func TestRateLimiterSeparatesKeys(t *testing.T) {
 	l := NewRateLimiter(60, 1)
 	if ok, _ := l.allow("a|/x"); !ok {

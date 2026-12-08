@@ -72,6 +72,7 @@ func (s *Server) Router() http.Handler {
 	authLimiter := security.NewRateLimiter(10, 10)
 	availabilityLimiter := security.NewRateLimiter(60, 30)
 	paymentLimiter := security.NewRateLimiter(20, 20)
+	scannerLimiter := security.NewRateLimiter(60, 30)
 	r.Use(security.RealIPMiddleware(s.Cfg.TrustProxyCount))
 	r.Use(middleware.Recoverer)
 	r.Use(security.SecurityHeadersMiddleware)
@@ -106,7 +107,8 @@ func (s *Server) Router() http.Handler {
 
 	// Public & Scanner routes
 	r.Get("/p/{shareableLinkID}", s.handlePublicPartyPage)
-	r.With(authLimiter.Middleware).HandleFunc("/scanner", s.handlePublicScanner)
+	r.With(authLimiter.Middleware).Post("/scanner", s.handlePublicScanner)
+	r.With(scannerLimiter.MiddlewareAll).Get("/scanner", s.handlePublicScanner)
 	r.Get("/scanner/forget", s.handleForgetScanner)
 
 	// Party routes

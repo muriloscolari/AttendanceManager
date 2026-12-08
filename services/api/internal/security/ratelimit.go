@@ -135,11 +135,23 @@ func routeKey(r *http.Request) string {
 
 // Middleware limits state-changing requests. Safe methods pass through.
 func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
+	return l.middleware(next, false)
+}
+
+// MiddlewareAll limits every method, including safe ones. Use it for pages
+// that are cheap to request in bulk and attractive to hammer.
+func (l *RateLimiter) MiddlewareAll(next http.Handler) http.Handler {
+	return l.middleware(next, true)
+}
+
+func (l *RateLimiter) middleware(next http.Handler, includeSafe bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet, http.MethodHead, http.MethodOptions:
-			next.ServeHTTP(w, r)
-			return
+		if !includeSafe {
+			switch r.Method {
+			case http.MethodGet, http.MethodHead, http.MethodOptions:
+				next.ServeHTTP(w, r)
+				return
+			}
 		}
 
 		key := clientIP(r) + "|" + routeKey(r)
