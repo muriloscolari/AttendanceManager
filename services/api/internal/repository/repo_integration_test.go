@@ -504,3 +504,29 @@ func TestDeletePartyCascadesGuestsAndCollaborators(t *testing.T) {
 		t.Fatalf("guests should be cascaded, got %d", len(guests))
 	}
 }
+
+func TestVerifyAndConsumeEmailCodeLocksOutAfterFiveAttempts(t *testing.T) {
+	repo := testRepo(t)
+	ctx := context.Background()
+
+	if err := repo.CreateEmailCode(ctx, "lockout@example.com", "password_reset", "123456", "{}", 15*time.Minute); err != nil {
+		t.Fatalf("create email code: %v", err)
+	}
+
+	for i := 1; i <= 4; i++ {
+		_, err := repo.VerifyAndConsumeEmailCode(ctx, "lockout@example.com", "password_reset", "000000")
+		if !errors.Is(err, ErrCodeInvalid) {
+			t.Fatalf("attempt %d: expected ErrCodeInvalid, got %v", i, err)
+		}
+	}
+
+	// 5th wrong attempt triggers ErrCodeTooMany.
+	if _, err := repo.VerifyAndConsumeEmailCode(ctx, "lockout@example.com", "password_reset", "000000"); !errors.Is(err, ErrCodeTooMany) {
+		t.Fatalf("attempt 5: expected ErrCodeTooMany, got %v", err)
+	}
+
+	// Subsequent attempt with the real code must still be locked out.
+	if _, err := repo.VerifyAndConsumeEmailCode(ctx, "lockout@example.com", "password_reset", "123456"); !errors.Is(err, ErrCodeTooMany) {
+		t.Fatalf("locked out: expected ErrCodeTooMany even with valid code, got %v", err)
+	}
+}

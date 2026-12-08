@@ -71,6 +71,7 @@ func (r *Repo) VerifyAndConsumeEmailCode(ctx context.Context, email, purpose, co
 	providedHash := HashVerificationCode(cleanCode)
 
 	var payloadOut string
+	var verifyErr error
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		var id int64
 		var storedHash string
@@ -103,9 +104,11 @@ func (r *Repo) VerifyAndConsumeEmailCode(ctx context.Context, email, purpose, co
 				return updErr
 			}
 			if attempts+1 >= 5 {
-				return ErrCodeTooMany
+				verifyErr = ErrCodeTooMany
+			} else {
+				verifyErr = ErrCodeInvalid
 			}
-			return ErrCodeInvalid
+			return nil
 		}
 
 		if _, updErr := tx.Exec(ctx, `UPDATE email_verification_code SET consumed_at = NOW() WHERE id = $1`, id); updErr != nil {
@@ -118,6 +121,9 @@ func (r *Repo) VerifyAndConsumeEmailCode(ctx context.Context, email, purpose, co
 	})
 	if err != nil {
 		return "", err
+	}
+	if verifyErr != nil {
+		return "", verifyErr
 	}
 	return payloadOut, nil
 }
