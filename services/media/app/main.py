@@ -31,7 +31,7 @@ class RenderInviteRequest(BaseModel):
     party_name: str = Field(..., min_length=1, max_length=120)
     font_name: str = "Montserrat-Regular"
     ticket_label: str | None = Field(default=None, max_length=120)
-    logo_base64: str | None = None
+    logo_base64: str | None = Field(default=None, max_length=14_000_000)
 
     @field_validator("font_name")
     @classmethod
@@ -51,20 +51,20 @@ class StatsPayload(BaseModel):
 
 
 class GuestRowPayload(BaseModel):
-    name: str
-    payment_status: str
+    name: str = Field(..., max_length=200)
+    payment_status: str = Field(..., max_length=64)
     purchase_price: float | None = None
-    purchased_by: str | None = None
+    purchased_by: str | None = Field(default=None, max_length=200)
     entered: bool
-    check_in_time: str = "N/A"
-    added_by: str | None = None
-    ticket_tier: str | None = None
+    check_in_time: str = Field(default="N/A", max_length=64)
+    added_by: str | None = Field(default=None, max_length=200)
+    ticket_tier: str | None = Field(default=None, max_length=120)
 
 
 class RenderPDFRequest(BaseModel):
     party_name: str = Field(..., min_length=1, max_length=120)
     stats: StatsPayload
-    guests: list[GuestRowPayload] = Field(default_factory=list)
+    guests: list[GuestRowPayload] = Field(default_factory=list, max_length=20_000)
 
 
 @app.get("/healthz")

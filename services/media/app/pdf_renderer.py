@@ -234,6 +234,7 @@ class EventReportPDF(FPDF):
             "pending": "Aguard. Pgto.",
             "paid": "Pago",
             "failed": "Falhou",
+            "refunded": "Estornado",
         }
 
         self.set_font(self.current_font_family, "", 8)
