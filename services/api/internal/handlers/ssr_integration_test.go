@@ -214,6 +214,26 @@ func TestSSRPartyFlow(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
+	// Unauthenticated GET /scanner?party_code=... must NOT authenticate or set party_code cookie.
+	anonJar, _ := cookiejar.New(nil)
+	anonClient := &http.Client{Jar: anonJar}
+	getScanResp, err := anonClient.Get(ts.URL + "/scanner?party_code=" + party.PartyCode)
+	if err != nil {
+		t.Fatalf("anon scanner get: %v", err)
+	}
+	scanBody, _ := io.ReadAll(getScanResp.Body)
+	_ = getScanResp.Body.Close()
+	if strings.Contains(string(scanBody), "Escanear QR Code") {
+		t.Fatal("GET /scanner?party_code=... must not authenticate scanner")
+	}
+
+	// Authenticated owner can open /party/{partyID}/scanner directly.
+	authScanResp, err := client.Get(ts.URL + "/party/" + partyID + "/scanner")
+	if err != nil || authScanResp.StatusCode != http.StatusOK {
+		t.Fatalf("authenticated party scanner failed: %d err=%v", authScanResp.StatusCode, err)
+	}
+	_ = authScanResp.Body.Close()
+
 	base, _ := url.Parse(ts.URL)
 	client.Jar.SetCookies(base, []*http.Cookie{{Name: "party_code", Value: party.PartyCode, Path: "/"}}) //nolint:gosec // test fixture
 	resp, err = client.Get(ts.URL + "/scanner")

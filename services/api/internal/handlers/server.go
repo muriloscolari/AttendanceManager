@@ -106,7 +106,7 @@ func (s *Server) Router() http.Handler {
 
 	// Public & Scanner routes
 	r.Get("/p/{shareableLinkID}", s.handlePublicPartyPage)
-	r.HandleFunc("/scanner", s.handlePublicScanner)
+	r.With(authLimiter.Middleware).HandleFunc("/scanner", s.handlePublicScanner)
 	r.Get("/scanner/forget", s.handleForgetScanner)
 
 	// Party routes
@@ -114,6 +114,7 @@ func (s *Server) Router() http.Handler {
 		pr.With(auth.RequireAuthPage).Post("/create", s.handleCreateParty)
 		pr.With(auth.RequireAuthPage).Post("/add_collaboration", s.handleAddCollaboration)
 		pr.With(auth.RequireAuthPage).Get("/{partyID}", s.handlePartyManager)
+		pr.With(auth.RequireAuthPage).Get("/{partyID}/scanner", s.handleAuthorizedPartyScanner)
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/delete", s.handleDeleteParty)
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/upload_logo", s.handleUploadLogo)
 		pr.With(auth.RequireAuthPage).Post("/{partyID}/update_details", s.handleUpdatePartyDetails)

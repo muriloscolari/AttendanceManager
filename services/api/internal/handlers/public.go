@@ -87,22 +87,6 @@ func (s *Server) handlePublicScanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if code := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("party_code"))); code != "" {
-		if party, err := s.Repo.GetPartyByCode(r.Context(), code); err == nil {
-			s.setScannerCookie(w, code)
-			s.Renderer.Render(w, r, "scanner.html", map[string]any{
-				"party":               partyToMap(*party),
-				"hide_mobile_scanner": true,
-			})
-			return
-		}
-		s.Renderer.Render(w, r, "scanner_login.html", map[string]any{
-			"hide_mobile_scanner": true,
-			"flash_messages":      []web.FlashMessage{{Category: "danger", Message: "Código da festa inválido."}},
-		})
-		return
-	}
-
 	if c, err := r.Cookie("party_code"); err == nil && c.Value != "" {
 		if party, err := s.Repo.GetPartyByCode(r.Context(), c.Value); err == nil {
 			s.Renderer.Render(w, r, "scanner.html", map[string]any{
@@ -114,6 +98,18 @@ func (s *Server) handlePublicScanner(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.Renderer.Render(w, r, "scanner_login.html", map[string]any{
+		"hide_mobile_scanner": true,
+	})
+}
+
+func (s *Server) handleAuthorizedPartyScanner(w http.ResponseWriter, r *http.Request) {
+	party, _, ok := s.loadAuthorizedParty(w, r, false)
+	if !ok {
+		return
+	}
+	s.setScannerCookie(w, party.PartyCode)
+	s.Renderer.Render(w, r, "scanner.html", map[string]any{
+		"party":               partyToMap(*party),
 		"hide_mobile_scanner": true,
 	})
 }
