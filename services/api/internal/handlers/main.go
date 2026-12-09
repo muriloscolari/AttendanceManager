@@ -98,6 +98,10 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Erro ao carregar colaborações", http.StatusInternalServerError)
 		return
 	}
+	if user.OnboardingCompletedAt == nil && len(owned) == 0 && len(collab) == 0 && r.URL.Query().Get("manual") != "1" {
+		http.Redirect(w, r, "/quickstart", http.StatusFound)
+		return
+	}
 
 	ownedMaps := make([]map[string]any, 0, len(owned))
 	for _, p := range owned {

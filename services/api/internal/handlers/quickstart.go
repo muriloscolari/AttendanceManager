@@ -1,0 +1,143 @@
+package handlers
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/muriloscolari/attendancemanager/api/internal/auth"
+	"github.com/muriloscolari/attendancemanager/api/internal/storage"
+	"github.com/muriloscolari/attendancemanager/api/internal/web"
+)
+
+func (s *Server) handleQuickStart(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	step := 1
+	if rawStep := strings.TrimSpace(r.URL.Query().Get("step")); rawStep != "" {
+		if parsed, err := strconv.Atoi(rawStep); err == nil && parsed >= 1 && parsed <= 4 {
+			step = parsed
+		}
+	}
+
+	mpAcc, err := s.Repo.GetMercadoPagoAccountByUserID(r.Context(), user.ID)
+	hasActiveMP := err == nil && mpAcc != nil && mpAcc.IsActive
+	mpAccountLabel := ""
+	if hasActiveMP {
+		mpAccountLabel = mpAcc.Label()
+	}
+
+	s.Renderer.Render(w, r, "quickstart.html", map[string]any{
+		"initial_step":            step,
+		"has_active_mercadopago":  hasActiveMP,
+		"mp_account_label":        mpAccountLabel,
+		"mp_configured":           s.MercadoPago != nil && s.MercadoPago.IsOAuthConfigured(),
+		"active_payment_provider": s.Cfg.PaymentProvider,
+		"platform_fee_percent":    s.Cfg.MercadoPagoPlatformFeePercent,
+		"pix_fee_percent":         s.Cfg.MercadoPagoPixFeePercent,
+	})
+}
+
+func (s *Server) handleQuickStartSkip(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if err := s.Repo.MarkOnboardingCompleted(r.Context(), user.ID); err != nil {
+		http.Error(w, "Erro ao atualizar onboarding", http.StatusInternalServerError)
+		return
+	}
+	web.AddFlash(w, "info", "Quick Start pulado. Você pode acessá-lo a qualquer momento no Dashboard.", s.Cfg.SessionCookieSecure)
+	http.Redirect(w, r, "/dashboard", http.StatusFound)
+}
+
+func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if err := r.ParseMultipartForm(12 << 20); err != nil {
+		web.AddFlash(w, "danger", "Não foi possível processar os dados enviados.", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/quickstart", http.StatusFound)
+		return
+	}
+
+	partyName := strings.TrimSpace(r.FormValue("party_name"))
+	if partyName == "" || len(partyName) > 120 {
+		web.AddFlash(w, "danger", "Informe o nome do evento (até 120 caracteres).", s.Cfg.SessionCookieSecure)
+		http.Redirect(w, r, "/quickstart", http.StatusFound)
+		return
+	}
+
+	var eventDate *time.Time
+	if rawDate := strings.TrimSpace(r.FormValue("event_date")); rawDate != "" {
+		if t, err := time.Parse("2006-01-02", rawDate); err == nil {
+			eventDate = &t
+		}
+	}
+	var eventTime *string
+	if rawTime := strings.TrimSpace(r.FormValue("event_time")); rawTime != "" {
+		if t, err := time.Parse("15:04", rawTime); err == nil {
+			formatted := t.Format("15:04")
+			eventTime = &formatted
+		}
+	}
+
+	var locPtr *string
+	if loc := strings.TrimSpace(r.FormValue("location")); loc != "" {
+		if len(loc) > 255 {
+			loc = loc[:255]
+		}
+		locPtr = &loc
+	}
+	var descPtr *string
+	if desc := strings.TrimSpace(r.FormValue("public_description")); desc != "" {
+		if len(desc) > 2000 {
+			desc = desc[:2000]
+		}
+		descPtr = &desc
+	}
+
+	var priceCents int64
+	ticketMode := strings.TrimSpace(r.FormValue("ticket_mode"))
+	if ticketMode == "paid" {
+		rawPrice := strings.ReplaceAll(strings.TrimSpace(r.FormValue("ticket_price")), ",", ".")
+		if rawPrice != "" {
+			if f, err := strconv.ParseFloat(rawPrice, 64); err == nil && f > 0 {
+				priceCents = int64(f*100 + 0.5)
+			}
+		}
+	}
+	allowPublicPurchase := r.FormValue("allow_public_purchase") == "on" || r.FormValue("allow_public_purchase") == "true" || r.FormValue("allow_public_purchase") == "1"
+
+	party, err := s.Repo.CreateParty(r.Context(), partyName, user.ID)
+	if err != nil {
+		http.Error(w, "Erro ao criar evento", http.StatusInternalServerError)
+		return
+	}
+
+	if err := s.Repo.UpdatePartyDetails(r.Context(), party.ID, partyName, descPtr, locPtr, priceCents, allowPublicPurchase, eventDate, eventTime, nil); err != nil {
+		web.AddFlash(w, "warning", "Evento criado, mas alguns detalhes opcionais não foram salvos.", s.Cfg.SessionCookieSecure)
+	}
+
+	if file, header, fErr := r.FormFile("logo"); fErr == nil {
+		defer func() { _ = file.Close() }()
+		ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(header.Filename), "."))
+		if ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "gif" {
+			if raw, rErr := io.ReadAll(io.LimitReader(file, 10<<20)); rErr == nil {
+				if compressed, outExt, contentType, cErr := storage.CompressAndValidateImage(raw); cErr == nil {
+					randBytes := make([]byte, 16)
+					_, _ = rand.Read(randBytes)
+					finalFilename := fmt.Sprintf("%d_%s.%s", party.ID, hex.EncodeToString(randBytes), outExt)
+					key := s.Cfg.PartyLogosFolder + "/" + finalFilename
+					if uErr := s.Storage.Upload(r.Context(), key, compressed, contentType); uErr == nil {
+						_ = s.Repo.UpdatePartyLogo(r.Context(), party.ID, finalFilename)
+					}
+				}
+			}
+		}
+	}
+
+	_ = s.Repo.MarkOnboardingCompleted(r.Context(), user.ID)
+	web.AddFlash(w, "success", fmt.Sprintf(`Evento "%s" criado! Você pode fazer customizações avançadas aqui.`, partyName), s.Cfg.SessionCookieSecure)
+	http.Redirect(w, r, fmt.Sprintf("/party/%d", party.ID), http.StatusFound) //nolint:gosec // party.ID is an integer
+}

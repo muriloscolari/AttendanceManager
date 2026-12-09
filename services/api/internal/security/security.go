@@ -51,6 +51,7 @@ func SecurityHeadersMiddleware(next http.Handler) http.Handler {
 // may contain payment tokens, tickets or personal data.
 var sensitivePrefixes = []string{
 	"/dashboard",
+	"/quickstart",
 	"/my_invitations",
 	"/complete_profile",
 	"/party/",

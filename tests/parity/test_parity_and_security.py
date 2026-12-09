@@ -42,7 +42,7 @@ def signup_and_login(client: httpx.Client, prefix: str = "user") -> dict:
 
     r = client.post(f"{BASE_URL}/auth/signup", data=data, follow_redirects=True)
     assert r.status_code == 200
-    assert "/dashboard" in str(r.url)
+    assert "/dashboard" in str(r.url) or "/quickstart" in str(r.url)
     return {"username": username, "email": email, "password": password}
 
 
