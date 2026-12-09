@@ -728,6 +728,7 @@ ul { list-style: none; }
       <a href="#recursos" class="on">Recursos</a>
       <a href="#portaria">Portaria</a>
       <a href="#como-funciona">Como funciona</a>
+      <a href="#taxas">Taxas</a>
       <a href="/my_invitations">Meus Ingressos</a>
       <a href="/auth/signup">Criar Conta</a>
     </div>
@@ -1117,6 +1118,61 @@ ul { list-style: none; }
   </section>
   -->
 
+  <!-- ======================= TAXAS TRANSPARENTES ======================= -->
+  <section class="sec" id="taxas" data-section="taxas">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <h2>Taxas transparentes, sem surpresas.</h2>
+        <p>Eventos gratuitos não pagam nada. Em vendas via Pix, você define o valor líquido que quer receber e a taxa de serviço é exibida ao comprador antes do pagamento.</p>
+      </div>
+      <div class="plans rv" style="--rd:.06s">
+        <article class="plan gbox">
+          <h3>Eventos Gratuitos</h3>
+          <div class="price">R$ 0,00 <small>/ ingresso</small></div>
+          <p class="tag">Ideal para aniversários, listas VIP, festas privadas e eventos sem cobrança.</p>
+          <ul>
+            <li>Convites ilimitados com QR Code único</li>
+            <li>Check-in atômico no scanner web</li>
+            <li>Página pública personalizada e relatórios PDF</li>
+            <li>Zero mensalidade e zero taxa de emissão</li>
+          </ul>
+          <a class="btn btn--line" href="/auth/signup">Criar evento grátis</a>
+        </article>
+
+        <article class="plan feat gbox">
+          <h3>Ingressos Pagos via Pix</h3>
+          <div class="price">{{ effective_fee_percent|floatformat:2 }}% <small>taxa efetiva atual</small></div>
+          <p class="tag">Repassada ao comprador no checkout Pix. Você recebe 100% do preço que definiu direto no seu Mercado Pago.</p>
+          <ul>
+            <li>Taxa da plataforma Entriq: <strong>{{ platform_fee_percent|floatformat:2 }}%</strong></li>
+            <li>Taxa Pix Mercado Pago: <strong>{{ pix_fee_percent|floatformat:2 }}%</strong></li>
+            <li>Exemplo (ingresso R$ 100,00): comprador paga <strong>{{ example_total_display }}</strong> (taxa {{ example_fee_display }})</li>
+            <li>Liberação automática do QR Code após pagamento</li>
+          </ul>
+          <a class="btn btn--blue" href="/auth/signup">Começar a vender</a>
+        </article>
+
+        <article class="plan gbox">
+          <h3>Simulador de Taxa</h3>
+          <p class="tag" style="min-height:auto;margin-top:10px;">Digite o valor que você deseja receber por ingresso:</p>
+          <div style="margin:14px 0 8px;">
+            <label for="landingFeeInput" style="display:block;font-size:0.82rem;color:var(--ink-2);margin-bottom:6px;">Valor líquido desejado (R$)</label>
+            <input id="landingFeeInput" type="number" step="0.01" min="0" value="100.00" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,0.04);color:var(--ink);font-size:1.1rem;font-weight:600;">
+          </div>
+          <ul style="margin:14px 0 20px;padding-top:14px;">
+            <li>Você recebe: <strong id="landingSimNet">R$ 100,00</strong></li>
+            <li>Taxa repassada ao comprador: <strong id="landingSimFee">{{ example_fee_display }} ({{ effective_fee_percent|floatformat:2 }}%)</strong></li>
+            <li>Total pago pelo comprador no Pix: <strong id="landingSimTotal">{{ example_total_display }}</strong></li>
+          </ul>
+          <p style="font-size:0.8rem;color:var(--ink-2);line-height:1.5;">Valores calculados em tempo real conforme as alíquotas vigentes configuradas na plataforma.</p>
+        </article>
+      </div>
+      <div class="rv" style="margin-top:20px;padding:16px 20px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,0.03);font-size:0.88rem;color:var(--ink-2);line-height:1.6;">
+        <strong style="color:var(--ink);">Aviso sobre alterações de taxa:</strong> As taxas exibidas nesta página refletem a configuração atual do sistema e <strong>podem ser alteradas a qualquer momento</strong> sem aviso prévio para novas cobranças. O valor exato da taxa é sempre exibido antes da confirmação de cada pagamento.
+      </div>
+    </div>
+  </section>
+
   <!-- ======================= FAQ ======================= -->
   <section class="sec" id="faq" data-section="faq">
     <div class="wrap faq-wrap">
@@ -1140,6 +1196,10 @@ ul { list-style: none; }
         <details>
           <summary>Posso personalizar o convite público com a arte do meu evento?</summary>
           <p>Sim. Ao enviar a imagem ou capa do evento, a página pública extrai a paleta de cores automaticamente e permite escolher entre sete fontes para o título do evento.</p>
+        </details>
+        <details>
+          <summary>Quanto custa usar a Entriq? As taxas podem mudar?</summary>
+          <p>Eventos gratuitos não têm custo. Para ingressos pagos via Pix, a taxa vigente é exibida na seção Taxas acima (atualmente {{ platform_fee_percent|floatformat:2 }}% da plataforma + {{ pix_fee_percent|floatformat:2 }}% de Pix do Mercado Pago, repassada ao comprador). As alíquotas podem ser ajustadas a qualquer momento para novas cobranças.</p>
         </details>
       </div>
     </div>
@@ -1321,6 +1381,40 @@ const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (const e of es) if (e.isIntersecting && map.get(e.target.id)) setOn(map.get(e.target.id));
   }, { rootMargin: "-45% 0px -50% 0px" });
   for (const id of map.keys()) { const el = document.getElementById(id); if (el) io.observe(el); }
+})();
+
+/* Landing live fee simulator */
+(() => {
+  const input = document.getElementById("landingFeeInput");
+  const netEl = document.getElementById("landingSimNet");
+  const feeEl = document.getElementById("landingSimFee");
+  const totalEl = document.getElementById("landingSimTotal");
+  if (!input || !netEl || !feeEl || !totalEl) return;
+  const platPct = Number({{ platform_fee_percent|floatformat:4|default:"0" }}) || 0;
+  const pixPct = Number({{ pix_fee_percent|floatformat:4|default:"0.99" }}) || 0;
+  const fmt = (c) => `R$ ${(c / 100).toFixed(2).replace(".", ",")}`;
+  const update = () => {
+    const raw = parseFloat(String(input.value || "0").replace(",", "."));
+    const netCents = Number.isFinite(raw) && raw > 0 ? Math.round(raw * 100) : 0;
+    if (netCents <= 0) {
+      netEl.textContent = "R$ 0,00";
+      feeEl.textContent = "R$ 0,00 (0,00%)";
+      totalEl.textContent = "R$ 0,00";
+      return;
+    }
+    const platRaw = platPct > 0 ? Math.round(netCents * platPct / 100) : 0;
+    const platCents = (platRaw > 0 && platRaw < netCents) ? platRaw : 0;
+    const denom = 1 - (pixPct / 100);
+    let totalCents = denom > 0 ? Math.ceil((netCents + platCents) / denom - 1e-9) : (netCents + platCents);
+    if (totalCents < netCents + platCents) totalCents = netCents + platCents;
+    const svcCents = totalCents - netCents;
+    const effPct = (Math.round((svcCents / netCents) * 10000) / 100).toFixed(2).replace(".", ",");
+    netEl.textContent = fmt(netCents);
+    feeEl.textContent = `${fmt(svcCents)} (${effPct}%)`;
+    totalEl.textContent = fmt(totalCents);
+  };
+  input.addEventListener("input", update);
+  update();
 })();
 
 /* Scroll reveals */

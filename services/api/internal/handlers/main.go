@@ -11,6 +11,7 @@ import (
 
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
 	"github.com/muriloscolari/attendancemanager/api/internal/models"
+	"github.com/muriloscolari/attendancemanager/api/internal/payment"
 	"github.com/muriloscolari/attendancemanager/api/internal/repository"
 	"github.com/muriloscolari/attendancemanager/api/internal/security"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
@@ -70,7 +71,15 @@ func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/dashboard", http.StatusFound)
 		return
 	}
-	s.Renderer.Render(w, r, "landing.html", nil)
+	bd := payment.CalculateMercadoPagoBreakdown(10000, s.Cfg.MercadoPagoPlatformFeePercent, s.Cfg.MercadoPagoPixFeePercent)
+	effPct := payment.EffectiveServiceFeePercent(bd)
+	s.Renderer.Render(w, r, "landing.html", map[string]any{
+		"platform_fee_percent":  s.Cfg.MercadoPagoPlatformFeePercent,
+		"pix_fee_percent":       s.Cfg.MercadoPagoPixFeePercent,
+		"effective_fee_percent": effPct,
+		"example_fee_display":   strings.ReplaceAll(fmt.Sprintf("R$ %.2f", float64(bd.ServiceFeeCents)/100.0), ".", ","),
+		"example_total_display": strings.ReplaceAll(fmt.Sprintf("R$ %.2f", float64(bd.TotalChargeCents)/100.0), ".", ","),
+	})
 }
 
 func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
