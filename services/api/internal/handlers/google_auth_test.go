@@ -221,7 +221,8 @@ func TestGoogleOAuthFlow(t *testing.T) {
 		t.Fatalf("GET /dashboard after Google link: %v", err)
 	}
 	_ = dashResp.Body.Close()
-	if dashResp.StatusCode != http.StatusOK && !(dashResp.StatusCode == http.StatusFound && dashResp.Header.Get("Location") == "/quickstart") {
+	isQuickStartRedirect := dashResp.StatusCode == http.StatusFound && dashResp.Header.Get("Location") == "/quickstart"
+	if dashResp.StatusCode != http.StatusOK && !isQuickStartRedirect {
 		t.Fatalf("Google login after revoking pre-hijack sessions must remain authenticated, got %d (Location=%s)", dashResp.StatusCode, dashResp.Header.Get("Location"))
 	}
 	afterPre, err := srv.Repo.GetUserByID(context.Background(), preUser.ID)
