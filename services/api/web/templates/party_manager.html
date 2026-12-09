@@ -225,6 +225,20 @@
                             <div class="text-sm muted">Faturamento</div>
                             <div class="fig text-3xl font-medium mt-2" id="statsTotalRevenue">R$ -</div>
                         </div>
+                        <div class="well p-4 col-span-2 md:col-span-1 {% if party.ticket_price <= 0 %}hidden{% endif %}" id="statsFeesCard">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-sm muted">Taxas pagas pelos clientes</span>
+                                <span class="text-xs font-medium fig px-1.5 py-0.5 rounded" style="background: var(--color-paper-2); color: var(--color-muted);" id="statsEffectiveFeePercent">0,00%</span>
+                            </div>
+                            <div class="fig text-2xl sm:text-3xl font-medium mt-2" id="statsTotalServiceFees">R$ 0,00</div>
+                            <details class="mt-2 text-xs muted">
+                                <summary class="cursor-pointer select-none hover:underline">Ver detalhamento</summary>
+                                <div class="mt-1.5 space-y-0.5 fig">
+                                    <div class="flex justify-between"><span>Taxa da plataforma:</span><span id="statsPlatformFees">R$ 0,00</span></div>
+                                    <div class="flex justify-between"><span>Taxa Pix (Mercado Pago):</span><span id="statsPixFees">R$ 0,00</span></div>
+                                </div>
+                            </details>
+                        </div>
                     </div>
                 </div>
 
@@ -464,6 +478,7 @@
                                     <label for="ticket_price" class="field-label">Preço do ingresso (R$)</label>
                                     <input type="number" step="0.01" min="0" name="ticket_price" id="ticket_price" value="{{ party.ticket_price|floatformat:2 }}" class="field fig">
                                     <p class="text-xs muted mt-1">Defina 0.00 para ingresso gratuito.</p>
+                                    <div id="ticketPriceFeeSimulator" class="mt-2 p-2.5 rounded-md text-xs" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);"></div>
                                 </div>
                                 {% endif %}
                                 <div>
@@ -651,6 +666,7 @@
                             <div>
                                 <label for="tierPrice" class="field-label">Preço (R$)</label>
                                 <input type="text" id="tierPrice" required value="0,00" placeholder="50,00" class="field fig text-sm">
+                                <div id="tierPriceFeeSimulator" class="mt-1 text-xs muted fig"></div>
                             </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1737,6 +1753,21 @@
             document.getElementById('statsNotEnteredCount').textContent = stats.not_entered_count;
             document.getElementById('statsPercentageEntered').textContent = stats.percentage_entered.toFixed(2) + "%";
             document.getElementById('statsTotalRevenue').textContent = `R$ ${stats.total_revenue.toFixed(2).replace('.', ',')}`;
+            const feesCard = document.getElementById('statsFeesCard');
+            const feesVal = document.getElementById('statsTotalServiceFees');
+            const feesPct = document.getElementById('statsEffectiveFeePercent');
+            const platFees = document.getElementById('statsPlatformFees');
+            const pixFees = document.getElementById('statsPixFees');
+            if (feesCard && feesVal && feesPct) {
+                const svcCents = Number(stats.total_service_fees_cents || 0);
+                if (svcCents > 0) {
+                    feesCard.classList.remove('hidden');
+                }
+                feesVal.textContent = `R$ ${(svcCents / 100).toFixed(2).replace('.', ',')}`;
+                feesPct.textContent = `${Number(stats.effective_fee_percent || 0).toFixed(2).replace('.', ',')}%`;
+                if (platFees) platFees.textContent = `R$ ${(Number(stats.total_platform_fees_cents || 0) / 100).toFixed(2).replace('.', ',')}`;
+                if (pixFees) pixFees.textContent = `R$ ${(Number(stats.total_pix_fees_cents || 0) / 100).toFixed(2).replace('.', ',')}`;
+            }
             updateAttendanceChart(stats.entered_count, stats.not_entered_count, stats.total_paid_tickets);
         } catch (error) { console.error('Erro ao buscar stats:', error); showToast('Erro ao carregar estatísticas.', 'error'); }
     }
@@ -1955,7 +1986,12 @@
                     const meta = document.createElement('div');
                     meta.className = 'text-xs muted mt-0.5';
                     const stockText = t.max_quantity ? `${t.sold_count}/${t.max_quantity} vendidos` : `${t.sold_count} vendidos (ilimitado)`;
-                    meta.textContent = `${stateLabels[t.availability_state] || t.availability_state} · ${stockText}`;
+                    let feeNote = '';
+                    if (t.price_cents > 0) {
+                        const bd = calcFeeBreakdownJS(t.price_cents);
+                        feeNote = ` · Cliente paga ${formatBRL(bd.totalCents)} (taxa ${formatBRL(bd.serviceFeeCents)} / ${bd.effectivePct.toFixed(2).replace('.', ',')}%)`;
+                    }
+                    meta.textContent = `${stateLabels[t.availability_state] || t.availability_state} · ${stockText}${feeNote}`;
                     info.appendChild(title);
                     info.appendChild(meta);
 
@@ -2211,6 +2247,78 @@
             showToast('Cupom criado!', 'success');
             loadCoupons();
         });
+
+        const PLATFORM_FEE_PCT = Number({{ platform_fee_percent|floatformat:4|default:"0" }}) || 0;
+        const PIX_FEE_PCT = Number({{ pix_fee_percent|floatformat:4|default:"0.99" }}) || 0;
+
+        function calcFeeBreakdownJS(netCents) {
+            if (!netCents || netCents <= 0) {
+                return { netCents: 0, platformCents: 0, pixFeeCents: 0, serviceFeeCents: 0, totalCents: 0, effectivePct: 0 };
+            }
+            const platRaw = PLATFORM_FEE_PCT > 0 ? Math.round(netCents * PLATFORM_FEE_PCT / 100) : 0;
+            const platformCents = (platRaw > 0 && platRaw < netCents) ? platRaw : 0;
+            const denom = 1 - (PIX_FEE_PCT / 100);
+            let totalCents = denom > 0 ? Math.ceil((netCents + platformCents) / denom - 1e-9) : (netCents + platformCents);
+            if (totalCents < netCents + platformCents) totalCents = netCents + platformCents;
+            const serviceFeeCents = totalCents - netCents;
+            const pixFeeCents = serviceFeeCents - platformCents;
+            const effectivePct = Math.round((serviceFeeCents / netCents) * 10000) / 100;
+            return { netCents, platformCents, pixFeeCents, serviceFeeCents, totalCents, effectivePct };
+        }
+
+        function parsePriceCents(raw) {
+            const norm = String(raw || '').trim().replace(/\s+/g, '').replace(',', '.');
+            const val = parseFloat(norm);
+            if (!Number.isFinite(val) || val <= 0) return 0;
+            return Math.round(val * 100);
+        }
+
+        function renderFeeSim(inputEl, targetEl, compact) {
+            if (!inputEl || !targetEl) return;
+            const update = () => {
+                const netCents = parsePriceCents(inputEl.value);
+                targetEl.textContent = '';
+                if (netCents <= 0) {
+                    targetEl.textContent = 'Evento gratuito: R$ 0,00 de taxa para o comprador.';
+                    return;
+                }
+                const bd = calcFeeBreakdownJS(netCents);
+                const fmt = (c) => `R$ ${(c / 100).toFixed(2).replace('.', ',')}`;
+                const pctStr = `${bd.effectivePct.toFixed(2).replace('.', ',')}%`;
+                if (compact) {
+                    targetEl.textContent = `Comprador paga ${fmt(bd.totalCents)} (taxa ${fmt(bd.serviceFeeCents)} · ${pctStr})`;
+                    return;
+                }
+                const line1 = document.createElement('div');
+                line1.className = 'flex justify-between font-medium';
+                const l1a = document.createElement('span');
+                l1a.textContent = 'Comprador paga no Pix:';
+                const l1b = document.createElement('span');
+                l1b.className = 'fig';
+                l1b.textContent = `${fmt(bd.totalCents)} (taxa ${fmt(bd.serviceFeeCents)} · ${pctStr})`;
+                line1.appendChild(l1a);
+                line1.appendChild(l1b);
+
+                const line2 = document.createElement('div');
+                line2.className = 'flex justify-between muted mt-0.5';
+                const l2a = document.createElement('span');
+                l2a.textContent = 'Você recebe líquido por ingresso:';
+                const l2b = document.createElement('span');
+                l2b.className = 'fig font-medium';
+                l2b.style.color = 'var(--color-success)';
+                l2b.textContent = fmt(bd.netCents);
+                line2.appendChild(l2a);
+                line2.appendChild(l2b);
+
+                targetEl.appendChild(line1);
+                targetEl.appendChild(line2);
+            };
+            inputEl.addEventListener('input', update);
+            update();
+        }
+
+        renderFeeSim(document.getElementById('ticket_price'), document.getElementById('ticketPriceFeeSimulator'), false);
+        renderFeeSim(document.getElementById('tierPrice'), document.getElementById('tierPriceFeeSimulator'), true);
 
         loadTiers();
         loadCoupons();

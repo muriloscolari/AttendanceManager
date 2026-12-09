@@ -152,6 +152,8 @@ func (s *Server) handlePartyManager(w http.ResponseWriter, r *http.Request) {
 		"active_payment_provider": s.Cfg.PaymentProvider,
 		"mp_configured":           s.MercadoPago != nil && s.MercadoPago.IsOAuthConfigured(),
 		"mp_owner_label":          mpOwnerLabel,
+		"platform_fee_percent":    s.Cfg.MercadoPagoPlatformFeePercent,
+		"pix_fee_percent":         s.Cfg.MercadoPagoPixFeePercent,
 	})
 }
 
