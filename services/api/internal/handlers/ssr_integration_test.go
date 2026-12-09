@@ -88,8 +88,8 @@ func TestSSRPartyFlow(t *testing.T) {
 	csrf := security.GenerateCSRFToken(srv.Cfg.SecretKey)
 	client := noRedirectClient(t, srv, ts.URL, owner.ID, csrf)
 
-	// Land on the dashboard and create a party.
-	for _, path := range []string{"/about", "/dashboard", "/my_invitations", "/complete_profile"} {
+	// Land on the dashboard/quickstart and create a party.
+	for _, path := range []string{"/about", "/quickstart", "/dashboard?manual=1", "/my_invitations", "/complete_profile"} {
 		resp, err := client.Get(ts.URL + path)
 		if err != nil {
 			t.Fatalf("GET %s: %v", path, err)
