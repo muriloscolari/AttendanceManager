@@ -152,7 +152,7 @@ func TestAdminAuthFlowAndSessionVerification(t *testing.T) {
 	}
 
 	// Tampered session cookie is rejected
-	tampered := &http.Cookie{Name: adminSessionCookieName, Value: sessCookie.Value + "x"}
+	tampered := &http.Cookie{Name: adminSessionCookieName, Value: sessCookie.Value + "x"} //nolint:gosec // test request cookie
 	reqTamper := httptest.NewRequest(http.MethodGet, "/", nil)
 	reqTamper.RemoteAddr = "100.79.234.97:12345"
 	reqTamper.AddCookie(tampered)

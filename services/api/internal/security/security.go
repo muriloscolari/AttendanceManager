@@ -184,7 +184,7 @@ func CSRFMiddleware(secret string, exemptPrefixes ...string) func(http.Handler) 
 			provided := r.Header.Get(CSRFHeaderName)
 			if provided == "" {
 				if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
-					if err := r.ParseMultipartForm(12 << 20); err != nil {
+					if err := r.ParseMultipartForm(12 << 20); err != nil { //nolint:gosec // bounded by MaxBodyMiddleware
 						var maxErr *http.MaxBytesError
 						if errors.As(err, &maxErr) {
 							http.Error(w, "Arquivo muito grande (limite de 10 MB).", http.StatusRequestEntityTooLarge)

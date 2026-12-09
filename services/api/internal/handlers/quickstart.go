@@ -49,7 +49,7 @@ func (s *Server) handleQuickStartSkip(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Erro ao atualizar onboarding", http.StatusInternalServerError)
 		return
 	}
-	web.AddFlash(w, "info", "Quick Start pulado. Você pode acessá-lo a qualquer momento no Dashboard.", s.Cfg.SessionCookieSecure)
+	web.AddFlash(w, "info", "Quick Start pulado. Você pode acessá-lo quando quiser no Dashboard.", s.Cfg.SessionCookieSecure)
 	http.Redirect(w, r, "/dashboard", http.StatusFound)
 }
 
@@ -63,7 +63,7 @@ func truncateRunes(s string, maxRunes int) string {
 
 func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request) {
 	user := auth.UserFromContext(r.Context())
-	if err := r.ParseMultipartForm(12 << 20); err != nil {
+	if err := r.ParseMultipartForm(12 << 20); err != nil { //nolint:gosec // bounded by MaxBodyMiddleware
 		web.AddFlash(w, "danger", "Não foi possível processar os dados enviados.", s.Cfg.SessionCookieSecure)
 		http.Redirect(w, r, "/quickstart", http.StatusFound)
 		return
