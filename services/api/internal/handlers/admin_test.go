@@ -10,7 +10,6 @@ import (
 
 	apiembed "github.com/muriloscolari/attendancemanager/api"
 	"github.com/muriloscolari/attendancemanager/api/internal/config"
-	"github.com/muriloscolari/attendancemanager/api/internal/security"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
 )
 
@@ -52,7 +51,7 @@ func TestAdminIPAndProxyHeaderGuard(t *testing.T) {
 	}
 
 	// Tailscale IP with proxy header must be blocked (prevents Cloudflare/Nginx bypass)
-	for _, hdr := range []string{"X-Forwarded-For", "Forwarded", "CF-Connecting-IP", "X-Real-IP"} {
+	for _, hdr := range []string{"X-Forwarded-For", "Forwarded", "CF-Connecting-IP", "X-Real-IP", "True-Client-IP", "X-Forwarded-Proto"} {
 		reqProxy := httptest.NewRequest(http.MethodGet, "/login", nil)
 		reqProxy.RemoteAddr = "100.79.234.97:44321"
 		reqProxy.Header.Set(hdr, "100.79.234.97")
@@ -96,7 +95,7 @@ func TestAdminAuthFlowAndSessionVerification(t *testing.T) {
 	}
 	var csrfCookie *http.Cookie
 	for _, c := range recGet.Result().Cookies() {
-		if c.Name == security.CSRFCookieName {
+		if c.Name == adminCSRFCookieName {
 			csrfCookie = c
 		}
 	}
@@ -161,5 +160,27 @@ func TestAdminAuthFlowAndSessionVerification(t *testing.T) {
 	h.ServeHTTP(recTamper, reqTamper)
 	if recTamper.Code != http.StatusFound {
 		t.Fatalf("expected 302 -> /login on tampered cookie, got %d", recTamper.Code)
+	}
+
+	// Logout revokes session server-side so replaying sessCookie fails
+	logoutForm := url.Values{"csrf_token": {csrfCookie.Value}}
+	reqLogout := httptest.NewRequest(http.MethodPost, "/logout", strings.NewReader(logoutForm.Encode()))
+	reqLogout.RemoteAddr = "100.79.234.97:12345"
+	reqLogout.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqLogout.AddCookie(csrfCookie)
+	reqLogout.AddCookie(sessCookie)
+	recLogout := httptest.NewRecorder()
+	h.ServeHTTP(recLogout, reqLogout)
+	if recLogout.Code != http.StatusFound {
+		t.Fatalf("expected 302 on logout, got %d", recLogout.Code)
+	}
+
+	reqReplay := httptest.NewRequest(http.MethodGet, "/api/overview", nil)
+	reqReplay.RemoteAddr = "100.79.234.97:12345"
+	reqReplay.AddCookie(sessCookie)
+	recReplay := httptest.NewRecorder()
+	h.ServeHTTP(recReplay, reqReplay)
+	if recReplay.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when replaying revoked admin cookie, got %d", recReplay.Code)
 	}
 }

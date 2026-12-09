@@ -231,6 +231,7 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 
 	oldLogo := party.LogoFilename
 	if err := s.Repo.UpdatePartyLogo(r.Context(), party.ID, finalFilename); err != nil {
+		_ = s.Storage.Delete(r.Context(), key)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "message": "Erro ao salvar logo."})
 		return
 	}

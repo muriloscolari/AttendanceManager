@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -22,7 +23,40 @@ import (
 	"github.com/muriloscolari/attendancemanager/api/internal/telemetry"
 )
 
-const adminSessionCookieName = "entriq_admin_session"
+const (
+	adminSessionCookieName = "entriq_admin_session"
+	adminCSRFCookieName    = "entriq_admin_csrf"
+)
+
+var (
+	adminRevokedMu sync.RWMutex
+	adminRevoked   = make(map[string]int64)
+)
+
+func revokeAdminNonce(nonce string, expUnix int64) {
+	if nonce == "" {
+		return
+	}
+	now := time.Now().Unix()
+	adminRevokedMu.Lock()
+	defer adminRevokedMu.Unlock()
+	for k, exp := range adminRevoked {
+		if exp < now {
+			delete(adminRevoked, k)
+		}
+	}
+	adminRevoked[nonce] = expUnix
+}
+
+func isAdminNonceRevoked(nonce string) bool {
+	if nonce == "" {
+		return true
+	}
+	adminRevokedMu.RLock()
+	exp, found := adminRevoked[nonce]
+	adminRevokedMu.RUnlock()
+	return found && exp >= time.Now().Unix()
+}
 
 func parseAllowedCIDRs(raw string) []*net.IPNet {
 	var nets []*net.IPNet
@@ -43,7 +77,10 @@ func (s *Server) adminIPMiddleware(allowedNets []*net.IPNet) func(http.Handler) 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Never allow access through reverse proxies / Cloudflare Tunnel.
-			for _, hdr := range []string{"X-Forwarded-For", "Forwarded", "CF-Connecting-IP", "X-Real-IP"} {
+			for _, hdr := range []string{
+				"X-Forwarded-For", "Forwarded", "CF-Connecting-IP", "X-Real-IP",
+				"True-Client-IP", "X-Client-IP", "X-Forwarded-Host", "X-Forwarded-Proto",
+			} {
 				if strings.TrimSpace(r.Header.Get(hdr)) != "" {
 					http.Error(w, "Forbidden: proxy headers are not allowed on admin port", http.StatusForbidden)
 					return
@@ -88,6 +125,52 @@ func (s *Server) adminSigningKey() []byte {
 	return h[:]
 }
 
+func (s *Server) adminCSRFSecret() string {
+	h := sha256.Sum256([]byte("entriq-admin-csrf-v1:" + s.Cfg.SecretKey))
+	return hex.EncodeToString(h[:])
+}
+
+func (s *Server) ensureAdminCSRFCookie(w http.ResponseWriter, r *http.Request) string {
+	secret := s.adminCSRFSecret()
+	if c, err := r.Cookie(adminCSRFCookieName); err == nil && security.ValidateCSRFToken(secret, c.Value) {
+		return c.Value
+	}
+	token := security.GenerateCSRFToken(secret)
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Tailscale transport may be plain HTTP
+		Name:     adminCSRFCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Secure:   r.TLS != nil,
+	})
+	return token
+}
+
+func (s *Server) adminCSRFMiddleware(next http.Handler) http.Handler {
+	secret := s.adminCSRFSecret()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+			next.ServeHTTP(w, r)
+			return
+		}
+		cookie, err := r.Cookie(adminCSRFCookieName)
+		if err != nil || !security.ValidateCSRFToken(secret, cookie.Value) {
+			http.Error(w, "Bad Request: admin CSRF token missing or invalid", http.StatusBadRequest)
+			return
+		}
+		provided := r.Header.Get(security.CSRFHeaderName)
+		if provided == "" {
+			provided = r.FormValue(security.CSRFFormField)
+		}
+		if provided == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(cookie.Value)) != 1 {
+			http.Error(w, "Bad Request: admin CSRF token mismatch", http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) signAdminSession(username string) string {
 	exp := time.Now().Add(8 * time.Hour).Unix()
 	nonceBytes := make([]byte, 12)
@@ -99,10 +182,10 @@ func (s *Server) signAdminSession(username string) string {
 	return payload + "." + sig
 }
 
-func (s *Server) verifyAdminSession(cookieVal string) (string, bool) {
+func (s *Server) parseAdminSession(cookieVal string) (username string, exp int64, nonce string, ok bool) {
 	parts := strings.Split(cookieVal, ".")
 	if len(parts) != 2 {
-		return "", false
+		return "", 0, "", false
 	}
 	payload, sigB64 := parts[0], parts[1]
 	mac := hmac.New(sha256.New, s.adminSigningKey())
@@ -110,25 +193,34 @@ func (s *Server) verifyAdminSession(cookieVal string) (string, bool) {
 	expectedSig := mac.Sum(nil)
 	gotSig, err := base64.RawURLEncoding.DecodeString(sigB64)
 	if err != nil || !hmac.Equal(expectedSig, gotSig) {
-		return "", false
+		return "", 0, "", false
 	}
 	fields := strings.Split(payload, "|")
 	if len(fields) != 3 {
-		return "", false
+		return "", 0, "", false
 	}
-	exp, err := strconv.ParseInt(fields[1], 10, 64)
-	if err != nil || time.Now().Unix() > exp {
-		return "", false
+	expVal, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil || time.Now().Unix() > expVal {
+		return "", 0, "", false
+	}
+	nonceVal := fields[2]
+	if isAdminNonceRevoked(nonceVal) {
+		return "", 0, "", false
 	}
 	userBytes, err := base64.RawURLEncoding.DecodeString(fields[0])
 	if err != nil {
-		return "", false
+		return "", 0, "", false
 	}
 	user := string(userBytes)
 	if !constantTimeEqualStr(user, s.Cfg.AdminUsername) {
-		return "", false
+		return "", 0, "", false
 	}
-	return user, true
+	return user, expVal, nonceVal, true
+}
+
+func (s *Server) verifyAdminSession(cookieVal string) (string, bool) {
+	user, _, _, ok := s.parseAdminSession(cookieVal)
+	return user, ok
 }
 
 func constantTimeEqualStr(a, b string) bool {
@@ -168,13 +260,14 @@ func (s *Server) AdminRouter() http.Handler {
 	r := chi.NewRouter()
 	allowedNets := parseAllowedCIDRs(s.Cfg.AdminAllowedCIDRs)
 	loginLimiter := security.NewRateLimiter(5, 5)
+	apiLimiter := security.NewRateLimiter(60, 30)
 
 	r.Use(s.adminIPMiddleware(allowedNets))
 	r.Use(middleware.Recoverer)
 	r.Use(security.SecurityHeadersMiddleware)
 	r.Use(adminHeadersMiddleware)
 	r.Use(security.MaxBodyMiddleware(1 << 20))
-	r.Use(security.CSRFMiddleware(s.Cfg.SecretKey))
+	r.Use(s.adminCSRFMiddleware)
 
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(s.StaticFS))))
 	r.With(loginLimiter.Middleware).HandleFunc("/login", s.handleAdminLogin)
@@ -183,10 +276,10 @@ func (s *Server) AdminRouter() http.Handler {
 	r.Group(func(pr chi.Router) {
 		pr.Use(s.requireAdminAuth)
 		pr.Get("/", s.handleAdminDashboard)
-		pr.Get("/api/overview", s.handleAdminOverviewAPI)
-		pr.Get("/api/users", s.handleAdminUsersAPI)
-		pr.Get("/api/parties", s.handleAdminPartiesAPI)
-		pr.Get("/api/orders", s.handleAdminOrdersAPI)
+		pr.With(apiLimiter.MiddlewareAll).Get("/api/overview", s.handleAdminOverviewAPI)
+		pr.With(apiLimiter.MiddlewareAll).Get("/api/users", s.handleAdminUsersAPI)
+		pr.With(apiLimiter.MiddlewareAll).Get("/api/parties", s.handleAdminPartiesAPI)
+		pr.With(apiLimiter.MiddlewareAll).Get("/api/orders", s.handleAdminOrdersAPI)
 	})
 
 	return r
@@ -205,7 +298,8 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.Renderer.Render(w, r, "admin_login.html", map[string]any{
-			"csrf_token": security.EnsureCSRFCookie(w, r, s.Cfg.SecretKey, r.TLS != nil),
+			"csrf_token":     s.ensureAdminCSRFCookie(w, r),
+			"flash_messages": []any{},
 		})
 		return
 	}
@@ -216,8 +310,9 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	passOK := constantTimeEqualStr(password, s.Cfg.AdminPassword)
 	if !userOK || !passOK {
 		s.Renderer.Render(w, r, "admin_login.html", map[string]any{
-			"error":      "Credenciais inválidas.",
-			"csrf_token": security.EnsureCSRFCookie(w, r, s.Cfg.SecretKey, r.TLS != nil),
+			"error":          "Credenciais inválidas.",
+			"csrf_token":     s.ensureAdminCSRFCookie(w, r),
+			"flash_messages": []any{},
 		})
 		return
 	}
@@ -235,20 +330,27 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
+	if c, err := r.Cookie(adminSessionCookieName); err == nil {
+		if _, exp, nonce, ok := s.parseAdminSession(c.Value); ok {
+			revokeAdminNonce(nonce, exp)
+		}
+	}
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Tailscale transport may be plain HTTP
 		Name:     adminSessionCookieName,
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
+		Secure:   r.TLS != nil,
 	})
 	http.Redirect(w, r, "/login", http.StatusFound)
 }
 
 func (s *Server) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 	s.Renderer.Render(w, r, "admin_dashboard.html", map[string]any{
-		"csrf_token":           security.EnsureCSRFCookie(w, r, s.Cfg.SecretKey, r.TLS != nil),
+		"csrf_token":           s.ensureAdminCSRFCookie(w, r),
+		"flash_messages":       []any{},
 		"admin_username":       s.Cfg.AdminUsername,
 		"platform_fee_percent": s.Cfg.MercadoPagoPlatformFeePercent,
 		"pix_fee_percent":      s.Cfg.MercadoPagoPixFeePercent,

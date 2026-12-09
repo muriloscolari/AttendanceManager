@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ type RingHandler struct {
 	entries  *[]LogEntry
 	capacity int
 	base     map[string]string
+	group    string
 }
 
 func NewRingHandler(next slog.Handler, capacity int) *RingHandler {
@@ -49,13 +51,13 @@ func (h *RingHandler) Handle(ctx context.Context, r slog.Record) error {
 			attrs[k] = v
 		}
 		r.Attrs(func(a slog.Attr) bool {
-			attrs[a.Key] = sanitizeAttr(a.Key, a.Value.String())
+			collectAttr(attrs, h.group, a)
 			return true
 		})
 		entry := LogEntry{
 			Time:    r.Time,
 			Level:   r.Level.String(),
-			Message: r.Message,
+			Message: sanitizeValue(r.Message),
 			Attrs:   attrs,
 		}
 		h.mu.Lock()
@@ -76,7 +78,7 @@ func (h *RingHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 		copied[k] = v
 	}
 	for _, a := range attrs {
-		copied[a.Key] = sanitizeAttr(a.Key, a.Value.String())
+		collectAttr(copied, h.group, a)
 	}
 	return &RingHandler{
 		next:     h.next.WithAttrs(attrs),
@@ -84,16 +86,22 @@ func (h *RingHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 		entries:  h.entries,
 		capacity: h.capacity,
 		base:     copied,
+		group:    h.group,
 	}
 }
 
 func (h *RingHandler) WithGroup(name string) slog.Handler {
+	g := name
+	if h.group != "" && name != "" {
+		g = h.group + "." + name
+	}
 	return &RingHandler{
 		next:     h.next.WithGroup(name),
 		mu:       h.mu,
 		entries:  h.entries,
 		capacity: h.capacity,
 		base:     h.base,
+		group:    g,
 	}
 }
 
@@ -111,15 +119,46 @@ func (h *RingHandler) Recent(limit int) []LogEntry {
 	return out
 }
 
+func collectAttr(dst map[string]string, prefix string, a slog.Attr) {
+	key := a.Key
+	if prefix != "" && key != "" {
+		key = prefix + "." + key
+	}
+	v := a.Value.Resolve()
+	if v.Kind() == slog.KindGroup {
+		for _, sub := range v.Group() {
+			collectAttr(dst, key, sub)
+		}
+		return
+	}
+	dst[key] = sanitizeAttr(key, v.String())
+}
+
+var (
+	reBearer = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+`)
+	reEmail  = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+)
+
 func sanitizeAttr(key, val string) string {
 	lk := strings.ToLower(key)
-	for _, sensitive := range []string{"password", "secret", "token", "cookie", "authorization", "tax_id", "cpf", "key"} {
+	for _, sensitive := range []string{
+		"password", "secret", "token", "cookie", "authorization",
+		"tax_id", "cpf", "cnpj", "key", "email", "phone", "cellphone",
+		"bearer", "jwt", "session", "code",
+	} {
 		if strings.Contains(lk, sensitive) {
 			return "[REDACTED]"
 		}
 	}
-	if len(val) > 256 {
-		return val[:256] + "..."
+	return sanitizeValue(val)
+}
+
+func sanitizeValue(val string) string {
+	s := reBearer.ReplaceAllString(val, "${1}[REDACTED]")
+	s = reEmail.ReplaceAllString(s, "[REDACTED_EMAIL]")
+	runes := []rune(s)
+	if len(runes) > 256 {
+		return string(runes[:256]) + "..."
 	}
-	return val
+	return s
 }

@@ -53,6 +53,14 @@ func (s *Server) handleQuickStartSkip(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/dashboard", http.StatusFound)
 }
 
+func truncateRunes(s string, maxRunes int) string {
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return string(r[:maxRunes])
+}
+
 func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request) {
 	user := auth.UserFromContext(r.Context())
 	if err := r.ParseMultipartForm(12 << 20); err != nil {
@@ -84,16 +92,12 @@ func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request
 
 	var locPtr *string
 	if loc := strings.TrimSpace(r.FormValue("location")); loc != "" {
-		if len(loc) > 255 {
-			loc = loc[:255]
-		}
+		loc = truncateRunes(loc, 255)
 		locPtr = &loc
 	}
 	var descPtr *string
 	if desc := strings.TrimSpace(r.FormValue("public_description")); desc != "" {
-		if len(desc) > 2000 {
-			desc = desc[:2000]
-		}
+		desc = truncateRunes(desc, 2000)
 		descPtr = &desc
 	}
 
@@ -101,13 +105,26 @@ func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request
 	ticketMode := strings.TrimSpace(r.FormValue("ticket_mode"))
 	if ticketMode == "paid" {
 		rawPrice := strings.ReplaceAll(strings.TrimSpace(r.FormValue("ticket_price")), ",", ".")
-		if rawPrice != "" {
-			if f, err := strconv.ParseFloat(rawPrice, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) && f > 0 && f <= 1000000 {
-				priceCents = int64(f*100 + 0.5)
-			}
+		f, err := strconv.ParseFloat(rawPrice, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 || f > 1000000 {
+			http.Error(w, "Informe um preço de ingresso válido maior que R$ 0,00.", http.StatusBadRequest)
+			return
+		}
+		priceCents = int64(math.Round(f * 100))
+		if priceCents <= 0 {
+			http.Error(w, "Informe um preço de ingresso válido maior que R$ 0,00.", http.StatusBadRequest)
+			return
 		}
 	}
 	allowPublicPurchase := r.FormValue("allow_public_purchase") == "on" || r.FormValue("allow_public_purchase") == "true" || r.FormValue("allow_public_purchase") == "1"
+	mpWarning := false
+	if s.Cfg.PaymentProvider == "mercadopago" && priceCents > 0 && allowPublicPurchase {
+		acc, accErr := s.Repo.GetMercadoPagoAccountByUserID(r.Context(), user.ID)
+		if accErr != nil || acc == nil || !acc.IsActive {
+			allowPublicPurchase = false
+			mpWarning = true
+		}
+	}
 
 	party, err := s.Repo.CreateParty(r.Context(), partyName, user.ID)
 	if err != nil {
@@ -117,6 +134,9 @@ func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request
 
 	if err := s.Repo.UpdatePartyDetails(r.Context(), party.ID, partyName, descPtr, locPtr, priceCents, allowPublicPurchase, eventDate, eventTime, nil); err != nil {
 		web.AddFlash(w, "warning", "Evento criado, mas alguns detalhes opcionais não foram salvos.", s.Cfg.SessionCookieSecure)
+	}
+	if mpWarning {
+		web.AddFlash(w, "warning", "Conecte sua conta Mercado Pago nas Configurações para habilitar a compra pública de ingressos pagos.", s.Cfg.SessionCookieSecure)
 	}
 
 	if file, _, fErr := r.FormFile("logo"); fErr == nil {
@@ -130,7 +150,9 @@ func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request
 				finalFilename := fmt.Sprintf("%d_%s.%s", party.ID, hex.EncodeToString(randBytes), outExt)
 				key := s.Cfg.PartyLogosFolder + "/" + finalFilename
 				if uErr := s.Storage.Upload(r.Context(), key, compressed, contentType); uErr == nil {
-					_ = s.Repo.UpdatePartyLogo(r.Context(), party.ID, finalFilename)
+					if dbErr := s.Repo.UpdatePartyLogo(r.Context(), party.ID, finalFilename); dbErr != nil {
+						_ = s.Storage.Delete(r.Context(), key)
+					}
 				}
 			} else {
 				web.AddFlash(w, "warning", "Evento criado, mas a imagem não pôde ser processada (use PNG, JPG, WebP, GIF, BMP ou TIFF).", s.Cfg.SessionCookieSecure)

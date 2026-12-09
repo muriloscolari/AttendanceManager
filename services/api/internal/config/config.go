@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -232,6 +233,23 @@ func (c Config) Validate() error {
 
 	if (strings.TrimSpace(c.AdminUsername) != "") != (strings.TrimSpace(c.AdminPassword) != "") {
 		problems = append(problems, "ADMIN_USERNAME and ADMIN_PASSWORD must both be set when admin panel is enabled")
+	}
+	if c.IsAdminEnabled() {
+		validCIDR := 0
+		for _, part := range strings.Split(c.AdminAllowedCIDRs, ",") {
+			p := strings.TrimSpace(part)
+			if p == "" {
+				continue
+			}
+			if _, _, err := net.ParseCIDR(p); err != nil {
+				problems = append(problems, "ADMIN_ALLOWED_CIDRS contains invalid CIDR: "+p)
+			} else {
+				validCIDR++
+			}
+		}
+		if validCIDR == 0 {
+			problems = append(problems, "ADMIN_ALLOWED_CIDRS must contain at least one valid CIDR when admin panel is enabled")
+		}
 	}
 
 	if c.TurnstileSiteKey != "" || c.TurnstileSecretKey != "" {

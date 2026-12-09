@@ -422,11 +422,19 @@ func (r *Repo) GetAdminTopParties(ctx context.Context, limit int) ([]AdminTopPar
 	return out, rows.Err()
 }
 
+func escapeLikePattern(q string) string {
+	s := strings.ToLower(strings.TrimSpace(q))
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return "%" + s + "%"
+}
+
 func (r *Repo) SearchAdminUsers(ctx context.Context, query string, limit int) ([]AdminUserRow, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
-	qStr := "%" + strings.ToLower(strings.TrimSpace(query)) + "%"
+	qStr := escapeLikePattern(query)
 	rows, err := r.pool.Query(ctx, `
 		SELECT
 			u.id,
@@ -440,9 +448,9 @@ func (r *Repo) SearchAdminUsers(ctx context.Context, query string, limit int) ([
 		FROM "user" u
 		LEFT JOIN mercado_pago_account mp ON mp.user_id = u.id
 		WHERE ($1 = '%%'
-			OR lower(u.email) LIKE $1
-			OR lower(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')) LIKE $1
-			OR lower(COALESCE(u.username, '')) LIKE $1)
+			OR lower(u.email) LIKE $1 ESCAPE '\'
+			OR lower(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')) LIKE $1 ESCAPE '\'
+			OR lower(COALESCE(u.username, '')) LIKE $1 ESCAPE '\')
 		ORDER BY u.id DESC
 		LIMIT $2`, qStr, limit)
 	if err != nil {
@@ -464,7 +472,7 @@ func (r *Repo) SearchAdminParties(ctx context.Context, query string, limit int) 
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
-	qStr := "%" + strings.ToLower(strings.TrimSpace(query)) + "%"
+	qStr := escapeLikePattern(query)
 	rows, err := r.pool.Query(ctx, `
 		SELECT
 			p.id, p.name,
@@ -481,7 +489,7 @@ func (r *Repo) SearchAdminParties(ctx context.Context, query string, limit int) 
 		FROM party p
 		JOIN "user" u ON u.id = p.user_id
 		LEFT JOIN guest g ON g.party_id = p.id
-		WHERE ($1 = '%%' OR lower(p.name) LIKE $1 OR lower(u.email) LIKE $1)
+		WHERE ($1 = '%%' OR lower(p.name) LIKE $1 ESCAPE '\' OR lower(u.email) LIKE $1 ESCAPE '\')
 		GROUP BY p.id, u.first_name, u.last_name, u.username, u.email
 		ORDER BY p.id DESC
 		LIMIT $2`, qStr, limit)
@@ -504,7 +512,7 @@ func (r *Repo) SearchAdminOrders(ctx context.Context, query string, status strin
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
-	qStr := "%" + strings.ToLower(strings.TrimSpace(query)) + "%"
+	qStr := escapeLikePattern(query)
 	status = strings.ToLower(strings.TrimSpace(status))
 	rows, err := r.pool.Query(ctx, `
 		SELECT
@@ -518,7 +526,7 @@ func (r *Repo) SearchAdminOrders(ctx context.Context, query string, status strin
 			o.created_at, o.paid_at
 		FROM ticket_order o
 		JOIN party p ON p.id = o.party_id
-		WHERE ($1 = '%%' OR lower(p.name) LIKE $1 OR lower(COALESCE(o.buyer_name, '')) LIKE $1 OR lower(COALESCE(o.buyer_email, '')) LIKE $1 OR o.public_token LIKE $1)
+		WHERE ($1 = '%%' OR lower(p.name) LIKE $1 ESCAPE '\' OR lower(COALESCE(o.buyer_name, '')) LIKE $1 ESCAPE '\' OR lower(COALESCE(o.buyer_email, '')) LIKE $1 ESCAPE '\' OR lower(o.public_token) LIKE $1 ESCAPE '\')
 		  AND ($2 = '' OR o.payment_status = $2)
 		ORDER BY o.id DESC
 		LIMIT $3`, qStr, status, limit)

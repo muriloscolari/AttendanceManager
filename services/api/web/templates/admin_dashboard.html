@@ -1,10 +1,6 @@
 {% extends "layout.html" %}
 {% block title %}Dev Admin & Telemetria - Entriq{% endblock %}
 
-{% block head_extra %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-{% endblock %}
-
 {% block header_actions %}
     <span class="text-xs font-medium px-2.5 py-1 rounded-full hidden sm:inline-flex items-center gap-1.5" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">
         <span style="width:7px;height:7px;border-radius:999px;background:var(--color-success);display:inline-block;"></span>
@@ -330,6 +326,7 @@
     async function loadUsers() {
         const q = document.getElementById('searchUsersInput').value;
         const r = await fetch(`/api/users?q=${encodeURIComponent(q)}`);
+        if (r.status === 401) { window.location.href = '/login'; return; }
         const data = await r.json();
         const tbody = document.getElementById('adminUsersBody');
         tbody.textContent = '';
@@ -350,6 +347,7 @@
     async function loadParties() {
         const q = document.getElementById('searchPartiesInput').value;
         const r = await fetch(`/api/parties?q=${encodeURIComponent(q)}`);
+        if (r.status === 401) { window.location.href = '/login'; return; }
         const data = await r.json();
         const tbody = document.getElementById('adminPartiesBody');
         tbody.textContent = '';
@@ -371,6 +369,7 @@
         const q = document.getElementById('searchOrdersInput').value;
         const st = document.getElementById('searchOrdersStatus').value;
         const r = await fetch(`/api/orders?q=${encodeURIComponent(q)}&status=${encodeURIComponent(st)}`);
+        if (r.status === 401) { window.location.href = '/login'; return; }
         const data = await r.json();
         const tbody = document.getElementById('adminOrdersBody');
         tbody.textContent = '';

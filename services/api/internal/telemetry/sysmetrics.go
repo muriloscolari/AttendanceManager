@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -17,9 +18,58 @@ type SystemMetrics struct {
 	ContainerMemMaxMB float64 `json:"container_mem_max_mb"`
 }
 
+var (
+	sysMetricsMu     sync.Mutex
+	lastMetrics      SystemMetrics
+	lastMetricsTime  time.Time
+	lastCPUIdle      uint64
+	lastCPUTotal     uint64
+	hasLastCPUSample bool
+)
+
+// ReadSystemMetrics returns host CPU/RAM and container cgroup v2 memory usage.
+// Results are cached for 2 seconds and CPU delta is computed from previous
+// readings so /api/overview never blocks on time.Sleep under load.
 func ReadSystemMetrics() SystemMetrics {
+	sysMetricsMu.Lock()
+	defer sysMetricsMu.Unlock()
+
+	now := time.Now()
+	if !lastMetricsTime.IsZero() && now.Sub(lastMetricsTime) < 2*time.Second {
+		return lastMetrics
+	}
+
 	var out SystemMetrics
-	out.CPUPercent = sampleHostCPUPercent(120 * time.Millisecond)
+	idle, total, ok := readProcStatCPU()
+	if ok {
+		if hasLastCPUSample && total > lastCPUTotal {
+			totalDelta := float64(total - lastCPUTotal)
+			idleDelta := float64(idle - lastCPUIdle)
+			pct := (1.0 - idleDelta/totalDelta) * 100.0
+			if pct < 0 {
+				pct = 0
+			} else if pct > 100 {
+				pct = 100
+			}
+			out.CPUPercent = pct
+		} else {
+			// First call only: short non-recurring sample to seed baseline.
+			time.Sleep(80 * time.Millisecond)
+			if idle2, total2, ok2 := readProcStatCPU(); ok2 && total2 > total {
+				pct := (1.0 - float64(idle2-idle)/float64(total2-total)) * 100.0
+				if pct < 0 {
+					pct = 0
+				} else if pct > 100 {
+					pct = 100
+				}
+				out.CPUPercent = pct
+				idle, total = idle2, total2
+			}
+		}
+		lastCPUIdle = idle
+		lastCPUTotal = total
+		hasLastCPUSample = true
+	}
 
 	if totalKB, availKB, ok := readProcMemInfo(); ok && totalKB > 0 {
 		usedKB := totalKB - availKB
@@ -34,29 +84,10 @@ func ReadSystemMetrics() SystemMetrics {
 			out.ContainerMemMaxMB = float64(maxBytes) / (1024.0 * 1024.0)
 		}
 	}
-	return out
-}
 
-func sampleHostCPUPercent(interval time.Duration) float64 {
-	idle1, total1, ok1 := readProcStatCPU()
-	if !ok1 {
-		return 0
-	}
-	time.Sleep(interval)
-	idle2, total2, ok2 := readProcStatCPU()
-	if !ok2 || total2 <= total1 {
-		return 0
-	}
-	totalDelta := float64(total2 - total1)
-	idleDelta := float64(idle2 - idle1)
-	pct := (1.0 - idleDelta/totalDelta) * 100.0
-	if pct < 0 {
-		return 0
-	}
-	if pct > 100 {
-		return 100
-	}
-	return pct
+	lastMetrics = out
+	lastMetricsTime = now
+	return out
 }
 
 func readProcStatCPU() (idle, total uint64, ok bool) {
