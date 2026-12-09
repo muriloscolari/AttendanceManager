@@ -204,7 +204,9 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		s.Renderer.Render(w, r, "admin_login.html", map[string]any{})
+		s.Renderer.Render(w, r, "admin_login.html", map[string]any{
+			"csrf_token": security.EnsureCSRFCookie(w, r, s.Cfg.SecretKey, r.TLS != nil),
+		})
 		return
 	}
 
@@ -214,7 +216,8 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	passOK := constantTimeEqualStr(password, s.Cfg.AdminPassword)
 	if !userOK || !passOK {
 		s.Renderer.Render(w, r, "admin_login.html", map[string]any{
-			"error": "Credenciais inválidas.",
+			"error":      "Credenciais inválidas.",
+			"csrf_token": security.EnsureCSRFCookie(w, r, s.Cfg.SecretKey, r.TLS != nil),
 		})
 		return
 	}
@@ -245,6 +248,7 @@ func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 	s.Renderer.Render(w, r, "admin_dashboard.html", map[string]any{
+		"csrf_token":           security.EnsureCSRFCookie(w, r, s.Cfg.SecretKey, r.TLS != nil),
 		"admin_username":       s.Cfg.AdminUsername,
 		"platform_fee_percent": s.Cfg.MercadoPagoPlatformFeePercent,
 		"pix_fee_percent":      s.Cfg.MercadoPagoPixFeePercent,

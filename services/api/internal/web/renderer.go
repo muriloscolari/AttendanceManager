@@ -271,7 +271,9 @@ func (r *Renderer) Render(w http.ResponseWriter, req *http.Request, name string,
 			"has_active_mercadopago": hasActiveMP,
 		}
 	}
-	ctx["csrf_token"] = security.EnsureCSRFCookie(w, req, r.cfg.SecretKey, r.cfg.SessionCookieSecure)
+	if _, ok := ctx["csrf_token"]; !ok {
+		ctx["csrf_token"] = security.EnsureCSRFCookie(w, req, r.cfg.SecretKey, r.cfg.SessionCookieSecure)
+	}
 	ctx["turnstile_enabled"] = r.cfg.IsTurnstileEnabled()
 	ctx["turnstile_site_key"] = r.cfg.TurnstileSiteKey
 	ctx["google_oauth_enabled"] = r.cfg.IsGoogleOAuthEnabled()
