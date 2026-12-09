@@ -14,21 +14,26 @@
 
 {% block content %}
 <div class="space-y-6 sm:space-y-8">
-    <div class="flex flex-wrap items-center justify-between gap-4 pb-5" style="border-bottom: 1px solid var(--color-rule);">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5" style="border-bottom: 1px solid var(--color-rule);">
         <div>
-            <h1 style="font-size: var(--text-section);">Seu Dashboard</h1>
+            <div class="flex items-center justify-between gap-2">
+                <h1 style="font-size: var(--text-section);">Seu Dashboard</h1>
+                <span class="fig text-xs sm:hidden muted">
+                    {{ (owned_parties|length) + (collaborated_parties|length) }} evento(s)
+                </span>
+            </div>
             <p class="text-sm muted mt-1">Gerencie seus eventos, colaboradores e recebimentos.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-            <span class="fig text-sm muted">
+        <div class="grid {% if owned_parties or collaborated_parties %}grid-cols-2{% else %}grid-cols-1{% endif %} sm:flex sm:items-center gap-2.5 w-full sm:w-auto">
+            <span class="fig text-sm muted hidden sm:inline">
                 {{ (owned_parties|length) + (collaborated_parties|length) }} evento(s)
             </span>
-            <a href="/quickstart" class="btn btn--card btn--sm">
+            <a href="/quickstart" class="btn btn--card btn--sm justify-center">
                 <i class="fas fa-magic" aria-hidden="true"></i>
                 <span>Quick Start</span>
             </a>
             {% if owned_parties or collaborated_parties %}
-            <a href="#create-event-section" class="btn btn--ink btn--sm">
+            <a href="#create-event-section" class="btn btn--ink btn--sm justify-center">
                 <i class="fas fa-plus" aria-hidden="true"></i>
                 <span>Novo evento</span>
             </a>

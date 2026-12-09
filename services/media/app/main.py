@@ -1,13 +1,19 @@
 import base64
 import hmac
+import io
 import os
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
 from pydantic import BaseModel, Field, field_validator
 
 from app.invite_renderer import ALLOWED_FONTS, render_invite_png
 from app.pdf_renderer import render_event_pdf
+
+register_heif_opener()
+Image.MAX_IMAGE_PIXELS = 25_000_000
 
 app = FastAPI(title="Entriq Media Service", version="1.0.0")
 
@@ -67,6 +73,10 @@ class RenderPDFRequest(BaseModel):
     guests: list[GuestRowPayload] = Field(default_factory=list, max_length=20_000)
 
 
+class ConvertImageRequest(BaseModel):
+    image_base64: str = Field(..., min_length=1, max_length=14_000_000)
+
+
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
     return {"status": "ok"}
@@ -104,3 +114,24 @@ def render_pdf(payload: RenderPDFRequest) -> Response:
         guests=[g.model_dump() for g in payload.guests],
     )
     return Response(content=pdf_bytes, media_type="application/pdf")
+
+
+@app.post("/convert/image", dependencies=[Depends(verify_internal_token)])
+def convert_image(payload: ConvertImageRequest) -> Response:
+    try:
+        raw = base64.b64decode(payload.image_base64, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="image_base64 inválido") from exc
+
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            if img.mode in ("RGBA", "LA") or ("transparency" in img.info):
+                img.convert("RGBA").save(out, format="PNG", optimize=True)
+                return Response(content=out.getvalue(), media_type="image/png")
+            img.convert("RGB").save(out, format="JPEG", quality=85, optimize=True)
+            return Response(content=out.getvalue(), media_type="image/jpeg")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Falha ao converter imagem") from exc

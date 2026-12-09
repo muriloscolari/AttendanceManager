@@ -186,6 +186,33 @@ func (s *Server) handleDeleteParty(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/dashboard", http.StatusFound)
 }
 
+func isHEIFBytes(raw []byte) bool {
+	if len(raw) < 12 || !bytes.Equal(raw[4:8], []byte("ftyp")) {
+		return false
+	}
+	brand := string(raw[8:12])
+	switch brand {
+	case "heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1", "heif":
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Server) processUploadedLogo(ctx context.Context, raw []byte) ([]byte, string, string, error) {
+	compressed, outExt, contentType, err := storage.CompressAndValidateImage(raw)
+	if err == nil {
+		return compressed, outExt, contentType, nil
+	}
+	if s.Media != nil && isHEIFBytes(raw) {
+		converted, convErr := s.Media.ConvertImage(ctx, raw)
+		if convErr == nil {
+			return storage.CompressAndValidateImage(converted)
+		}
+	}
+	return nil, "", "", err
+}
+
 func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 	party, _, ok := s.loadAuthorizedParty(w, r, true)
 	if !ok {
@@ -213,9 +240,9 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	compressed, outExt, contentType, err := storage.CompressAndValidateImage(raw)
+	compressed, outExt, contentType, err := s.processUploadedLogo(r.Context(), raw)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Arquivo de imagem inválido ou não suportado (use PNG, JPG, WebP, GIF, BMP ou TIFF)."})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Arquivo de imagem inválido ou não suportado (use PNG, JPG, HEIC, WebP, GIF, BMP ou TIFF)."})
 		return
 	}
 

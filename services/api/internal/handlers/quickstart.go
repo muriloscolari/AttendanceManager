@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/muriloscolari/attendancemanager/api/internal/auth"
-	"github.com/muriloscolari/attendancemanager/api/internal/storage"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
 )
 
@@ -144,7 +143,7 @@ func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request
 		if raw, rErr := io.ReadAll(io.LimitReader(file, (10<<20)+1)); rErr == nil {
 			if len(raw) > 10<<20 {
 				web.AddFlash(w, "warning", "Evento criado, mas a imagem ultrapassa o limite de 10 MB e foi ignorada.", s.Cfg.SessionCookieSecure)
-			} else if compressed, outExt, contentType, cErr := storage.CompressAndValidateImage(raw); cErr == nil {
+			} else if compressed, outExt, contentType, cErr := s.processUploadedLogo(r.Context(), raw); cErr == nil {
 				randBytes := make([]byte, 16)
 				_, _ = rand.Read(randBytes)
 				finalFilename := fmt.Sprintf("%d_%s.%s", party.ID, hex.EncodeToString(randBytes), outExt)
@@ -155,7 +154,7 @@ func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request
 					}
 				}
 			} else {
-				web.AddFlash(w, "warning", "Evento criado, mas a imagem não pôde ser processada (use PNG, JPG, WebP, GIF, BMP ou TIFF).", s.Cfg.SessionCookieSecure)
+				web.AddFlash(w, "warning", "Evento criado, mas a imagem não pôde ser processada (use PNG, JPG, HEIC, WebP, GIF, BMP ou TIFF).", s.Cfg.SessionCookieSecure)
 			}
 		}
 	}

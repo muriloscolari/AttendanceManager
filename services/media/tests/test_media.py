@@ -249,3 +249,22 @@ def test_render_pdf_concurrent_thread_safe():
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(render_one, range(12)))
     assert len(results) == 12
+
+
+def test_convert_heic_image():
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+    buf = BytesIO()
+    Image.new("RGB", (64, 48), color=(30, 144, 255)).save(buf, format="HEIF")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    r = client.post("/convert/image", json={"image_base64": b64})
+    assert r.status_code == 200
+    assert r.headers["content-type"] in ("image/jpeg", "image/png")
+    with Image.open(BytesIO(r.content)) as out:
+        assert out.size == (64, 48)

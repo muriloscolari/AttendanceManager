@@ -55,6 +55,10 @@ type renderPDFRequest struct {
 	Guests    []guestRowPayload `json:"guests"`
 }
 
+type convertImageRequest struct {
+	ImageBase64 string `json:"image_base64"`
+}
+
 // Health checks the media service readiness endpoint.
 func (c *Client) Health(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/healthz", nil)
@@ -111,6 +115,12 @@ func (c *Client) RenderPDF(ctx context.Context, partyName string, stats models.P
 		PartyName: partyName,
 		Stats:     stats,
 		Guests:    rows,
+	})
+}
+
+func (c *Client) ConvertImage(ctx context.Context, raw []byte) ([]byte, error) {
+	return c.postBytes(ctx, "/convert/image", convertImageRequest{
+		ImageBase64: base64.StdEncoding.EncodeToString(raw),
 	})
 }
 

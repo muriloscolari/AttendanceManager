@@ -2,7 +2,7 @@
 {% block title %}Quick Start - Entriq{% endblock %}
 
 {% block header_actions %}
-    <form method="POST" action="/quickstart/skip" class="inline">
+    <form method="POST" action="/quickstart/skip" class="hidden sm:inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit" class="btn btn--ghost btn--sm">
             <span>Pular e fazer manualmente</span>
@@ -150,10 +150,10 @@
                 </div>
 
                 {% if has_active_mercadopago %}
-                <div class="well p-4 space-y-2" style="border: 1px solid var(--color-success);">
-                    <div class="flex items-center gap-2">
-                        <span class="status-pill status-pill--paid">Conectado</span>
-                        <strong class="text-sm">{{ mp_account_label }}</strong>
+                <div class="well p-4 space-y-2 overflow-hidden" style="border: 1px solid var(--color-success);">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <span class="status-pill status-pill--paid shrink-0">Conectado</span>
+                        <strong class="text-sm break-all min-w-0">{{ mp_account_label }}</strong>
                     </div>
                     <p class="text-xs muted">Sua conta está pronta para receber via Pix.</p>
                 </div>
@@ -188,8 +188,8 @@
                 </div>
 
                 <div class="well p-4 space-y-3">
-                    <label for="qsLogoInput" class="field-label">Imagem ou logo <span class="muted font-normal">(PNG, JPG, WebP, GIF, BMP, TIFF · máx. 10 MB)</span></label>
-                    <input type="file" id="qsLogoInput" name="logo" accept="image/*" class="field text-sm">
+                    <label for="qsLogoInput" class="field-label">Imagem ou logo <span class="muted font-normal">(PNG, JPG, HEIC, WebP, GIF, BMP, TIFF · máx. 10 MB)</span></label>
+                    <input type="file" id="qsLogoInput" name="logo" accept="image/*,.heic,.heif" class="field text-sm">
                     <p id="qsLogoError" class="hidden text-xs" style="color: var(--color-error);"></p>
                 </div>
 
