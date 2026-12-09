@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -102,7 +103,7 @@ func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request
 	if ticketMode == "paid" {
 		rawPrice := strings.ReplaceAll(strings.TrimSpace(r.FormValue("ticket_price")), ",", ".")
 		if rawPrice != "" {
-			if f, err := strconv.ParseFloat(rawPrice, 64); err == nil && f > 0 {
+			if f, err := strconv.ParseFloat(rawPrice, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) && f > 0 && f <= 1000000 {
 				priceCents = int64(f*100 + 0.5)
 			}
 		}
