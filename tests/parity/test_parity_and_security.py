@@ -47,7 +47,7 @@ def signup_and_login(client: httpx.Client, prefix: str = "user") -> dict:
 
 
 def get_dashboard_csrf(client: httpx.Client) -> str | None:
-    r = client.get(f"{BASE_URL}/dashboard")
+    r = client.get(f"{BASE_URL}/dashboard?manual=1", follow_redirects=True)
     assert r.status_code == 200
     return extract_csrf_token(r.text)
 
