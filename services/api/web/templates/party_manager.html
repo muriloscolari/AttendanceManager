@@ -245,7 +245,16 @@
                 <div class="space-y-6">
                     <div class="well p-5">
                         <h3 class="mb-3" style="font-size: var(--text-md);">Gráfico de comparecimento</h3>
-                        <div class="relative h-48"><canvas id="attendanceChart"></canvas></div>
+                        <div class="relative h-48">
+                            <canvas id="attendanceChart"></canvas>
+                            <div id="attendanceChartEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+                                <div class="w-20 h-20 rounded-full flex items-center justify-center mb-2" style="border: 6px dashed var(--color-rule);">
+                                    <span class="fig text-sm font-semibold muted">0%</span>
+                                </div>
+                                <p class="text-xs font-medium">Nenhum convidado cadastrado ainda</p>
+                                <p class="text-xs muted mt-0.5">O gráfico aparecerá após o primeiro convite.</p>
+                            </div>
+                        </div>
                     </div>
                     <div class="well p-5">
                         <h3 class="mb-3" style="font-size: var(--text-md);">Ações rápidas</h3>
@@ -1789,7 +1798,18 @@
     }
 
     function updateAttendanceChart(entered, notEntered, totalPaidTickets) {
-        const ctx = document.getElementById('attendanceChart').getContext('2d');
+        const canvas = document.getElementById('attendanceChart');
+        const emptyEl = document.getElementById('attendanceChartEmpty');
+        if (!canvas) return;
+        const total = Number(entered || 0) + Number(notEntered || 0);
+        if (total === 0) {
+            canvas.classList.add('hidden');
+            if (emptyEl) emptyEl.classList.remove('hidden');
+            return;
+        }
+        canvas.classList.remove('hidden');
+        if (emptyEl) emptyEl.classList.add('hidden');
+        const ctx = canvas.getContext('2d');
         if (!ctx) return;
         const isDark = document.documentElement.classList.contains('dark');
         const textColor = isDark ? '#e5e7eb' : '#374151';
