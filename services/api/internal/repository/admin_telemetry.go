@@ -209,7 +209,7 @@ func (r *Repo) GetAdminOverview(ctx context.Context, loc *time.Location) (AdminO
 	}
 
 	if err := r.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM mercadopago_account WHERE is_active = TRUE`,
+		SELECT COUNT(*) FROM mercado_pago_account WHERE is_active = TRUE`,
 	).Scan(&ov.MPConnectedAccounts); err != nil {
 		return ov, err
 	}
@@ -438,7 +438,7 @@ func (r *Repo) SearchAdminUsers(ctx context.Context, query string, limit int) ([
 			(SELECT COUNT(*) FROM party p WHERE p.user_id = u.id),
 			u.created_at
 		FROM "user" u
-		LEFT JOIN mercadopago_account mp ON mp.user_id = u.id
+		LEFT JOIN mercado_pago_account mp ON mp.user_id = u.id
 		WHERE ($1 = '%%'
 			OR lower(u.email) LIKE $1
 			OR lower(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')) LIKE $1
