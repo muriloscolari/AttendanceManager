@@ -11,204 +11,238 @@
 {% endblock %}
 
 {% block content %}
-<div class="max-w-2xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-4" style="border-bottom: 1px solid var(--color-rule);">
-        <div>
-            <p class="eyebrow mb-1">Configuração guiada</p>
-            <h1 style="font-size: var(--text-section);">Crie seu primeiro evento em minutos</h1>
-            <p class="text-sm muted mt-1">Preencha o essencial agora e faça customizações avançadas depois no painel completo.</p>
+<div class="max-w-5xl mx-auto space-y-5">
+    <!-- Barra de progresso minimalista -->
+    <div class="space-y-2">
+        <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <span class="eyebrow">Quick Start</span>
+                <span id="qsStepBadge" class="fig text-xs font-medium px-2 py-0.5 rounded-full" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">Etapa {{ initial_step|default:1 }} de 4</span>
+            </div>
+            <form method="POST" action="/quickstart/skip" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="text-xs underline muted hover:opacity-80">Pular tudo</button>
+            </form>
         </div>
-        <div class="text-right">
-            <span id="qsStepBadge" class="fig text-sm font-medium px-2.5 py-1 rounded-full" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">Etapa {{ initial_step|default:1 }} de 4</span>
+        <div class="w-full h-1 rounded-full overflow-hidden" style="background: var(--color-rule);">
+            <div id="qsProgressBar" class="h-full transition-all duration-300" style="width: 25%; background: var(--color-accent);"></div>
         </div>
     </div>
 
-    <!-- Barra de progresso -->
-    <div class="grid grid-cols-4 gap-2" aria-label="Progresso do Quick Start">
-        <button type="button" class="qs-step-pill text-left p-2 rounded-lg text-xs transition" data-step-target="1" style="border: 1px solid var(--color-rule);">
-            <div class="font-semibold">1. Evento</div>
-            <div class="muted hidden sm:block truncate">Dados chave</div>
-        </button>
-        <button type="button" class="qs-step-pill text-left p-2 rounded-lg text-xs transition" data-step-target="2" style="border: 1px solid var(--color-rule);">
-            <div class="font-semibold">2. Ingressos</div>
-            <div class="muted hidden sm:block truncate">Grátis ou Pix</div>
-        </button>
-        <button type="button" class="qs-step-pill text-left p-2 rounded-lg text-xs transition" data-step-target="3" style="border: 1px solid var(--color-rule);">
-            <div class="font-semibold">3. Receber</div>
-            <div class="muted hidden sm:block truncate">Mercado Pago</div>
-        </button>
-        <button type="button" class="qs-step-pill text-left p-2 rounded-lg text-xs transition" data-step-target="4" style="border: 1px solid var(--color-rule);">
-            <div class="font-semibold">4. Capa</div>
-            <div class="muted hidden sm:block truncate">Visual e concluir</div>
-        </button>
-    </div>
-
-    <form id="quickstartForm" method="POST" action="/quickstart/complete" enctype="multipart/form-data" class="stock p-5 sm:p-7 space-y-6">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="ticket_mode" id="qsTicketMode" value="free">
-
-        <!-- ETAPA 1: DADOS BÁSICOS -->
-        <section id="qs-step-1" class="qs-step space-y-4">
-            <div>
-                <h2 style="font-size: var(--text-md);">Dados principais do evento</h2>
-                <p class="text-xs muted mt-0.5">Apenas o nome é obrigatório; você pode completar o resto depois.</p>
+    <!-- Mobile: Prévia compacta colapsável no topo -->
+    <details class="lg:hidden stock px-4 py-3">
+        <summary class="flex items-center justify-between gap-2 cursor-pointer list-none text-sm">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">Prévia</span>
+                <strong id="qsMobPrevName" class="truncate">Seu evento</strong>
             </div>
-            <div>
-                <label for="qsPartyName" class="field-label">Nome do evento <span style="color: var(--color-error);">*</span></label>
-                <input type="text" id="qsPartyName" name="party_name" required maxlength="120" placeholder="Ex.: Sunset na Praia, Aniversário da Ana..." class="field">
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <span id="qsMobPrevPrice" class="fig text-xs font-semibold shrink-0" style="color: var(--color-accent);">Gratuito</span>
+        </summary>
+        <div class="mt-3 pt-3 text-xs space-y-1.5" style="border-top: 1px solid var(--color-rule);">
+            <div class="flex justify-between"><span class="muted">Quando:</span><span id="qsMobPrevWhen" class="fig">A definir</span></div>
+            <div class="flex justify-between"><span class="muted">Local:</span><span id="qsMobPrevLoc" class="truncate max-w-[65%]">A definir</span></div>
+            <div class="flex justify-between"><span class="muted">Mercado Pago:</span><span>{% if has_active_mercadopago %}Conectado{% else %}Depois{% endif %}</span></div>
+        </div>
+    </details>
+
+    <!-- Layout Split Desktop -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Coluna Esquerda: Formulário focado -->
+        <form id="quickstartForm" method="POST" action="/quickstart/complete" enctype="multipart/form-data" class="lg:col-span-7 stock p-5 sm:p-7 space-y-6">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="ticket_mode" id="qsTicketMode" value="free">
+
+            <!-- ETAPA 1 -->
+            <section id="qs-step-1" class="qs-step space-y-4">
                 <div>
-                    <label for="qsEventDate" class="field-label">Data <span class="muted font-normal">(opcional)</span></label>
-                    <input type="date" id="qsEventDate" name="event_date" class="field fig">
+                    <h1 style="font-size: var(--text-section);">Como vai se chamar seu evento?</h1>
+                    <p class="text-sm muted mt-1">Preencha o essencial agora; você pode ajustar tudo depois no painel.</p>
                 </div>
-                <div>
-                    <label for="qsEventTime" class="field-label">Horário <span class="muted font-normal">(opcional)</span></label>
-                    <input type="time" id="qsEventTime" name="event_time" class="field fig">
-                </div>
-            </div>
-            <div>
-                <label for="qsLocation" class="field-label">Local / Endereço <span class="muted font-normal">(opcional)</span></label>
-                <input type="text" id="qsLocation" name="location" maxlength="255" placeholder="Ex.: Av. Beira Mar, 1200 - Florianópolis" class="field">
-            </div>
-            <div>
-                <label for="qsDescription" class="field-label">Descrição pública <span class="muted font-normal">(opcional)</span></label>
-                <textarea id="qsDescription" name="public_description" rows="3" maxlength="2000" placeholder="Informações importantes para os convidados..." class="field"></textarea>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <button type="button" id="qsToStep2" class="btn btn--ink w-full sm:w-auto sm:ml-auto">
-                    <span>Continuar</span>
-                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
-                </button>
-            </div>
-        </section>
 
-        <!-- ETAPA 2: GRATUITO OU PAGO -->
-        <section id="qs-step-2" class="qs-step hidden space-y-4">
-            <div>
-                <h2 style="font-size: var(--text-md);">Formato dos ingressos</h2>
-                <p class="text-xs muted mt-0.5">Você pode criar lotes e cupons avançados depois no painel do evento.</p>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button type="button" id="qsModeFreeBtn" class="well p-4 text-left transition" style="border: 2px solid var(--color-accent);">
-                    <div class="font-semibold text-sm flex items-center justify-between">
-                        <span>Evento Gratuito</span>
-                        <span class="text-xs px-2 py-0.5 rounded-full" style="background: var(--color-paper-2);">R$ 0,00</span>
+                <div>
+                    <label for="qsPartyName" class="field-label">Nome do evento <span style="color: var(--color-error);">*</span></label>
+                    <input type="text" id="qsPartyName" name="party_name" required maxlength="120" placeholder="Ex.: Sunset na Praia" class="field">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="qsEventDate" class="field-label">Data <span class="muted font-normal">(opcional)</span></label>
+                        <input type="date" id="qsEventDate" name="event_date" class="field fig">
                     </div>
-                    <p class="text-xs muted mt-1">Gere convites e QR Codes sem cobrança.</p>
-                </button>
-                <button type="button" id="qsModePaidBtn" class="well p-4 text-left transition" style="border: 1px solid var(--color-rule);">
-                    <div class="font-semibold text-sm flex items-center justify-between">
-                        <span>Ingresso Pago (Pix)</span>
-                        <span class="text-xs px-2 py-0.5 rounded-full" style="background: var(--color-paper-2);">Mercado Pago</span>
+                    <div>
+                        <label for="qsEventTime" class="field-label">Horário <span class="muted font-normal">(opcional)</span></label>
+                        <input type="time" id="qsEventTime" name="event_time" class="field fig">
                     </div>
-                    <p class="text-xs muted mt-1">Venda via Pix com liberação automática do QR Code.</p>
-                </button>
-            </div>
-
-            <div id="qsPaidFields" class="hidden space-y-3 p-4 rounded-lg" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">
-                <div>
-                    <label for="qsTicketPrice" class="field-label">Valor líquido do ingresso (R$)</label>
-                    <input type="number" step="0.01" min="0" id="qsTicketPrice" name="ticket_price" value="0.00" placeholder="50.00" class="field fig">
-                    <div id="qsFeeSimulator" class="mt-2 text-xs"></div>
                 </div>
-                <div class="flex items-center gap-2 pt-1">
-                    <input type="checkbox" id="qsAllowPublic" name="allow_public_purchase" checked class="h-4 w-4">
-                    <label for="qsAllowPublic" class="text-sm">Permitir compra direta pela página pública do evento</label>
-                </div>
-            </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
-                <button type="button" data-goto="1" class="btn btn--ghost btn--sm">Voltar</button>
-                <div class="flex flex-wrap items-center gap-2 ml-auto">
-                    <button type="button" id="qsSkipStep2" class="btn btn--card btn--sm">Pular (manter gratuito)</button>
-                    <button type="button" data-goto="3" class="btn btn--ink btn--sm">Continuar</button>
-                </div>
-            </div>
-        </section>
+                <details class="pt-1">
+                    <summary class="text-xs font-medium underline cursor-pointer muted select-none">+ Adicionar local e descrição (opcional)</summary>
+                    <div class="mt-3 space-y-3">
+                        <div>
+                            <label for="qsLocation" class="field-label">Local / Endereço</label>
+                            <input type="text" id="qsLocation" name="location" maxlength="255" placeholder="Ex.: Av. Beira Mar, 1200" class="field">
+                        </div>
+                        <div>
+                            <label for="qsDescription" class="field-label">Descrição pública</label>
+                            <textarea id="qsDescription" name="public_description" rows="3" maxlength="2000" placeholder="Informações para os convidados..." class="field"></textarea>
+                        </div>
+                    </div>
+                </details>
 
-        <!-- ETAPA 3: MERCADO PAGO -->
-        <section id="qs-step-3" class="qs-step hidden space-y-4">
-            <div>
-                <h2 style="font-size: var(--text-md);">Recebimentos via Pix (Mercado Pago)</h2>
-                <p class="text-xs muted mt-0.5">Conecte sua conta para receber o valor dos ingressos diretamente no seu Mercado Pago.</p>
-            </div>
-
-            {% if has_active_mercadopago %}
-            <div class="well p-4 space-y-2" style="border: 1px solid var(--color-success);">
-                <div class="flex items-center gap-2">
-                    <span class="status-pill status-pill--paid">Conectado</span>
-                    <strong class="text-sm">{{ mp_account_label }}</strong>
-                </div>
-                <p class="text-xs muted">Sua conta Mercado Pago já está pronta para receber pagamentos via Pix.</p>
-            </div>
-            {% else %}
-            <div class="well p-4 space-y-3">
-                <p class="text-sm">Conecte agora com segurança via OAuth oficial do Mercado Pago. Seus dados preenchidos até aqui ficam salvos automaticamente.</p>
-                {% if mp_configured %}
-                <a id="qsConnectMPBtn" href="/oauth/mercadopago/connect?next=/quickstart?step=4" class="btn btn--ink w-full sm:w-auto">
-                    <i class="fas fa-plug" aria-hidden="true"></i>
-                    <span>Conectar Mercado Pago</span>
-                </a>
-                {% else %}
-                <p class="text-xs muted">OAuth do Mercado Pago não está configurado neste ambiente; você pode pular e configurar depois.</p>
-                {% endif %}
-            </div>
-            {% endif %}
-
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
-                <button type="button" data-goto="2" class="btn btn--ghost btn--sm">Voltar</button>
-                <div class="flex flex-wrap items-center gap-2 ml-auto">
-                    <button type="button" data-goto="4" class="btn btn--card btn--sm">Pular por enquanto</button>
-                    <button type="button" data-goto="4" class="btn btn--ink btn--sm">Continuar</button>
-                </div>
-            </div>
-        </section>
-
-        <!-- ETAPA 4: LOGO / CAPA + RESUMO -->
-        <section id="qs-step-4" class="qs-step hidden space-y-4">
-            <div>
-                <h2 style="font-size: var(--text-md);">Capa do evento e resumo</h2>
-                <p class="text-xs muted mt-0.5">Opcional: envie uma imagem para personalizar o convite público e o card do evento.</p>
-            </div>
-
-            <div class="well p-4 space-y-3">
-                <label for="qsLogoInput" class="field-label">Imagem ou logo do evento <span class="muted font-normal">(PNG, JPG ou GIF — opcional)</span></label>
-                <input type="file" id="qsLogoInput" name="logo" accept="image/png,image/jpeg,image/gif" class="field text-sm">
-                <div id="qsLogoPreviewWrap" class="hidden">
-                    <img id="qsLogoPreview" src="" alt="Pré-visualização da capa" class="max-h-40 rounded-lg object-contain" style="border: 1px solid var(--color-rule);">
-                </div>
-            </div>
-
-            <div class="well p-4 space-y-1.5 text-sm">
-                <div class="text-xs font-semibold uppercase tracking-wide muted mb-2">Resumo do seu evento</div>
-                <div class="flex justify-between gap-2"><span class="muted">Evento:</span><strong id="qsSumName">-</strong></div>
-                <div class="flex justify-between gap-2"><span class="muted">Data/Hora:</span><span id="qsSumWhen" class="fig">Não definido</span></div>
-                <div class="flex justify-between gap-2"><span class="muted">Local:</span><span id="qsSumLoc">Não definido</span></div>
-                <div class="flex justify-between gap-2"><span class="muted">Ingresso:</span><span id="qsSumPrice" class="fig">Gratuito</span></div>
-                <div class="flex justify-between gap-2"><span class="muted">Mercado Pago:</span><span>{% if has_active_mercadopago %}Conectado ({{ mp_account_label }}){% else %}Pendente (configurar depois){% endif %}</span></div>
-            </div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
-                <button type="button" data-goto="3" class="btn btn--ghost btn--sm">Voltar</button>
-                <div class="flex flex-wrap items-center gap-2 ml-auto">
-                    <button type="button" id="qsSkipLogoSubmit" class="btn btn--card btn--sm">Pular capa e criar</button>
-                    <button type="submit" class="btn btn--ink">
-                        <i class="fas fa-check" aria-hidden="true"></i>
-                        <span>Criar evento</span>
+                <div class="flex items-center justify-end pt-2">
+                    <button type="button" id="qsToStep2" class="btn btn--ink w-full sm:w-auto">
+                        <span>Continuar</span>
+                        <i class="fas fa-arrow-right" aria-hidden="true"></i>
                     </button>
                 </div>
-            </div>
-        </section>
-    </form>
+            </section>
 
-    <div class="text-center">
-        <form method="POST" action="/quickstart/skip" class="inline">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="text-xs underline muted hover:opacity-80">
-                Prefiro pular o Quick Start inteiro e ir para o Dashboard completo
-            </button>
+            <!-- ETAPA 2 -->
+            <section id="qs-step-2" class="qs-step hidden space-y-4">
+                <div>
+                    <h2 style="font-size: var(--text-section);">Ingressos e cobrança</h2>
+                    <p class="text-sm muted mt-1">Escolha gratuito ou venda via Pix com liberação automática do QR Code.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button type="button" id="qsModeFreeBtn" class="well p-4 text-left transition" style="border: 2px solid var(--color-accent);">
+                        <div class="font-semibold text-sm flex items-center justify-between">
+                            <span>Gratuito</span>
+                            <span class="fig text-xs muted">R$ 0,00</span>
+                        </div>
+                        <p class="text-xs muted mt-1">Convites e lista VIP sem cobrança.</p>
+                    </button>
+                    <button type="button" id="qsModePaidBtn" class="well p-4 text-left transition" style="border: 1px solid var(--color-rule);">
+                        <div class="font-semibold text-sm flex items-center justify-between">
+                            <span>Pago via Pix</span>
+                            <span class="fig text-xs muted">Mercado Pago</span>
+                        </div>
+                        <p class="text-xs muted mt-1">Defina o valor líquido que quer receber.</p>
+                    </button>
+                </div>
+
+                <div id="qsPaidFields" class="hidden space-y-3 p-4 rounded-lg" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">
+                    <div>
+                        <label for="qsTicketPrice" class="field-label">Você recebe por ingresso (R$)</label>
+                        <input type="number" step="0.01" min="0" id="qsTicketPrice" name="ticket_price" value="0.00" placeholder="50.00" class="field fig">
+                        <div id="qsFeeSimulator" class="mt-2 text-xs fig"></div>
+                    </div>
+                    <div class="flex items-center gap-2 pt-1">
+                        <input type="checkbox" id="qsAllowPublic" name="allow_public_purchase" checked class="h-4 w-4">
+                        <label for="qsAllowPublic" class="text-sm">Permitir compra direta pela página pública</label>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <button type="button" data-goto="1" class="btn btn--ghost btn--sm">Voltar</button>
+                    <div class="flex flex-wrap items-center gap-2 ml-auto">
+                        <button type="button" id="qsSkipStep2" class="btn btn--card btn--sm">Pular (manter gratuito)</button>
+                        <button type="button" data-goto="3" class="btn btn--ink btn--sm">Continuar</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ETAPA 3 -->
+            <section id="qs-step-3" class="qs-step hidden space-y-4">
+                <div>
+                    <h2 style="font-size: var(--text-section);">Recebimentos no Mercado Pago</h2>
+                    <p class="text-sm muted mt-1">Conecte sua conta para receber os pagamentos Pix diretamente.</p>
+                </div>
+
+                {% if has_active_mercadopago %}
+                <div class="well p-4 space-y-2" style="border: 1px solid var(--color-success);">
+                    <div class="flex items-center gap-2">
+                        <span class="status-pill status-pill--paid">Conectado</span>
+                        <strong class="text-sm">{{ mp_account_label }}</strong>
+                    </div>
+                    <p class="text-xs muted">Sua conta está pronta para receber via Pix.</p>
+                </div>
+                {% else %}
+                <div class="well p-4 space-y-3">
+                    <p class="text-sm muted">Autorização oficial OAuth. Seu rascunho fica salvo automaticamente ao retornar.</p>
+                    {% if mp_configured %}
+                    <a id="qsConnectMPBtn" href="/oauth/mercadopago/connect?next=/quickstart?step=4" class="btn btn--ink w-full sm:w-auto">
+                        <i class="fas fa-plug" aria-hidden="true"></i>
+                        <span>Conectar Mercado Pago</span>
+                    </a>
+                    {% else %}
+                    <p class="text-xs muted">Integração OAuth não configurada neste ambiente; você pode pular esta etapa.</p>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <button type="button" data-goto="2" class="btn btn--ghost btn--sm">Voltar</button>
+                    <div class="flex flex-wrap items-center gap-2 ml-auto">
+                        <button type="button" data-goto="4" class="btn btn--card btn--sm">Pular por enquanto</button>
+                        <button type="button" data-goto="4" class="btn btn--ink btn--sm">Continuar</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ETAPA 4 -->
+            <section id="qs-step-4" class="qs-step hidden space-y-4">
+                <div>
+                    <h2 style="font-size: var(--text-section);">Capa do evento</h2>
+                    <p class="text-sm muted mt-1">Opcional: envie uma imagem (até 10 MB) para personalizar o convite.</p>
+                </div>
+
+                <div class="well p-4 space-y-3">
+                    <label for="qsLogoInput" class="field-label">Imagem ou logo <span class="muted font-normal">(PNG, JPG ou GIF)</span></label>
+                    <input type="file" id="qsLogoInput" name="logo" accept="image/png,image/jpeg,image/gif" class="field text-sm">
+                    <p id="qsLogoError" class="hidden text-xs" style="color: var(--color-error);"></p>
+                </div>
+
+                <div id="qsSubmitError" class="hidden p-3 rounded-lg text-xs" style="background: rgba(239,68,68,0.12); border: 1px solid var(--color-error); color: var(--color-error);"></div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <button type="button" data-goto="3" class="btn btn--ghost btn--sm">Voltar</button>
+                    <div class="flex flex-wrap items-center gap-2 ml-auto">
+                        <button type="button" id="qsSkipLogoSubmit" class="btn btn--card btn--sm">Pular capa e criar</button>
+                        <button type="submit" id="qsSubmitBtn" class="btn btn--ink">
+                            <i class="fas fa-check" aria-hidden="true"></i>
+                            <span>Criar evento</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
         </form>
+
+        <!-- Coluna Direita (Desktop): Live Preview -->
+        <aside class="hidden lg:block lg:col-span-5 sticky top-6">
+            <div class="stock p-5 space-y-4" style="background: linear-gradient(160deg, var(--color-paper-2), var(--color-surface));">
+                <div class="flex items-center justify-between text-xs muted">
+                    <span class="uppercase tracking-wider font-semibold">Prévia do convite</span>
+                    <span class="fig">Ao vivo</span>
+                </div>
+
+                <div id="qsDeskLogoWrap" class="hidden rounded-lg overflow-hidden" style="border: 1px solid var(--color-rule);">
+                    <img id="qsDeskLogoImg" src="" alt="Capa do evento" class="w-full h-40 object-cover">
+                </div>
+
+                <div class="space-y-1.5">
+                    <div id="qsDeskPrevName" class="text-xl font-bold tracking-tight">Seu evento</div>
+                    <div id="qsDeskPrevWhen" class="text-xs muted fig">Data e horário a definir</div>
+                    <div id="qsDeskPrevLoc" class="text-xs muted truncate">Local a definir</div>
+                </div>
+
+                <div class="pt-3 flex items-center justify-between gap-3" style="border-top: 1px solid var(--color-rule);">
+                    <div>
+                        <div class="text-xs muted" id="qsDeskPrevMode">Entrada</div>
+                        <div id="qsDeskPrevPrice" class="fig text-lg font-semibold" style="color: var(--color-accent);">Gratuito</div>
+                        <div id="qsDeskPrevFee" class="text-xs muted fig hidden"></div>
+                    </div>
+                    <div class="w-12 h-12 rounded-lg flex items-center justify-center text-xs muted fig" style="border: 1px dashed var(--color-rule);">
+                        QR
+                    </div>
+                </div>
+
+                <div class="text-xs muted pt-2 flex items-center justify-between" style="border-top: 1px solid var(--color-rule);">
+                    <span>Mercado Pago</span>
+                    <span class="font-medium">{% if has_active_mercadopago %}✓ Conectado{% else %}Opcional{% endif %}</span>
+                </div>
+            </div>
+        </aside>
     </div>
 </div>
 
@@ -232,6 +266,27 @@
     const freeBtn = document.getElementById('qsModeFreeBtn');
     const paidBtn = document.getElementById('qsModePaidBtn');
     const badgeEl = document.getElementById('qsStepBadge');
+    const progressEl = document.getElementById('qsProgressBar');
+    const logoInput = document.getElementById('qsLogoInput');
+    const logoErrorEl = document.getElementById('qsLogoError');
+    const submitErrorEl = document.getElementById('qsSubmitError');
+    const submitBtn = document.getElementById('qsSubmitBtn');
+
+    function calcFee(netCents) {
+        if (!netCents || netCents <= 0) return { totalCents: 0, svcCents: 0, effPct: 0 };
+        const platRaw = PLAT_PCT > 0 ? Math.round(netCents * PLAT_PCT / 100) : 0;
+        const platCents = (platRaw > 0 && platRaw < netCents) ? platRaw : 0;
+        const denom = 1 - (PIX_PCT / 100);
+        let totalCents = denom > 0 ? Math.ceil((netCents + platCents) / denom - 1e-9) : (netCents + platCents);
+        if (totalCents < netCents + platCents) totalCents = netCents + platCents;
+        const svcCents = totalCents - netCents;
+        const effPct = Math.round((svcCents / netCents) * 10000) / 100;
+        return { totalCents, svcCents, effPct };
+    }
+
+    function fmtBRL(c) {
+        return `R$ ${(c / 100).toFixed(2).replace('.', ',')}`;
+    }
 
     function saveDraft() {
         try {
@@ -264,6 +319,56 @@
         } catch (_) {}
     }
 
+    function updatePreview() {
+        const title = nameEl.value.trim() || 'Seu evento';
+        const whenParts = [];
+        if (dateEl.value) {
+            const p = dateEl.value.split('-');
+            whenParts.push(p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : dateEl.value);
+        }
+        if (timeEl.value) whenParts.push(timeEl.value);
+        const whenStr = whenParts.length ? whenParts.join(' · ') : 'Data e horário a definir';
+        const locStr = locEl.value.trim() || 'Local a definir';
+
+        const val = parseFloat(String(priceEl.value || '0').replace(',', '.'));
+        const netCents = (modeEl.value === 'paid' && Number.isFinite(val) && val > 0) ? Math.round(val * 100) : 0;
+        const priceStr = netCents > 0 ? fmtBRL(netCents) : 'Gratuito';
+
+        document.getElementById('qsDeskPrevName').textContent = title;
+        document.getElementById('qsDeskPrevWhen').textContent = whenStr;
+        document.getElementById('qsDeskPrevLoc').textContent = locStr;
+        document.getElementById('qsDeskPrevPrice').textContent = priceStr;
+        document.getElementById('qsDeskPrevMode').textContent = netCents > 0 ? 'Ingresso Pix (líquido)' : 'Entrada';
+
+        const feeEl = document.getElementById('qsDeskPrevFee');
+        if (netCents > 0) {
+            const bd = calcFee(netCents);
+            feeEl.textContent = `Comprador paga ${fmtBRL(bd.totalCents)} (taxa ${bd.effPct.toFixed(2).replace('.', ',')}%)`;
+            feeEl.classList.remove('hidden');
+        } else {
+            feeEl.classList.add('hidden');
+        }
+
+        document.getElementById('qsMobPrevName').textContent = title;
+        document.getElementById('qsMobPrevPrice').textContent = priceStr;
+        document.getElementById('qsMobPrevWhen').textContent = whenStr;
+        document.getElementById('qsMobPrevLoc').textContent = locStr;
+    }
+
+    function updateFeeSim() {
+        const simEl = document.getElementById('qsFeeSimulator');
+        if (!simEl) return;
+        const val = parseFloat(String(priceEl.value || '0').replace(',', '.'));
+        const netCents = Number.isFinite(val) && val > 0 ? Math.round(val * 100) : 0;
+        if (netCents <= 0) {
+            simEl.textContent = 'Informe o preço para ver a taxa Pix.';
+            return;
+        }
+        const bd = calcFee(netCents);
+        const effStr = bd.effPct.toFixed(2).replace('.', ',');
+        simEl.textContent = `Comprador paga ${fmtBRL(bd.totalCents)} (taxa ${fmtBRL(bd.svcCents)} · ${effStr}%).`;
+    }
+
     function setMode(mode) {
         modeEl.value = mode;
         if (mode === 'paid') {
@@ -276,40 +381,8 @@
             paidBtn.style.border = '1px solid var(--color-rule)';
         }
         updateFeeSim();
+        updatePreview();
         saveDraft();
-    }
-
-    function updateFeeSim() {
-        const simEl = document.getElementById('qsFeeSimulator');
-        if (!simEl) return;
-        const val = parseFloat(String(priceEl.value || '0').replace(',', '.'));
-        const netCents = Number.isFinite(val) && val > 0 ? Math.round(val * 100) : 0;
-        if (netCents <= 0) {
-            simEl.textContent = 'Defina o valor do ingresso para ver a simulação de taxa Pix.';
-            return;
-        }
-        const platRaw = PLAT_PCT > 0 ? Math.round(netCents * PLAT_PCT / 100) : 0;
-        const platCents = (platRaw > 0 && platRaw < netCents) ? platRaw : 0;
-        const denom = 1 - (PIX_PCT / 100);
-        let totalCents = denom > 0 ? Math.ceil((netCents + platCents) / denom - 1e-9) : (netCents + platCents);
-        if (totalCents < netCents + platCents) totalCents = netCents + platCents;
-        const svcCents = totalCents - netCents;
-        const effPct = (Math.round((svcCents / netCents) * 10000) / 100).toFixed(2).replace('.', ',');
-        const fmt = (c) => `R$ ${(c / 100).toFixed(2).replace('.', ',')}`;
-        simEl.textContent = `Comprador paga ${fmt(totalCents)} (taxa ${fmt(svcCents)} · ${effPct}%). Você recebe ${fmt(netCents)}.`;
-    }
-
-    function updateSummary() {
-        document.getElementById('qsSumName').textContent = nameEl.value.trim() || '-';
-        const whenParts = [dateEl.value, timeEl.value].filter(Boolean);
-        document.getElementById('qsSumWhen').textContent = whenParts.length ? whenParts.join(' às ') : 'Não definido';
-        document.getElementById('qsSumLoc').textContent = locEl.value.trim() || 'Não definido';
-        if (modeEl.value === 'paid') {
-            const val = parseFloat(String(priceEl.value || '0').replace(',', '.'));
-            document.getElementById('qsSumPrice').textContent = Number.isFinite(val) && val > 0 ? `R$ ${val.toFixed(2).replace('.', ',')}` : 'Gratuito';
-        } else {
-            document.getElementById('qsSumPrice').textContent = 'Gratuito';
-        }
     }
 
     function goToStep(step) {
@@ -322,49 +395,48 @@
         document.querySelectorAll('.qs-step').forEach((el, idx) => {
             el.classList.toggle('hidden', idx + 1 !== currentStep);
         });
-        document.querySelectorAll('.qs-step-pill').forEach((pill) => {
-            const target = Number(pill.dataset.stepTarget);
-            const active = target === currentStep;
-            pill.style.borderColor = active ? 'var(--color-accent)' : 'var(--color-rule)';
-            pill.style.background = active ? 'var(--color-paper-2)' : 'transparent';
-        });
         badgeEl.textContent = `Etapa ${currentStep} de 4`;
-        if (currentStep === 4) updateSummary();
+        progressEl.style.width = `${currentStep * 25}%`;
+        updatePreview();
         saveDraft();
     }
 
     freeBtn.addEventListener('click', () => setMode('free'));
     paidBtn.addEventListener('click', () => setMode('paid'));
-    priceEl.addEventListener('input', () => { updateFeeSim(); saveDraft(); });
-    [nameEl, dateEl, timeEl, locEl, descEl, allowPublicEl].forEach((el) => el.addEventListener('input', saveDraft));
+    priceEl.addEventListener('input', () => { updateFeeSim(); updatePreview(); saveDraft(); });
+    [nameEl, dateEl, timeEl, locEl, descEl, allowPublicEl].forEach((el) => {
+        el.addEventListener('input', () => { updatePreview(); saveDraft(); });
+    });
 
     document.getElementById('qsToStep2').addEventListener('click', () => goToStep(2));
     document.getElementById('qsSkipStep2').addEventListener('click', () => { setMode('free'); goToStep(3); });
     document.querySelectorAll('[data-goto]').forEach((btn) => {
         btn.addEventListener('click', () => goToStep(Number(btn.dataset.goto)));
     });
-    document.querySelectorAll('.qs-step-pill').forEach((pill) => {
-        pill.addEventListener('click', () => goToStep(Number(pill.dataset.stepTarget)));
-    });
 
     const mpBtn = document.getElementById('qsConnectMPBtn');
-    if (mpBtn) {
-        mpBtn.addEventListener('click', () => saveDraft());
-    }
+    if (mpBtn) mpBtn.addEventListener('click', () => saveDraft());
 
-    const logoInput = document.getElementById('qsLogoInput');
-    const logoWrap = document.getElementById('qsLogoPreviewWrap');
-    const logoPreview = document.getElementById('qsLogoPreview');
     logoInput.addEventListener('change', () => {
+        logoErrorEl.classList.add('hidden');
         const f = logoInput.files && logoInput.files[0];
+        const wrap = document.getElementById('qsDeskLogoWrap');
+        const img = document.getElementById('qsDeskLogoImg');
         if (!f) {
-            logoWrap.classList.add('hidden');
+            wrap.classList.add('hidden');
+            return;
+        }
+        if (f.size > 10 * 1024 * 1024) {
+            logoErrorEl.textContent = 'A imagem ultrapassa o limite de 10 MB.';
+            logoErrorEl.classList.remove('hidden');
+            logoInput.value = '';
+            wrap.classList.add('hidden');
             return;
         }
         const reader = new FileReader();
         reader.onload = (e) => {
-            logoPreview.src = String(e.target.result || '');
-            logoWrap.classList.remove('hidden');
+            img.src = String(e.target.result || '');
+            wrap.classList.remove('hidden');
         };
         reader.readAsDataURL(f);
     });
@@ -374,11 +446,43 @@
         form.requestSubmit();
     });
 
-    form.addEventListener('submit', () => {
-        try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) {}
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        submitErrorEl.classList.add('hidden');
+        submitBtn.disabled = true;
+        try {
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            const csrf = meta ? meta.content : '';
+            const fd = new FormData(form);
+            if (csrf) fd.set('csrf_token', csrf);
+            const res = await fetch('/quickstart/complete', {
+                method: 'POST',
+                headers: csrf ? { 'X-CSRFToken': csrf } : {},
+                body: fd,
+            });
+            if (res.redirected) {
+                try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) {}
+                window.location.href = res.url;
+                return;
+            }
+            if (res.ok) {
+                try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) {}
+                window.location.href = '/dashboard';
+                return;
+            }
+            const errTxt = await res.text();
+            submitErrorEl.textContent = errTxt || 'Erro ao criar evento. Tente novamente.';
+            submitErrorEl.classList.remove('hidden');
+        } catch (_) {
+            submitErrorEl.textContent = 'Falha de conexão ao criar evento.';
+            submitErrorEl.classList.remove('hidden');
+        } finally {
+            submitBtn.disabled = false;
+        }
     });
 
     restoreDraft();
+    updatePreview();
     goToStep(currentStep);
 })();
 </script>
