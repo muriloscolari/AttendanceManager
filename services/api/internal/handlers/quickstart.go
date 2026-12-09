@@ -7,7 +7,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -120,20 +119,21 @@ func (s *Server) handleQuickStartComplete(w http.ResponseWriter, r *http.Request
 		web.AddFlash(w, "warning", "Evento criado, mas alguns detalhes opcionais não foram salvos.", s.Cfg.SessionCookieSecure)
 	}
 
-	if file, header, fErr := r.FormFile("logo"); fErr == nil {
+	if file, _, fErr := r.FormFile("logo"); fErr == nil {
 		defer func() { _ = file.Close() }()
-		ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(header.Filename), "."))
-		if ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "gif" {
-			if raw, rErr := io.ReadAll(io.LimitReader(file, 10<<20)); rErr == nil {
-				if compressed, outExt, contentType, cErr := storage.CompressAndValidateImage(raw); cErr == nil {
-					randBytes := make([]byte, 16)
-					_, _ = rand.Read(randBytes)
-					finalFilename := fmt.Sprintf("%d_%s.%s", party.ID, hex.EncodeToString(randBytes), outExt)
-					key := s.Cfg.PartyLogosFolder + "/" + finalFilename
-					if uErr := s.Storage.Upload(r.Context(), key, compressed, contentType); uErr == nil {
-						_ = s.Repo.UpdatePartyLogo(r.Context(), party.ID, finalFilename)
-					}
+		if raw, rErr := io.ReadAll(io.LimitReader(file, (10<<20)+1)); rErr == nil {
+			if len(raw) > 10<<20 {
+				web.AddFlash(w, "warning", "Evento criado, mas a imagem ultrapassa o limite de 10 MB e foi ignorada.", s.Cfg.SessionCookieSecure)
+			} else if compressed, outExt, contentType, cErr := storage.CompressAndValidateImage(raw); cErr == nil {
+				randBytes := make([]byte, 16)
+				_, _ = rand.Read(randBytes)
+				finalFilename := fmt.Sprintf("%d_%s.%s", party.ID, hex.EncodeToString(randBytes), outExt)
+				key := s.Cfg.PartyLogosFolder + "/" + finalFilename
+				if uErr := s.Storage.Upload(r.Context(), key, compressed, contentType); uErr == nil {
+					_ = s.Repo.UpdatePartyLogo(r.Context(), party.ID, finalFilename)
 				}
+			} else {
+				web.AddFlash(w, "warning", "Evento criado, mas a imagem não pôde ser processada (use PNG, JPG, WebP, GIF, BMP ou TIFF).", s.Cfg.SessionCookieSecure)
 			}
 		}
 	}

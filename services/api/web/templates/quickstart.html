@@ -184,12 +184,12 @@
             <section id="qs-step-4" class="qs-step hidden space-y-4">
                 <div>
                     <h2 style="font-size: var(--text-section);">Capa do evento</h2>
-                    <p class="text-sm muted mt-1">Opcional: envie uma imagem (até 10 MB) para personalizar o convite.</p>
+                    <p class="text-sm muted mt-1">Opcional: envie qualquer imagem (máximo 10 MB) para personalizar o convite.</p>
                 </div>
 
                 <div class="well p-4 space-y-3">
-                    <label for="qsLogoInput" class="field-label">Imagem ou logo <span class="muted font-normal">(PNG, JPG ou GIF)</span></label>
-                    <input type="file" id="qsLogoInput" name="logo" accept="image/png,image/jpeg,image/gif" class="field text-sm">
+                    <label for="qsLogoInput" class="field-label">Imagem ou logo <span class="muted font-normal">(PNG, JPG, WebP, GIF, BMP, TIFF · máx. 10 MB)</span></label>
+                    <input type="file" id="qsLogoInput" name="logo" accept="image/*" class="field text-sm">
                     <p id="qsLogoError" class="hidden text-xs" style="color: var(--color-error);"></p>
                 </div>
 
@@ -427,7 +427,8 @@
             return;
         }
         if (f.size > 10 * 1024 * 1024) {
-            logoErrorEl.textContent = 'A imagem ultrapassa o limite de 10 MB.';
+            const mb = (f.size / (1024 * 1024)).toFixed(1).replace('.', ',');
+            logoErrorEl.textContent = `A imagem selecionada tem ${mb} MB e ultrapassa o limite máximo de 10 MB. Reduza ou escolha outra imagem.`;
             logoErrorEl.classList.remove('hidden');
             logoInput.value = '';
             wrap.classList.add('hidden');

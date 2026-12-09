@@ -22,7 +22,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/muriloscolari/attendancemanager/api/internal/config"
+	_ "golang.org/x/image/bmp"
 	xdraw "golang.org/x/image/draw"
+	_ "golang.org/x/image/tiff"
+	_ "golang.org/x/image/webp"
 )
 
 const (
@@ -212,7 +215,7 @@ func CompressAndValidateImage(raw []byte) ([]byte, string, string, error) {
 	}
 
 	var buf bytes.Buffer
-	if format == "png" {
+	if format == "png" || format == "webp" {
 		if err := png.Encode(&buf, img); err != nil {
 			return nil, "", "", err
 		}

@@ -201,22 +201,21 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = file.Close() }()
+	_ = header
 
-	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(header.Filename), "."))
-	if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "gif" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Tipo de arquivo inválido."})
-		return
-	}
-
-	raw, err := io.ReadAll(io.LimitReader(file, 10<<20))
+	raw, err := io.ReadAll(io.LimitReader(file, (10<<20)+1))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Arquivo inválido."})
+		return
+	}
+	if len(raw) > 10<<20 {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"success": false, "message": "A imagem ultrapassa o limite máximo de 10 MB."})
 		return
 	}
 
 	compressed, outExt, contentType, err := storage.CompressAndValidateImage(raw)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Arquivo de imagem inválido."})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Arquivo de imagem inválido ou não suportado (use PNG, JPG, WebP, GIF, BMP ou TIFF)."})
 		return
 	}
 

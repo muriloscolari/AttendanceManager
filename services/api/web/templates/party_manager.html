@@ -552,7 +552,8 @@
                                     <i class="fas fa-image" aria-hidden="true"></i>
                                 </div>
                             </div>
-                            <input type="file" name="party_logo" id="party_logo" class="text-sm muted w-full">
+                            <input type="file" name="party_logo" id="party_logo" accept="image/*" class="text-sm muted w-full">
+                            <p class="text-xs muted">PNG, JPG, WebP, GIF, BMP ou TIFF · Máximo 10 MB.</p>
                             <button type="submit" class="btn btn--card btn--sm w-full">
                                 <i class="fas fa-upload" aria-hidden="true"></i>
                                 <span>Enviar logo</span>
@@ -938,6 +939,12 @@
         if (uploadLogoForm) {
             uploadLogoForm.addEventListener('submit', function (e) {
                 e.preventDefault();
+                const fileInput = this.querySelector('input[type="file"]');
+                if (fileInput && fileInput.files && fileInput.files[0] && fileInput.files[0].size > 10 * 1024 * 1024) {
+                    const mb = (fileInput.files[0].size / (1024 * 1024)).toFixed(1).replace('.', ',');
+                    showToast(`Imagem muito grande (${mb} MB). O limite máximo é 10 MB.`, 'error');
+                    return;
+                }
                 const partyId = this.dataset.partyId;
                 const formData = new FormData(this);
                 const button = this.querySelector('button[type="submit"]');
@@ -949,7 +956,12 @@
                     method: 'POST',
                     body: formData
                 })
-                    .then(response => response.json())
+                    .then(async response => {
+                        if (response.status === 413) {
+                            return { success: false, message: 'A imagem ultrapassa o limite máximo de 10 MB.' };
+                        }
+                        return response.json();
+                    })
                     .then(data => {
                         if (data.success) {
                             const logoImage = document.getElementById('partyLogoImage');
