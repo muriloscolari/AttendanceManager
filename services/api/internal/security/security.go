@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -182,6 +183,15 @@ func CSRFMiddleware(secret string, exemptPrefixes ...string) func(http.Handler) 
 
 			provided := r.Header.Get(CSRFHeaderName)
 			if provided == "" {
+				if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+					if err := r.ParseMultipartForm(12 << 20); err != nil {
+						var maxErr *http.MaxBytesError
+						if errors.As(err, &maxErr) {
+							http.Error(w, "Arquivo muito grande (limite de 10 MB).", http.StatusRequestEntityTooLarge)
+							return
+						}
+					}
+				}
 				provided = r.FormValue(CSRFFormField)
 			}
 			if provided == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(cookie.Value)) != 1 {

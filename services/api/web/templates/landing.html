@@ -376,15 +376,19 @@ ul { list-style: none; }
 .warm .track { margin-top: 7px; height: 8px; border-radius: 999px; background: rgba(123, 161, 244, 0.14); overflow: hidden; }
 .warm .track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--lit), var(--ok)); width: var(--w); }
 
-.minirings { position: relative; height: 150px; }
-.minirings i { position: absolute; top: 50%; left: 50%; translate: -50% -50%; border-radius: 999px; border: 1px solid rgba(164, 216, 255, 0.3); }
-.minirings i:nth-child(1) { width: 100%; height: 100%; }
-.minirings i:nth-child(2) { width: 72%; height: 70%; border-color: rgba(164, 216, 255, 0.45); }
-.minirings i:nth-child(3) { width: 42%; height: 40%; background: rgba(39, 91, 187, 0.3); border-color: rgba(164, 216, 255, 0.6); }
-.minirings b { position: absolute; width: 10px; height: 10px; border-radius: 50%; translate: -50% -50%; }
-.minirings .down { left: 32%; top: 44%; background: #ff6b8a; box-shadow: 0 0 10px #ff6b8a; }
-.minirings .up { left: 50%; top: 50%; background: #5bf0b0; box-shadow: 0 0 10px #5bf0b0; }
-.minirings svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.qrguard { display: grid; gap: 10px; }
+.qrguard-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.12); background: rgba(7,12,24,0.55);
+  font-size: 0.78rem;
+}
+.qrguard-row.ok { border-color: rgba(91,240,176,0.35); }
+.qrguard-row.dup { border-color: rgba(255,107,138,0.45); background: rgba(255,107,138,0.08); }
+.qrguard-code { font-family: ui-monospace, monospace; color: var(--ink-2); font-size: 0.72rem; }
+.qrguard-badge { padding: 3px 8px; border-radius: 999px; font-weight: 600; font-size: 0.72rem; white-space: nowrap; }
+.qrguard-badge.ok { background: rgba(91,240,176,0.16); color: #5bf0b0; }
+.qrguard-badge.dup { background: rgba(255,107,138,0.18); color: #ff6b8a; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 10px; align-content: center; min-height: 150px; }
 .chips span {
@@ -908,12 +912,21 @@ ul { list-style: none; }
         </article>
         <article class="tile surface span-2 rv">
           <div class="vis">
-            <div class="minirings">
-              <i></i><i></i><i></i>
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M32 44 Q 44 38 50 50" fill="none" stroke="rgba(164,216,255,.7)" stroke-width="0.9" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>
-              </svg>
-              <b class="down"></b><b class="up"></b>
+            <div class="qrguard" aria-hidden="true">
+              <div class="qrguard-row ok">
+                <div>
+                  <div style="font-weight:600;color:var(--ink);">1ª leitura · 22:14</div>
+                  <div class="qrguard-code">QR #8F2A-91C4</div>
+                </div>
+                <span class="qrguard-badge ok">✓ Liberado</span>
+              </div>
+              <div class="qrguard-row dup">
+                <div>
+                  <div style="font-weight:600;color:var(--ink);">2ª leitura · 22:19</div>
+                  <div class="qrguard-code">QR #8F2A-91C4</div>
+                </div>
+                <span class="qrguard-badge dup">✕ Já utilizado</span>
+              </div>
             </div>
           </div>
           <h3>Bloqueio de QR duplicado</h3>

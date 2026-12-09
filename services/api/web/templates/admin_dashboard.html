@@ -78,6 +78,11 @@
             <div class="text-xs muted mt-1 fig" id="kpiRuntime">- goroutines · - MB</div>
         </div>
         <div class="well p-4">
+            <div class="text-xs muted">CPU &amp; Memória (Host / Container)</div>
+            <div class="fig text-xl font-semibold mt-1" id="kpiSysCPU">CPU -%</div>
+            <div class="text-xs muted mt-1 fig" id="kpiSysMem">RAM: - / - GB</div>
+        </div>
+        <div class="well p-4">
             <div class="text-xs muted">Coletor de Telemetria</div>
             <div class="fig text-xl font-semibold mt-1" id="kpiTelFlushed">-</div>
             <div class="text-xs muted mt-1 fig" id="kpiTelMeta">fila: - · descartados: -</div>
@@ -220,6 +225,11 @@
         document.getElementById('kpiFeesSplit').textContent = `Plat: ${brl(ov.platform_fees_cents)} · Pix: ${brl(ov.pix_fees_cents)}`;
         document.getElementById('kpiHealth').textContent = `DB: ${sys.db_ok ? 'OK' : 'ERRO'} · Media: ${sys.media_ok ? 'OK' : 'ERRO'}`;
         document.getElementById('kpiRuntime').textContent = `${sys.goroutines || 0} goroutines · ${(sys.heap_alloc_mb || 0).toFixed(1)} MB · pool ${sys.db_acquired_conns || 0}/${sys.db_total_conns || 0}`;
+        document.getElementById('kpiSysCPU').textContent = `CPU ${Number(sys.cpu_percent || 0).toFixed(1)}%`;
+        const usedGB = (Number(sys.host_mem_used_mb || 0) / 1024).toFixed(2);
+        const totalGB = (Number(sys.host_mem_total_mb || 0) / 1024).toFixed(2);
+        const ctrMB = Number(sys.container_mem_mb || 0).toFixed(0);
+        document.getElementById('kpiSysMem').textContent = `Host: ${usedGB}/${totalGB} GB (${Number(sys.host_mem_percent || 0).toFixed(0)}%) · API: ${ctrMB} MB`;
         document.getElementById('kpiTelFlushed').textContent = `${sys.telemetry_flushed || 0} gravados`;
         document.getElementById('kpiTelMeta').textContent = `fila: ${sys.telemetry_queued || 0} · descartados: ${sys.telemetry_dropped || 0}`;
 

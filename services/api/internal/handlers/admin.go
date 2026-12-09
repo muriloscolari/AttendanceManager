@@ -307,6 +307,7 @@ func (s *Server) handleAdminOverviewAPI(w http.ResponseWriter, r *http.Request) 
 	if s.LogRing != nil {
 		recentLogs = s.LogRing.Recent(40)
 	}
+	sysMetrics := telemetry.ReadSystemMetrics()
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"overview":    overview,
@@ -314,17 +315,23 @@ func (s *Server) handleAdminOverviewAPI(w http.ResponseWriter, r *http.Request) 
 		"path_groups": pathGroups,
 		"top_parties": topParties,
 		"system": map[string]any{
-			"goroutines":        runtime.NumGoroutine(),
-			"heap_alloc_mb":     float64(mem.HeapAlloc) / (1024 * 1024),
-			"sys_mb":            float64(mem.Sys) / (1024 * 1024),
-			"db_ok":             dbOK,
-			"media_ok":          mediaOK,
-			"db_total_conns":    poolStat.TotalConns(),
-			"db_acquired_conns": poolStat.AcquiredConns(),
-			"db_idle_conns":     poolStat.IdleConns(),
-			"telemetry_queued":  telQueued,
-			"telemetry_flushed": telFlushed,
-			"telemetry_dropped": telDropped,
+			"goroutines":           runtime.NumGoroutine(),
+			"heap_alloc_mb":        float64(mem.HeapAlloc) / (1024 * 1024),
+			"sys_mb":               float64(mem.Sys) / (1024 * 1024),
+			"cpu_percent":          sysMetrics.CPUPercent,
+			"host_mem_used_mb":     sysMetrics.HostMemUsedMB,
+			"host_mem_total_mb":    sysMetrics.HostMemTotalMB,
+			"host_mem_percent":     sysMetrics.HostMemPercent,
+			"container_mem_mb":     sysMetrics.ContainerMemMB,
+			"container_mem_max_mb": sysMetrics.ContainerMemMaxMB,
+			"db_ok":                dbOK,
+			"media_ok":             mediaOK,
+			"db_total_conns":       poolStat.TotalConns(),
+			"db_acquired_conns":    poolStat.AcquiredConns(),
+			"db_idle_conns":        poolStat.IdleConns(),
+			"telemetry_queued":     telQueued,
+			"telemetry_flushed":    telFlushed,
+			"telemetry_dropped":    telDropped,
 		},
 		"logs": recentLogs,
 	})
