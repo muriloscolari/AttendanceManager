@@ -15,8 +15,10 @@ type User struct {
 	GoogleSub       *string    `json:"-"`
 	TaxID           *string    `json:"tax_id,omitempty"`
 	Cellphone       *string    `json:"cellphone,omitempty"`
-	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
-	TokenVersion    int64      `json:"-"`
+	EmailVerifiedAt       *time.Time `json:"email_verified_at,omitempty"`
+	TokenVersion          int64      `json:"-"`
+	CreatedAt             time.Time  `json:"created_at"`
+	OnboardingCompletedAt *time.Time `json:"onboarding_completed_at,omitempty"`
 }
 
 // DisplayName is the public name shown across the app. It falls back to the
@@ -138,6 +140,9 @@ type Guest struct {
 	OrderID               *int64     `json:"order_id,omitempty"`
 	TicketTierID          *int64     `json:"ticket_tier_id,omitempty"`
 	TicketTierName        *string    `json:"ticket_tier_name,omitempty"`
+	ServiceFeeCents       *int64     `json:"service_fee_cents,omitempty"`
+	PlatformFeeCents      *int64     `json:"platform_fee_cents,omitempty"`
+	PixFeeCents           *int64     `json:"pix_fee_cents,omitempty"`
 }
 
 func (g Guest) CheckInTimeStr(loc *time.Location) string {
@@ -186,6 +191,9 @@ type TicketOrder struct {
 	CreatedAt             time.Time  `json:"created_at"`
 	PaidAt                *time.Time `json:"paid_at,omitempty"`
 	EmailSentAt           *time.Time `json:"email_sent_at,omitempty"`
+	ServiceFeeCents       *int64     `json:"service_fee_cents,omitempty"`
+	PlatformFeeCents      *int64     `json:"platform_fee_cents,omitempty"`
+	PixFeeCents           *int64     `json:"pix_fee_cents,omitempty"`
 }
 
 func (o TicketOrder) TotalPriceFloat() float64 {
@@ -280,10 +288,17 @@ type CouponStats struct {
 }
 
 type PartyStats struct {
-	TotalInvited      int64   `json:"total_invited"`
-	TotalPaidTickets  int64   `json:"total_paid_tickets"`
-	EnteredCount      int64   `json:"entered_count"`
-	NotEnteredCount   int64   `json:"not_entered_count"`
-	PercentageEntered float64 `json:"percentage_entered"`
-	TotalRevenue      float64 `json:"total_revenue"`
+	TotalInvited           int64   `json:"total_invited"`
+	TotalPaidTickets       int64   `json:"total_paid_tickets"`
+	EnteredCount           int64   `json:"entered_count"`
+	NotEnteredCount        int64   `json:"not_entered_count"`
+	PercentageEntered      float64 `json:"percentage_entered"`
+	TotalRevenue           float64 `json:"total_revenue"`
+	TotalRevenueCents      int64   `json:"total_revenue_cents"`
+	TotalServiceFeesCents  int64   `json:"total_service_fees_cents"`
+	TotalPlatformFeesCents int64   `json:"total_platform_fees_cents"`
+	TotalPixFeesCents      int64   `json:"total_pix_fees_cents"`
+	TotalGrossChargedCents int64   `json:"total_gross_charged_cents"`
+	TotalServiceFees       float64 `json:"total_service_fees"`
+	EffectiveFeePercent    float64 `json:"effective_fee_percent"`
 }

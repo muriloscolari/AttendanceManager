@@ -176,4 +176,10 @@ func TestCalculateMercadoPagoBreakdown(t *testing.T) {
 	if bdFree.TotalChargeCents != 0 || bdFree.ServiceFeeCents != 0 {
 		t.Fatalf("expected zero breakdown for free ticket, got %+v", bdFree)
 	}
+	if eff := EffectiveServiceFeePercent(bdFree); eff != 0 {
+		t.Fatalf("expected 0%% effective fee for free ticket, got %.2f", eff)
+	}
+	if eff := EffectiveServiceFeePercent(bd5); eff != 6.06 {
+		t.Fatalf("expected 6.06%% effective fee for R$50/5%%+0.99%%, got %.2f", eff)
+	}
 }

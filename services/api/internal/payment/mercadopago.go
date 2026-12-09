@@ -614,6 +614,15 @@ func CalculateMercadoPagoBreakdown(netCents int64, platformFeePercent, pixFeePer
 	}
 }
 
+// EffectiveServiceFeePercent returns the buyer-paid service fee as a percentage
+// of the net ticket amount, rounded to 2 decimal places.
+func EffectiveServiceFeePercent(bd FeeBreakdown) float64 {
+	if bd.NetCents <= 0 || bd.ServiceFeeCents <= 0 {
+		return 0
+	}
+	return math.Round(float64(bd.ServiceFeeCents)/float64(bd.NetCents)*10000) / 100
+}
+
 func computeFeeCents(amountCents int64, feePercent float64) int64 {
 	if feePercent <= 0 || amountCents <= 0 {
 		return 0

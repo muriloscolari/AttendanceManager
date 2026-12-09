@@ -414,6 +414,7 @@ func (r *Repo) ListConfirmedOrdersByEmail(ctx context.Context, email string) ([]
 			&o.CouponID, &o.CouponCodeSnapshot, &o.PromoterNameSnapshot,
 			&o.PaymentStatus, &o.PaymentProvider, &o.PaymentChargeID, &o.PaymentToken, &o.PixQRCodeFilename, &o.PixEMVCode,
 			&o.PixCreatedAt, &o.PixExpiresAt, &o.PaymentTicketURL, &o.PaymentIdempotencyKey, &o.CreatedAt, &o.PaidAt, &o.EmailSentAt,
+			&o.ServiceFeeCents, &o.PlatformFeeCents, &o.PixFeeCents,
 			&rec.PartyName, &rec.EventDate,
 		); err != nil {
 			return nil, err

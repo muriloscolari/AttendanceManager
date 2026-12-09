@@ -36,11 +36,12 @@ func (r *Repo) Ping(ctx context.Context) error {
 // --- Users ---
 
 const userSelectCols = `id, COALESCE(username, ''), COALESCE(first_name, ''), COALESCE(last_name, ''),
-	COALESCE(password_hash, ''), email, google_sub, tax_id, cellphone, email_verified_at, token_version`
+	COALESCE(password_hash, ''), email, google_sub, tax_id, cellphone, email_verified_at, token_version,
+	created_at, onboarding_completed_at`
 
 func scanUser(row pgx.Row) (*models.User, error) {
 	var u models.User
-	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.GoogleSub, &u.TaxID, &u.Cellphone, &u.EmailVerifiedAt, &u.TokenVersion)
+	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Email, &u.GoogleSub, &u.TaxID, &u.Cellphone, &u.EmailVerifiedAt, &u.TokenVersion, &u.CreatedAt, &u.OnboardingCompletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -48,6 +49,12 @@ func scanUser(row pgx.Row) (*models.User, error) {
 		return nil, err
 	}
 	return &u, nil
+}
+
+func (r *Repo) MarkOnboardingCompleted(ctx context.Context, userID int64) error {
+	const q = `UPDATE "user" SET onboarding_completed_at = COALESCE(onboarding_completed_at, NOW()) WHERE id = $1`
+	_, err := r.pool.Exec(ctx, q, userID)
+	return err
 }
 
 func (r *Repo) GetUserByID(ctx context.Context, id int64) (*models.User, error) {
@@ -329,19 +336,42 @@ func (r *Repo) GetPartyStats(ctx context.Context, partyID int64) (models.PartySt
 			COUNT(*) AS total_invited,
 			COUNT(*) FILTER (WHERE entered = TRUE) AS entered_count,
 			COUNT(*) FILTER (WHERE payment_status = 'paid') AS total_paid_tickets,
-			COALESCE(SUM(COALESCE(purchase_price_cents, ROUND(COALESCE(purchase_price, 0) * 100)::BIGINT)) FILTER (WHERE payment_status = 'paid'), 0) AS total_revenue_cents
+			COALESCE(SUM(COALESCE(purchase_price_cents, ROUND(COALESCE(purchase_price, 0) * 100)::BIGINT)) FILTER (WHERE payment_status = 'paid'), 0) AS total_revenue_cents,
+			COALESCE(SUM(COALESCE(service_fee_cents, 0)) FILTER (WHERE payment_status = 'paid' AND order_id IS NULL), 0) AS guest_service_fees_cents,
+			COALESCE(SUM(COALESCE(platform_fee_cents, 0)) FILTER (WHERE payment_status = 'paid' AND order_id IS NULL), 0) AS guest_platform_fees_cents,
+			COALESCE(SUM(COALESCE(pix_fee_cents, 0)) FILTER (WHERE payment_status = 'paid' AND order_id IS NULL), 0) AS guest_pix_fees_cents
 		FROM guest
 		WHERE party_id = $1`
 	var s models.PartyStats
-	var revCents int64
-	if err := r.pool.QueryRow(ctx, q, partyID).Scan(&s.TotalInvited, &s.EnteredCount, &s.TotalPaidTickets, &revCents); err != nil {
+	var revCents, gSvc, gPlat, gPix int64
+	if err := r.pool.QueryRow(ctx, q, partyID).Scan(&s.TotalInvited, &s.EnteredCount, &s.TotalPaidTickets, &revCents, &gSvc, &gPlat, &gPix); err != nil {
+		return s, err
+	}
+	const qOrders = `
+		SELECT
+			COALESCE(SUM(COALESCE(service_fee_cents, 0)), 0),
+			COALESCE(SUM(COALESCE(platform_fee_cents, 0)), 0),
+			COALESCE(SUM(COALESCE(pix_fee_cents, 0)), 0)
+		FROM ticket_order
+		WHERE party_id = $1 AND payment_status = 'paid'`
+	var oSvc, oPlat, oPix int64
+	if err := r.pool.QueryRow(ctx, qOrders, partyID).Scan(&oSvc, &oPlat, &oPix); err != nil {
 		return s, err
 	}
 	s.NotEnteredCount = s.TotalInvited - s.EnteredCount
 	if s.TotalInvited > 0 {
 		s.PercentageEntered = float64(int64((float64(s.EnteredCount)/float64(s.TotalInvited))*10000+0.5)) / 100.0
 	}
+	s.TotalRevenueCents = revCents
 	s.TotalRevenue = float64(revCents) / 100.0
+	s.TotalServiceFeesCents = gSvc + oSvc
+	s.TotalPlatformFeesCents = gPlat + oPlat
+	s.TotalPixFeesCents = gPix + oPix
+	s.TotalGrossChargedCents = revCents + s.TotalServiceFeesCents
+	s.TotalServiceFees = float64(s.TotalServiceFeesCents) / 100.0
+	if revCents > 0 && s.TotalServiceFeesCents > 0 {
+		s.EffectiveFeePercent = float64(int64((float64(s.TotalServiceFeesCents)/float64(revCents))*10000+0.5)) / 100.0
+	}
 	return s, nil
 }
 
@@ -354,7 +384,8 @@ const guestSelectCols = `g.id, g.name, g.qr_hash, g.entered, g.check_in_time, g.
 	g.payment_ticket_url, g.payment_idempotency_key, g.purchase_link_id, g.purchased_by_user_id,
 	COALESCE(NULLIF(TRIM(COALESCE(pu.first_name, '') || ' ' || COALESCE(pu.last_name, '')), ''), pu.username),
 	COALESCE(g.purchase_price_cents, CASE WHEN g.purchase_price IS NOT NULL THEN ROUND(g.purchase_price * 100)::BIGINT END),
-	g.order_id, g.ticket_tier_id, g.ticket_tier_name`
+	g.order_id, g.ticket_tier_id, g.ticket_tier_name,
+	g.service_fee_cents, g.platform_fee_cents, g.pix_fee_cents`
 
 func scanGuest(row pgx.Row) (*models.Guest, error) {
 	var g models.Guest
@@ -365,6 +396,7 @@ func scanGuest(row pgx.Row) (*models.Guest, error) {
 		&g.PaymentTicketURL, &g.PaymentIdempotencyKey, &g.PurchaseLinkID, &g.PurchasedByUserID,
 		&g.PurchasedByUsername, &g.PurchasePriceCents,
 		&g.OrderID, &g.TicketTierID, &g.TicketTierName,
+		&g.ServiceFeeCents, &g.PlatformFeeCents, &g.PixFeeCents,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -472,15 +504,18 @@ func (r *Repo) CreateFreeGuestWithCapacity(ctx context.Context, partyID, addedBy
 }
 
 type PaymentChargeParams struct {
-	Provider       string
-	ChargeID       string
-	PaymentToken   string
-	QRFilename     string
-	EMVCode        string
-	ExpiresAt      *time.Time
-	TicketURL      *string
-	IdempotencyKey *string
-	PriceCents     int64
+	Provider         string
+	ChargeID         string
+	PaymentToken     string
+	QRFilename       string
+	EMVCode          string
+	ExpiresAt        *time.Time
+	TicketURL        *string
+	IdempotencyKey   *string
+	PriceCents       int64
+	ServiceFeeCents  int64
+	PlatformFeeCents int64
+	PixFeeCents      int64
 }
 
 func (r *Repo) createPendingOwnerInviteGuestRow(ctx context.Context, q guestQuerier, partyID, addedByID int64, name, provider, paymentToken string, priceCents int64) (int64, error) {
@@ -555,8 +590,9 @@ func (r *Repo) createPaymentGuestRow(ctx context.Context, q guestQuerier, partyI
 		INSERT INTO guest (name, qr_hash, entered, party_id, added_by_user_id, payment_status,
 			payment_provider, payment_charge_id, payment_token, pix_qr_code_filename, pix_emv_code,
 			pix_created_at, pix_expires_at, payment_ticket_url, payment_idempotency_key,
-			purchase_link_id, purchased_by_user_id, purchase_price, purchase_price_cents)
-		VALUES ($1, $2, FALSE, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11, $12, $13, $14, $15, $16, $17)
+			purchase_link_id, purchased_by_user_id, purchase_price, purchase_price_cents,
+			service_fee_cents, platform_fee_cents, pix_fee_cents)
+		VALUES ($1, $2, FALSE, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
 		RETURNING id`
 	var id int64
 	if err := q.QueryRow(ctx, ins,
@@ -564,6 +600,7 @@ func (r *Repo) createPaymentGuestRow(ctx context.Context, q guestQuerier, partyI
 		p.Provider, p.ChargeID, nullIfEmpty(p.PaymentToken), p.QRFilename, p.EMVCode,
 		p.ExpiresAt, p.TicketURL, p.IdempotencyKey,
 		purchaseLink, purchasedByID, float64(p.PriceCents)/100.0, p.PriceCents,
+		p.ServiceFeeCents, p.PlatformFeeCents, p.PixFeeCents,
 	).Scan(&id); err != nil {
 		return 0, err
 	}
@@ -891,12 +928,14 @@ func (r *Repo) UpdateGuestPaymentCharge(ctx context.Context, guestID int64, name
 			payment_token = COALESCE(payment_token, $5),
 			pix_qr_code_filename = $6, pix_emv_code = $7, pix_created_at = NOW(),
 			pix_expires_at = $8, payment_ticket_url = $9, payment_idempotency_key = $10,
-			purchase_price = $11, purchase_price_cents = $12
-		WHERE id = $13`
+			purchase_price = $11, purchase_price_cents = $12,
+			service_fee_cents = $13, platform_fee_cents = $14, pix_fee_cents = $15
+		WHERE id = $16`
 	_, err := r.pool.Exec(ctx, q,
 		name, status, p.Provider, p.ChargeID, nullIfEmpty(p.PaymentToken),
 		p.QRFilename, p.EMVCode, p.ExpiresAt, p.TicketURL, p.IdempotencyKey,
-		float64(p.PriceCents)/100.0, p.PriceCents, guestID,
+		float64(p.PriceCents)/100.0, p.PriceCents,
+		p.ServiceFeeCents, p.PlatformFeeCents, p.PixFeeCents, guestID,
 	)
 	return err
 }
@@ -934,12 +973,14 @@ func (r *Repo) UpdateGuestPaymentChargeWithCapacity(ctx context.Context, partyID
 				payment_token = COALESCE(payment_token, $5),
 				pix_qr_code_filename = $6, pix_emv_code = $7, pix_created_at = NOW(),
 				pix_expires_at = $8, payment_ticket_url = $9, payment_idempotency_key = $10,
-				purchase_price = $11, purchase_price_cents = $12
-			WHERE id = $13 AND party_id = $14`
+				purchase_price = $11, purchase_price_cents = $12,
+				service_fee_cents = $13, platform_fee_cents = $14, pix_fee_cents = $15
+			WHERE id = $16 AND party_id = $17`
 		_, err = tx.Exec(ctx, q,
 			name, status, p.Provider, p.ChargeID, nullIfEmpty(p.PaymentToken),
 			p.QRFilename, p.EMVCode, p.ExpiresAt, p.TicketURL, p.IdempotencyKey,
-			float64(p.PriceCents)/100.0, p.PriceCents, guestID, partyID,
+			float64(p.PriceCents)/100.0, p.PriceCents,
+			p.ServiceFeeCents, p.PlatformFeeCents, p.PixFeeCents, guestID, partyID,
 		)
 		return err
 	})
@@ -1035,7 +1076,8 @@ const ticketOrderCols = `id, party_id, buyer_user_id, buyer_name, buyer_email, b
 	public_token, manage_token, quantity, unit_price_cents, subtotal_cents, discount_cents, total_price_cents,
 	coupon_id, coupon_code_snapshot, promoter_name_snapshot,
 	payment_status, payment_provider, payment_charge_id, payment_token, pix_qr_code_filename, pix_emv_code,
-	pix_created_at, pix_expires_at, payment_ticket_url, payment_idempotency_key, created_at, paid_at, email_sent_at`
+	pix_created_at, pix_expires_at, payment_ticket_url, payment_idempotency_key, created_at, paid_at, email_sent_at,
+	service_fee_cents, platform_fee_cents, pix_fee_cents`
 
 func scanTicketOrder(row pgx.Row) (*models.TicketOrder, error) {
 	var o models.TicketOrder
@@ -1045,6 +1087,7 @@ func scanTicketOrder(row pgx.Row) (*models.TicketOrder, error) {
 		&o.CouponID, &o.CouponCodeSnapshot, &o.PromoterNameSnapshot,
 		&o.PaymentStatus, &o.PaymentProvider, &o.PaymentChargeID, &o.PaymentToken, &o.PixQRCodeFilename, &o.PixEMVCode,
 		&o.PixCreatedAt, &o.PixExpiresAt, &o.PaymentTicketURL, &o.PaymentIdempotencyKey, &o.CreatedAt, &o.PaidAt, &o.EmailSentAt,
+		&o.ServiceFeeCents, &o.PlatformFeeCents, &o.PixFeeCents,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1145,9 +1188,10 @@ func (r *Repo) UpdateTicketOrderCharge(ctx context.Context, orderID int64, p Pay
 			UPDATE ticket_order
 			SET payment_provider = $1, payment_charge_id = $2, payment_token = $3,
 				pix_qr_code_filename = $4, pix_emv_code = $5, pix_created_at = NOW(),
-				pix_expires_at = $6, payment_ticket_url = $7, payment_idempotency_key = $8
-			WHERE id = $9 AND payment_status = 'pending'`
-		if _, err := tx.Exec(ctx, q, p.Provider, p.ChargeID, nullIfEmpty(p.PaymentToken), p.QRFilename, p.EMVCode, p.ExpiresAt, p.TicketURL, p.IdempotencyKey, orderID); err != nil {
+				pix_expires_at = $6, payment_ticket_url = $7, payment_idempotency_key = $8,
+				service_fee_cents = $9, platform_fee_cents = $10, pix_fee_cents = $11
+			WHERE id = $12 AND payment_status = 'pending'`
+		if _, err := tx.Exec(ctx, q, p.Provider, p.ChargeID, nullIfEmpty(p.PaymentToken), p.QRFilename, p.EMVCode, p.ExpiresAt, p.TicketURL, p.IdempotencyKey, p.ServiceFeeCents, p.PlatformFeeCents, p.PixFeeCents, orderID); err != nil {
 			return err
 		}
 		// Mirror the expiry on the guests so the capacity query can release

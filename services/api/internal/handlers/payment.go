@@ -273,15 +273,19 @@ func (s *Server) createPixForActiveProvider(
 		if err != nil {
 			return repository.PaymentChargeParams{}, "", err
 		}
+		bd := s.feeBreakdown(party.TicketPriceCents, "mercadopago")
 		return repository.PaymentChargeParams{
-			Provider:       "mercadopago",
-			ChargeID:       res.ChargeID,
-			PaymentToken:   randomURLToken(24),
-			EMVCode:        res.EMVCode,
-			ExpiresAt:      res.ExpiresAt,
-			TicketURL:      res.TicketURL,
-			IdempotencyKey: res.IdempotencyKey,
-			PriceCents:     party.TicketPriceCents,
+			Provider:         "mercadopago",
+			ChargeID:         res.ChargeID,
+			PaymentToken:     randomURLToken(24),
+			EMVCode:          res.EMVCode,
+			ExpiresAt:        res.ExpiresAt,
+			TicketURL:        res.TicketURL,
+			IdempotencyKey:   res.IdempotencyKey,
+			PriceCents:       party.TicketPriceCents,
+			ServiceFeeCents:  bd.ServiceFeeCents,
+			PlatformFeeCents: bd.PlatformFeeCents,
+			PixFeeCents:      bd.PixFeeCents,
 		}, res.QRCodeBase64, nil
 	}
 
