@@ -1,0 +1,406 @@
+{% extends "layout.html" %}
+{% block title %}Dev Admin & Telemetria - Entriq{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block header_actions %}
+    <span class="text-xs font-medium px-2.5 py-1 rounded-full hidden sm:inline-flex items-center gap-1.5" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">
+        <span style="width:7px;height:7px;border-radius:999px;background:var(--color-success);display:inline-block;"></span>
+        Tailscale · {{ admin_username }}
+    </span>
+    <form method="POST" action="/logout" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--ghost btn--sm">Sair</button>
+    </form>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Top Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-4 pb-4" style="border-bottom: 1px solid var(--color-rule);">
+        <div>
+            <p class="eyebrow mb-1">Telemetria &amp; Operação</p>
+            <h1 style="font-size: var(--text-section);">Console do Desenvolvedor</h1>
+            <p class="text-xs muted mt-1">
+                Provedor ativo: <strong class="fig">{{ payment_provider }}</strong> ·
+                Taxa Entriq: <strong class="fig">{{ platform_fee_percent|floatformat:2 }}%</strong> ·
+                Taxa Pix MP: <strong class="fig">{{ pix_fee_percent|floatformat:2 }}%</strong>
+                {% if public_base_url %} · Domínio: <span class="fig">{{ public_base_url }}</span>{% endif %}
+            </p>
+        </div>
+        <div class="flex items-center gap-2">
+            <select id="adminDaysSelect" class="field text-sm fig" style="width:auto;">
+                <option value="7">Últimos 7 dias</option>
+                <option value="30" selected>Últimos 30 dias</option>
+                <option value="90">Últimos 90 dias</option>
+            </select>
+            <button type="button" id="adminRefreshBtn" class="btn btn--ink btn--sm">Atualizar</button>
+        </div>
+    </div>
+
+    <!-- KPI Grid -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+        <div class="well p-4">
+            <div class="text-xs muted">Acessos reais (Hoje / 30d)</div>
+            <div class="fig text-2xl font-semibold mt-1" id="kpiViews">-</div>
+            <div class="text-xs muted mt-1 fig" id="kpiVisitors">- visitantes únicos</div>
+        </div>
+        <div class="well p-4">
+            <div class="text-xs muted">Contas criadas (Total / 7d)</div>
+            <div class="fig text-2xl font-semibold mt-1" id="kpiUsers">-</div>
+            <div class="text-xs muted mt-1 fig" id="kpiUsersMeta">- verificados · - MP</div>
+        </div>
+        <div class="well p-4">
+            <div class="text-xs muted">Eventos (Total / Pagos)</div>
+            <div class="fig text-2xl font-semibold mt-1" id="kpiParties">-</div>
+            <div class="text-xs muted mt-1 fig" id="kpiGuestsMeta">- convidados · - check-ins</div>
+        </div>
+        <div class="well p-4">
+            <div class="text-xs muted">Volume bruto transacionado</div>
+            <div class="fig text-2xl font-semibold mt-1" style="color: var(--color-success);" id="kpiGross">R$ -</div>
+            <div class="text-xs muted mt-1 fig" id="kpiOrdersMeta">- pedidos pagos</div>
+        </div>
+        <div class="well p-4">
+            <div class="text-xs muted">Líquido para organizadores</div>
+            <div class="fig text-xl font-semibold mt-1" id="kpiNet">R$ -</div>
+            <div class="text-xs muted mt-1 fig" id="kpiPending">0 pendentes</div>
+        </div>
+        <div class="well p-4">
+            <div class="text-xs muted">Taxas totais cobradas</div>
+            <div class="fig text-xl font-semibold mt-1" id="kpiFees">R$ -</div>
+            <div class="text-xs muted mt-1 fig" id="kpiFeesSplit">Plat: R$ - · Pix: R$ -</div>
+        </div>
+        <div class="well p-4">
+            <div class="text-xs muted">Saúde do sistema</div>
+            <div class="fig text-sm font-semibold mt-2" id="kpiHealth">DB: - · Media: -</div>
+            <div class="text-xs muted mt-1 fig" id="kpiRuntime">- goroutines · - MB</div>
+        </div>
+        <div class="well p-4">
+            <div class="text-xs muted">Coletor de Telemetria</div>
+            <div class="fig text-xl font-semibold mt-1" id="kpiTelFlushed">-</div>
+            <div class="text-xs muted mt-1 fig" id="kpiTelMeta">fila: - · descartados: -</div>
+        </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="stock p-4 sm:p-5">
+            <h2 class="text-sm font-semibold mb-3">Acessos reais &amp; Novos cadastros</h2>
+            <div class="relative h-60"><canvas id="adminTrafficChart"></canvas></div>
+        </div>
+        <div class="stock p-4 sm:p-5">
+            <h2 class="text-sm font-semibold mb-3">Movimentação financeira diária (R$)</h2>
+            <div class="relative h-60"><canvas id="adminFinanceChart"></canvas></div>
+        </div>
+    </div>
+
+    <!-- Top Pages & Top Events -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="stock p-4 sm:p-5">
+            <h2 class="text-sm font-semibold mb-3">Páginas mais acessadas</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead><tr class="muted text-left" style="border-bottom:1px solid var(--color-rule);"><th class="py-2">Grupo</th><th class="py-2 text-right">Visualizações</th></tr></thead>
+                    <tbody id="adminPathGroupsBody"></tbody>
+                </table>
+            </div>
+        </div>
+        <div class="stock p-4 sm:p-5 lg:col-span-2">
+            <h2 class="text-sm font-semibold mb-3">Top eventos por faturamento</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead><tr class="muted text-left" style="border-bottom:1px solid var(--color-rule);"><th class="py-2">Evento</th><th class="py-2">Organizador</th><th class="py-2 text-right">Pagos</th><th class="py-2 text-right">Líquido</th><th class="py-2 text-right">Taxas</th></tr></thead>
+                    <tbody id="adminTopPartiesBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Explorer Tabs -->
+    <div class="stock p-4 sm:p-6 space-y-4">
+        <div class="flex flex-wrap gap-2 pb-3" style="border-bottom: 1px solid var(--color-rule);">
+            <button type="button" class="admin-tab btn btn--ink btn--sm" data-admin-tab="users">Usuários</button>
+            <button type="button" class="admin-tab btn btn--card btn--sm" data-admin-tab="parties">Eventos</button>
+            <button type="button" class="admin-tab btn btn--card btn--sm" data-admin-tab="orders">Pedidos Pix</button>
+            <button type="button" class="admin-tab btn btn--card btn--sm" data-admin-tab="logs">Logs (WARN/ERROR)</button>
+        </div>
+
+        <!-- Users Tab -->
+        <div id="admin-tab-users" class="admin-panel space-y-3">
+            <div class="flex gap-2">
+                <input type="search" id="searchUsersInput" placeholder="Buscar por nome ou e-mail..." class="field text-sm">
+                <button type="button" id="searchUsersBtn" class="btn btn--card btn--sm">Buscar</button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead><tr class="muted text-left" style="border-bottom:1px solid var(--color-rule);"><th class="py-2">ID</th><th class="py-2">Nome</th><th class="py-2">E-mail</th><th class="py-2">Status</th><th class="py-2">Mercado Pago</th><th class="py-2 text-right">Eventos</th><th class="py-2 text-right">Criado em</th></tr></thead>
+                    <tbody id="adminUsersBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Parties Tab -->
+        <div id="admin-tab-parties" class="admin-panel hidden space-y-3">
+            <div class="flex gap-2">
+                <input type="search" id="searchPartiesInput" placeholder="Buscar por nome do evento ou e-mail do dono..." class="field text-sm">
+                <button type="button" id="searchPartiesBtn" class="btn btn--card btn--sm">Buscar</button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead><tr class="muted text-left" style="border-bottom:1px solid var(--color-rule);"><th class="py-2">ID</th><th class="py-2">Evento</th><th class="py-2">Organizador</th><th class="py-2 text-right">Preço</th><th class="py-2 text-right">Convidados</th><th class="py-2 text-right">Pagos</th><th class="py-2 text-right">Faturamento</th></tr></thead>
+                    <tbody id="adminPartiesBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Orders Tab -->
+        <div id="admin-tab-orders" class="admin-panel hidden space-y-3">
+            <div class="flex flex-wrap gap-2">
+                <input type="search" id="searchOrdersInput" placeholder="Buscar por comprador, e-mail, evento ou token..." class="field text-sm flex-1">
+                <select id="searchOrdersStatus" class="field text-sm" style="width:auto;">
+                    <option value="">Todos status</option>
+                    <option value="paid">paid</option>
+                    <option value="pending">pending</option>
+                    <option value="failed">failed</option>
+                    <option value="refunded">refunded</option>
+                </select>
+                <button type="button" id="searchOrdersBtn" class="btn btn--card btn--sm">Buscar</button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead><tr class="muted text-left" style="border-bottom:1px solid var(--color-rule);"><th class="py-2">ID</th><th class="py-2">Evento</th><th class="py-2">Comprador</th><th class="py-2">Status</th><th class="py-2 text-right">Qtd</th><th class="py-2 text-right">Valor</th><th class="py-2 text-right">Taxa</th><th class="py-2 text-right">Data</th></tr></thead>
+                    <tbody id="adminOrdersBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Logs Tab -->
+        <div id="admin-tab-logs" class="admin-panel hidden space-y-2">
+            <p class="text-xs muted">Últimos eventos WARN / ERROR em memória (campos sensíveis redigidos automaticamente).</p>
+            <div id="adminLogsList" class="space-y-2 max-h-96 overflow-y-auto text-xs fig"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const brl = (cents) => `R$ ${(Number(cents || 0) / 100).toFixed(2).replace('.', ',')}`;
+    const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('pt-BR') : '-';
+    let trafficChart = null;
+    let financeChart = null;
+
+    function td(text, cls) {
+        const el = document.createElement('td');
+        el.className = `py-2 pr-2 ${cls || ''}`;
+        el.textContent = text;
+        return el;
+    }
+
+    async function loadOverview() {
+        const days = document.getElementById('adminDaysSelect').value;
+        const r = await fetch(`/api/overview?days=${encodeURIComponent(days)}`);
+        if (r.status === 401) { window.location.href = '/login'; return; }
+        const data = await r.json();
+        const ov = data.overview || {};
+        const sys = data.system || {};
+
+        document.getElementById('kpiViews').textContent = `${ov.page_views_today || 0} / ${ov.page_views_30d || 0}`;
+        document.getElementById('kpiVisitors').textContent = `Únicos hoje: ${ov.unique_visitors_today || 0} · 30d: ${ov.unique_visitors_30d || 0} · Total: ${ov.unique_visitors_total || 0}`;
+        document.getElementById('kpiUsers').textContent = `${ov.users_total || 0} (+${ov.users_7d || 0} 7d)`;
+        document.getElementById('kpiUsersMeta').textContent = `${ov.verified_users_total || 0} verificados · ${ov.mp_connected_accounts || 0} MP`;
+        document.getElementById('kpiParties').textContent = `${ov.parties_total || 0} (${ov.parties_paid_total || 0} pagos)`;
+        document.getElementById('kpiGuestsMeta').textContent = `${ov.guests_total || 0} convidados · ${ov.checked_in_total || 0} check-ins`;
+        document.getElementById('kpiGross').textContent = brl(ov.gross_charged_cents);
+        document.getElementById('kpiOrdersMeta').textContent = `${ov.paid_orders_total || 0} pedidos · ${ov.paid_guests_total || 0} ingressos`;
+        document.getElementById('kpiNet').textContent = brl(ov.net_revenue_cents);
+        document.getElementById('kpiPending').textContent = `${ov.pending_orders_count || 0} pendentes (${brl(ov.pending_orders_cents)}) · ${ov.refunded_orders_count || 0} estornados`;
+        document.getElementById('kpiFees').textContent = brl(ov.service_fees_cents);
+        document.getElementById('kpiFeesSplit').textContent = `Plat: ${brl(ov.platform_fees_cents)} · Pix: ${brl(ov.pix_fees_cents)}`;
+        document.getElementById('kpiHealth').textContent = `DB: ${sys.db_ok ? 'OK' : 'ERRO'} · Media: ${sys.media_ok ? 'OK' : 'ERRO'}`;
+        document.getElementById('kpiRuntime').textContent = `${sys.goroutines || 0} goroutines · ${(sys.heap_alloc_mb || 0).toFixed(1)} MB · pool ${sys.db_acquired_conns || 0}/${sys.db_total_conns || 0}`;
+        document.getElementById('kpiTelFlushed').textContent = `${sys.telemetry_flushed || 0} gravados`;
+        document.getElementById('kpiTelMeta').textContent = `fila: ${sys.telemetry_queued || 0} · descartados: ${sys.telemetry_dropped || 0}`;
+
+        renderCharts(data.series || []);
+        renderPathGroups(data.path_groups || []);
+        renderTopParties(data.top_parties || []);
+        renderLogs(data.logs || []);
+    }
+
+    function renderCharts(series) {
+        const labels = series.map(p => p.day.slice(5));
+        const tCtx = document.getElementById('adminTrafficChart').getContext('2d');
+        const tData = {
+            labels,
+            datasets: [
+                { label: 'Page views', data: series.map(p => p.page_views), borderColor: '#3b82f6', tension: 0.25 },
+                { label: 'Únicos', data: series.map(p => p.unique_visitors), borderColor: '#10b981', tension: 0.25 },
+                { label: 'Cadastros', data: series.map(p => p.signups), borderColor: '#f59e0b', tension: 0.25 }
+            ]
+        };
+        if (trafficChart) { trafficChart.data = tData; trafficChart.update(); }
+        else { trafficChart = new Chart(tCtx, { type: 'line', data: tData, options: { responsive: true, maintainAspectRatio: false } }); }
+
+        const fCtx = document.getElementById('adminFinanceChart').getContext('2d');
+        const fData = {
+            labels,
+            datasets: [
+                { label: 'Líquido (R$)', data: series.map(p => (p.net_revenue_cents || 0) / 100), backgroundColor: 'rgba(16,185,129,0.55)' },
+                { label: 'Taxas (R$)', data: series.map(p => (p.service_fees_cents || 0) / 100), backgroundColor: 'rgba(59,130,246,0.55)' }
+            ]
+        };
+        if (financeChart) { financeChart.data = fData; financeChart.update(); }
+        else { financeChart = new Chart(fCtx, { type: 'bar', data: fData, options: { responsive: true, maintainAspectRatio: false } }); }
+    }
+
+    function renderPathGroups(rows) {
+        const tbody = document.getElementById('adminPathGroupsBody');
+        tbody.textContent = '';
+        if (!rows.length) {
+            const tr = document.createElement('tr');
+            tr.appendChild(td('Sem dados ainda', 'muted'));
+            tbody.appendChild(tr);
+            return;
+        }
+        rows.forEach(r => {
+            const tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--color-rule)';
+            tr.appendChild(td(r.path_group, 'fig font-medium'));
+            tr.appendChild(td(String(r.page_views), 'text-right fig'));
+            tbody.appendChild(tr);
+        });
+    }
+
+    function renderTopParties(rows) {
+        const tbody = document.getElementById('adminTopPartiesBody');
+        tbody.textContent = '';
+        rows.forEach(r => {
+            const tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--color-rule)';
+            tr.appendChild(td(`#${r.id} ${r.name}`, 'font-medium'));
+            tr.appendChild(td(r.owner_name, 'muted'));
+            tr.appendChild(td(String(r.paid_tickets), 'text-right fig'));
+            tr.appendChild(td(brl(r.net_revenue_cents), 'text-right fig'));
+            tr.appendChild(td(brl(r.service_fees_cents), 'text-right fig'));
+            tbody.appendChild(tr);
+        });
+    }
+
+    function renderLogs(logs) {
+        const list = document.getElementById('adminLogsList');
+        list.textContent = '';
+        if (!logs.length) {
+            const p = document.createElement('p');
+            p.className = 'muted';
+            p.textContent = 'Nenhum WARN ou ERROR registrado desde o último start.';
+            list.appendChild(p);
+            return;
+        }
+        logs.forEach(l => {
+            const box = document.createElement('div');
+            box.className = 'p-2.5 rounded-lg';
+            box.style.background = 'var(--color-paper-2)';
+            box.style.border = '1px solid var(--color-rule)';
+            const head = document.createElement('div');
+            head.className = 'font-semibold';
+            head.textContent = `[${l.level}] ${fmtDate(l.time)} — ${l.message}`;
+            box.appendChild(head);
+            if (l.attrs && Object.keys(l.attrs).length) {
+                const sub = document.createElement('div');
+                sub.className = 'muted mt-1 break-all';
+                sub.textContent = JSON.stringify(l.attrs);
+                box.appendChild(sub);
+            }
+            list.appendChild(box);
+        });
+    }
+
+    async function loadUsers() {
+        const q = document.getElementById('searchUsersInput').value;
+        const r = await fetch(`/api/users?q=${encodeURIComponent(q)}`);
+        const data = await r.json();
+        const tbody = document.getElementById('adminUsersBody');
+        tbody.textContent = '';
+        (data.users || []).forEach(u => {
+            const tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--color-rule)';
+            tr.appendChild(td(String(u.id), 'fig'));
+            tr.appendChild(td(u.display_name, 'font-medium'));
+            tr.appendChild(td(u.email, 'fig'));
+            tr.appendChild(td(u.verified ? 'Verificado' : 'Pendente'));
+            tr.appendChild(td(u.has_mp ? (u.mp_label || 'Conectado') : 'Não'));
+            tr.appendChild(td(String(u.parties_count), 'text-right fig'));
+            tr.appendChild(td(fmtDate(u.created_at), 'text-right fig muted'));
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function loadParties() {
+        const q = document.getElementById('searchPartiesInput').value;
+        const r = await fetch(`/api/parties?q=${encodeURIComponent(q)}`);
+        const data = await r.json();
+        const tbody = document.getElementById('adminPartiesBody');
+        tbody.textContent = '';
+        (data.parties || []).forEach(p => {
+            const tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--color-rule)';
+            tr.appendChild(td(String(p.id), 'fig'));
+            tr.appendChild(td(p.name, 'font-medium'));
+            tr.appendChild(td(`${p.owner_name} (${p.owner_email})`, 'muted'));
+            tr.appendChild(td(p.ticket_price_cents > 0 ? brl(p.ticket_price_cents) : 'Grátis', 'text-right fig'));
+            tr.appendChild(td(`${p.entered_count}/${p.guest_count}`, 'text-right fig'));
+            tr.appendChild(td(String(p.paid_count), 'text-right fig'));
+            tr.appendChild(td(brl(p.net_revenue_cents), 'text-right fig'));
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function loadOrders() {
+        const q = document.getElementById('searchOrdersInput').value;
+        const st = document.getElementById('searchOrdersStatus').value;
+        const r = await fetch(`/api/orders?q=${encodeURIComponent(q)}&status=${encodeURIComponent(st)}`);
+        const data = await r.json();
+        const tbody = document.getElementById('adminOrdersBody');
+        tbody.textContent = '';
+        (data.orders || []).forEach(o => {
+            const tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--color-rule)';
+            tr.appendChild(td(String(o.id), 'fig'));
+            tr.appendChild(td(`#${o.party_id} ${o.party_name}`, 'font-medium'));
+            tr.appendChild(td(`${o.buyer_name || '-'} (${o.buyer_email || '-'})`, 'muted'));
+            tr.appendChild(td(o.payment_status, 'fig'));
+            tr.appendChild(td(String(o.quantity), 'text-right fig'));
+            tr.appendChild(td(brl(o.total_price_cents), 'text-right fig'));
+            tr.appendChild(td(brl(o.service_fee_cents), 'text-right fig'));
+            tr.appendChild(td(fmtDate(o.paid_at || o.created_at), 'text-right fig muted'));
+            tbody.appendChild(tr);
+        });
+    }
+
+    document.querySelectorAll('.admin-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const target = btn.dataset.adminTab;
+            document.querySelectorAll('.admin-tab').forEach(b => {
+                b.classList.toggle('btn--ink', b === btn);
+                b.classList.toggle('btn--card', b !== btn);
+            });
+            document.querySelectorAll('.admin-panel').forEach(p => p.classList.toggle('hidden', p.id !== `admin-tab-${target}`));
+            if (target === 'users') loadUsers();
+            if (target === 'parties') loadParties();
+            if (target === 'orders') loadOrders();
+        });
+    });
+
+    document.getElementById('adminDaysSelect').addEventListener('change', loadOverview);
+    document.getElementById('adminRefreshBtn').addEventListener('click', loadOverview);
+    document.getElementById('searchUsersBtn').addEventListener('click', loadUsers);
+    document.getElementById('searchPartiesBtn').addEventListener('click', loadParties);
+    document.getElementById('searchOrdersBtn').addEventListener('click', loadOrders);
+
+    loadOverview();
+    loadUsers();
+})();
+</script>
+{% endblock %}

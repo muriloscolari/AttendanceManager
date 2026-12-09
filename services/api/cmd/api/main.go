@@ -109,6 +109,24 @@ func main() {
 		}
 	}()
 
+	var adminServer *http.Server
+	if cfg.IsAdminEnabled() {
+		adminServer = &http.Server{
+			Addr:              ":" + cfg.AdminPort,
+			Handler:           srvHandler.AdminRouter(),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       120 * time.Second,
+		}
+		go func() {
+			logger.Info("Painel Admin (Tailscale) iniciado", "port", cfg.AdminPort)
+			if err := adminServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Error("erro no servidor Admin", "err", err)
+			}
+		}()
+	}
+
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
@@ -119,5 +137,10 @@ func main() {
 	defer shutCancel()
 	if err := httpServer.Shutdown(shutCtx); err != nil {
 		logger.Error("erro no shutdown", "err", err)
+	}
+	if adminServer != nil {
+		if err := adminServer.Shutdown(shutCtx); err != nil {
+			logger.Error("erro no shutdown do admin", "err", err)
+		}
 	}
 }

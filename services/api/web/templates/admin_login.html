@@ -1,0 +1,39 @@
+{% extends "layout.html" %}
+{% block title %}Dev Admin · Tailscale - Entriq{% endblock %}
+
+{% block header_actions %}
+    <span class="text-xs font-medium px-2.5 py-1 rounded-full" style="background: var(--color-paper-2); border: 1px solid var(--color-rule);">
+        Tailscale Only
+    </span>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-6">
+    <div class="stock p-6 sm:p-8 space-y-5">
+        <div>
+            <p class="eyebrow mb-1">Developer Telemetry</p>
+            <h1 style="font-size: var(--text-section);">Painel Admin</h1>
+            <p class="text-xs muted mt-1">Acesso restrito à rede Tailscale e credenciais de ambiente.</p>
+        </div>
+
+        {% if error %}
+        <div class="p-3 rounded-lg text-sm" style="background: rgba(239,68,68,0.12); border: 1px solid var(--color-error); color: var(--color-error);">
+            {{ error }}
+        </div>
+        {% endif %}
+
+        <form method="POST" action="/login" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div>
+                <label for="adminUsername" class="field-label">Usuário</label>
+                <input type="text" id="adminUsername" name="username" required autocomplete="username" class="field">
+            </div>
+            <div>
+                <label for="adminPassword" class="field-label">Senha</label>
+                <input type="password" id="adminPassword" name="password" required autocomplete="current-password" class="field">
+            </div>
+            <button type="submit" class="btn btn--ink w-full">Entrar no Painel Admin</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -53,6 +53,14 @@ type Config struct {
 	SMTPPass                           string
 	PublicBaseURL                      string
 	MaxBodyBytes                       int64
+	AdminPort                          string
+	AdminUsername                      string
+	AdminPassword                      string
+	AdminAllowedCIDRs                  string
+}
+
+func (c Config) IsAdminEnabled() bool {
+	return strings.TrimSpace(c.AdminUsername) != "" && strings.TrimSpace(c.AdminPassword) != ""
 }
 
 func (c Config) IsTurnstileEnabled() bool {
@@ -145,6 +153,10 @@ func Load() Config {
 		SMTPPass:                           os.Getenv("SMTP_PASS"),
 		PublicBaseURL:                      strings.TrimRight(strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL")), "/"),
 		MaxBodyBytes:                       10 * 1024 * 1024, // 10 MB
+		AdminPort:                          getEnv("ADMIN_PORT", "9090"),
+		AdminUsername:                      strings.TrimSpace(os.Getenv("ADMIN_USERNAME")),
+		AdminPassword:                      os.Getenv("ADMIN_PASSWORD"),
+		AdminAllowedCIDRs:                  getEnv("ADMIN_ALLOWED_CIDRS", "100.64.0.0/10,fd7a:115c:a1e0::/48,127.0.0.0/8,::1/128,172.16.0.0/12"),
 	}
 }
 
@@ -216,6 +228,10 @@ func (c Config) Validate() error {
 				}
 			}
 		}
+	}
+
+	if (strings.TrimSpace(c.AdminUsername) != "") != (strings.TrimSpace(c.AdminPassword) != "") {
+		problems = append(problems, "ADMIN_USERNAME and ADMIN_PASSWORD must both be set when admin panel is enabled")
 	}
 
 	if c.TurnstileSiteKey != "" || c.TurnstileSecretKey != "" {
