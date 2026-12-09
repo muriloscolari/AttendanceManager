@@ -167,24 +167,24 @@
     </div>
 
     <div class="stock p-4 sm:p-6">
-        <div class="tab-strip">
-            <button class="tab-button" data-tab="dashboard">
-                <i class="fas fa-tachometer-alt" aria-hidden="true"></i><span>Dashboard</span>
+        <div class="tab-strip" role="tablist" aria-label="Seções do evento">
+            <button type="button" role="tab" aria-selected="false" class="tab-button" data-tab="dashboard">
+                <i class="fas fa-tachometer-alt" aria-hidden="true"></i><span class="tab-label-full">Dashboard</span><span class="tab-label-short">Resumo</span>
             </button>
-            <button class="tab-button" data-tab="checkin-analytics">
-                <i class="fas fa-chart-line" aria-hidden="true"></i><span>Análise de Check-in</span>
+            <button type="button" role="tab" aria-selected="false" class="tab-button" data-tab="checkin-analytics">
+                <i class="fas fa-chart-line" aria-hidden="true"></i><span class="tab-label-full">Análise de Check-in</span><span class="tab-label-short">Check-in</span>
             </button>
-            <button class="tab-button" data-tab="guest-list">
-                <i class="fas fa-users" aria-hidden="true"></i><span>Lista de Convidados</span>
+            <button type="button" role="tab" aria-selected="false" class="tab-button" data-tab="guest-list">
+                <i class="fas fa-users" aria-hidden="true"></i><span class="tab-label-full">Lista de Convidados</span><span class="tab-label-short">Convidados</span>
             </button>
-            <button class="tab-button" data-tab="add-invite">
-                <i class="fas fa-user-plus" aria-hidden="true"></i><span>Adicionar e Convidar</span>
+            <button type="button" role="tab" aria-selected="false" class="tab-button" data-tab="add-invite">
+                <i class="fas fa-user-plus" aria-hidden="true"></i><span class="tab-label-full">Adicionar e Convidar</span><span class="tab-label-short">Convidar</span>
             </button>
-            <button class="tab-button" data-tab="customize-invite">
-                <i class="fas fa-paint-brush" aria-hidden="true"></i><span>Customizar Convite</span>
+            <button type="button" role="tab" aria-selected="false" class="tab-button" data-tab="customize-invite">
+                <i class="fas fa-paint-brush" aria-hidden="true"></i><span class="tab-label-full">Customizar Convite</span><span class="tab-label-short">Convite</span>
             </button>
-            <button class="tab-button" data-tab="settings">
-                <i class="fas fa-cog" aria-hidden="true"></i><span>Configurações</span>
+            <button type="button" role="tab" aria-selected="false" class="tab-button" data-tab="settings">
+                <i class="fas fa-cog" aria-hidden="true"></i><span class="tab-label-full">Configurações</span><span class="tab-label-short">Config.</span>
             </button>
         </div>
 
@@ -1176,6 +1176,7 @@
         });
         document.querySelectorAll('.tab-button').forEach(button => {
             button.dataset.active = 'false';
+            button.setAttribute('aria-selected', 'false');
         });
 
         const tabContent = document.getElementById(`tab-${tabId}`);
@@ -1184,7 +1185,10 @@
         const activeBtn = document.querySelector(`.tab-button[data-tab="${tabId}"]`);
         if (activeBtn) {
             activeBtn.dataset.active = 'true';
-            activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+            activeBtn.setAttribute('aria-selected', 'true');
+            if (window.matchMedia('(min-width: 40rem)').matches) {
+                activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+            }
         }
         if (window.location.hash !== `#${tabId}`) {
             history.replaceState(null, '', `#${tabId}`);
