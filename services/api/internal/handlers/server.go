@@ -18,6 +18,7 @@ import (
 	"github.com/muriloscolari/attendancemanager/api/internal/repository"
 	"github.com/muriloscolari/attendancemanager/api/internal/security"
 	"github.com/muriloscolari/attendancemanager/api/internal/storage"
+	"github.com/muriloscolari/attendancemanager/api/internal/telemetry"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
 	"golang.org/x/sync/singleflight"
 )
@@ -35,6 +36,8 @@ type Server struct {
 	Renderer       *web.Renderer
 	StaticFS       fs.FS
 	BRLoc          *time.Location
+	Telemetry      *telemetry.Collector
+	LogRing        *telemetry.RingHandler
 	mpRefreshGroup singleflight.Group
 }
 
@@ -79,6 +82,9 @@ func (s *Server) Router() http.Handler {
 	pollingLimiter := security.NewRateLimiter(60, 30)
 	r.Use(security.RealIPMiddleware(s.Cfg.TrustProxyCount))
 	r.Use(middleware.Recoverer)
+	if s.Telemetry != nil {
+		r.Use(s.Telemetry.Middleware())
+	}
 	r.Use(security.SecurityHeadersMiddleware)
 	r.Use(security.MaxBodyMiddleware(s.Cfg.MaxBodyBytes))
 	r.Use(auth.OptionalAuthMiddleware(s.Cfg.SecretKey, s.Repo))

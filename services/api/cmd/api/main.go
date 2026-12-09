@@ -18,11 +18,16 @@ import (
 	"github.com/muriloscolari/attendancemanager/api/internal/payment"
 	"github.com/muriloscolari/attendancemanager/api/internal/repository"
 	"github.com/muriloscolari/attendancemanager/api/internal/storage"
+	"github.com/muriloscolari/attendancemanager/api/internal/telemetry"
 	"github.com/muriloscolari/attendancemanager/api/internal/web"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	ringHandler := telemetry.NewRingHandler(
+		slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}),
+		200,
+	)
+	logger := slog.New(ringHandler)
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
@@ -63,9 +68,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	repo := repository.New(pool)
+	collector := telemetry.NewCollector(repo, cfg.SecretKey, brLoc)
 	srvHandler, err := handlers.NewServer(
 		cfg,
-		repository.New(pool),
+		repo,
 		stor,
 		mediaclient.New(cfg.MediaServiceURL, cfg.MediaInternalToken),
 		payment.NewAbacateClient(cfg.AbacateAPIKey),
@@ -78,6 +85,12 @@ func main() {
 		logger.Error("falha ao montar servidor", "err", err)
 		os.Exit(1)
 	}
+	srvHandler.Telemetry = collector
+	srvHandler.LogRing = ringHandler
+
+	telemetryCtx, telemetryCancel := context.WithCancel(context.Background())
+	defer telemetryCancel()
+	go collector.Run(telemetryCtx)
 
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -101,6 +114,7 @@ func main() {
 	<-stop
 
 	logger.Info("encerrando servidor...")
+	telemetryCancel()
 	shutCtx, shutCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutCancel()
 	if err := httpServer.Shutdown(shutCtx); err != nil {
