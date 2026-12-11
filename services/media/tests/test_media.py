@@ -268,3 +268,27 @@ def test_convert_heic_image():
     assert r.headers["content-type"] in ("image/jpeg", "image/png")
     with Image.open(BytesIO(r.content)) as out:
         assert out.size == (64, 48)
+
+
+def test_rejects_disallowed_image_formats():
+    tiff_buf = io.BytesIO()
+    Image.new("RGB", (32, 32), color=(255, 0, 0)).save(tiff_buf, format="TIFF")
+    tiff_b64 = base64.b64encode(tiff_buf.getvalue()).decode("ascii")
+
+    r_conv = client.post("/convert/image", json={"image_base64": tiff_b64})
+    assert r_conv.status_code == 400
+
+    r_inv = client.post(
+        "/render/invite",
+        json={
+            "qr_data": "TIFF_HASH",
+            "guest_name": "Teste",
+            "party_name": "Festa",
+            "logo_base64": tiff_b64,
+        },
+    )
+    assert r_inv.status_code == 400
+
+    eps_b64 = base64.b64encode(b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n").decode("ascii")
+    r_eps = client.post("/convert/image", json={"image_base64": eps_b64})
+    assert r_eps.status_code == 400

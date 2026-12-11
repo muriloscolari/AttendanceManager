@@ -8,8 +8,10 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from .branding import APP_NAME
 
 # Defense in depth: o API já valida/redimensiona logos, mas o serviço de mídia
-# também recusa imagens que tentariam esgotar memória (decompression bombs).
+# também recusa imagens que tentariam esgotar memória (decompression bombs)
+# e restringe os formatos aceitos pelo Pillow.
 Image.MAX_IMAGE_PIXELS = 25_000_000
+ALLOWED_LOGO_FORMATS = ("PNG", "JPEG", "WEBP", "GIF")
 
 ALLOWED_FONTS = frozenset({
     "Birthstone-Regular",
@@ -117,7 +119,7 @@ def render_invite_png(
     logo_height = 0
     if logo_bytes:
         logo_height = int(card_width / logo_aspect_ratio)
-        logo_img_raw = Image.open(io.BytesIO(logo_bytes)).convert("RGBA")
+        logo_img_raw = Image.open(io.BytesIO(logo_bytes), formats=ALLOWED_LOGO_FORMATS).convert("RGBA")
         vibrant_colors = get_vibrant_colors(logo_img_raw, num_colors=2)
         if vibrant_colors:
             main_color = vibrant_colors[0]

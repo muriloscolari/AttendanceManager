@@ -14,6 +14,7 @@ from app.pdf_renderer import render_event_pdf
 
 register_heif_opener()
 Image.MAX_IMAGE_PIXELS = 25_000_000
+ALLOWED_CONVERT_FORMATS = ("HEIF", "PNG", "JPEG", "WEBP", "GIF")
 
 app = FastAPI(title="Entriq Media Service", version="1.0.0")
 
@@ -124,7 +125,7 @@ def convert_image(payload: ConvertImageRequest) -> Response:
         raise HTTPException(status_code=400, detail="image_base64 inválido") from exc
 
     try:
-        with Image.open(io.BytesIO(raw)) as img:
+        with Image.open(io.BytesIO(raw), formats=ALLOWED_CONVERT_FORMATS) as img:
             img = ImageOps.exif_transpose(img)
             img.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
             out = io.BytesIO()
